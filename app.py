@@ -1,0 +1,338 @@
+# -*- coding: utf-8 -*-
+"""清的期末复习工作台 - 轻量后端
+1) 托管单页网站 + PWA 资源（站点根默认 dist/，可用 SITE_DIR 覆盖）
+2) /api/parse  文档上传 -> 纯文本（docx / pdf / txt / md）
+3) /api/grade  拍照代码题 -> 调用 OpenAI 兼容视觉模型判分
+4) /api/sync   按恢复码跨设备同步进度（数据目录默认 data/，可用 DATA_DIR 覆盖）
+"""
+import os, io, json, re, base64, mimetypes, time
+import requests
+from flask import Flask, request, jsonify, send_from_directory, Response
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+SITE_DIR = os.environ.get('SITE_DIR', os.path.join(ROOT, 'dist'))  # 构建产物目录
+app = Flask(__name__, static_folder=None)
+app.config['MAX_CONTENT_LENGTH'] = 24 * 1024 * 1024  # 24MB
+
+
+@app.after_request
+def _cors(resp):
+    resp.headers['Access-Control-Allow-Origin'] = '*'
+    resp.headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization'
+    resp.headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS'
+    # 页面与脚本每次都向服务端校验，保证改版后打开链接立刻拿到最新版本
+    if not request.path.startswith('/api/'):
+        resp.headers['Cache-Control'] = 'no-cache'
+    return resp
+
+
+@app.route('/', defaults={'path': ''})
+@app.route('/<path:path>')
+def static_files(path):
+    if not path or path == 'index.html':
+        return send_from_directory(SITE_DIR, 'index.html')
+    # 只允许 static 目录，防目录穿越
+    if path.startswith('static/'):
+        return send_from_directory(SITE_DIR, path)
+    if path in ('manifest.json', 'sw.js', 'icon-192.png', 'icon-512.png', 'icon-180.png'):
+        return send_from_directory(os.path.join(SITE_DIR, 'static'), path)
+    return send_from_directory(SITE_DIR, path if os.path.isfile(os.path.join(SITE_DIR, path)) else 'index.html')
+
+
+@app.route('/api/health')
+def health():
+    return jsonify({'ok': True, 'service': 'qing-fx'})
+
+
+# ---------- 文档解析 ----------
+def parse_docx(data):
+    from docx import Document
+    doc = Document(io.BytesIO(data))
+    parts = []
+    for p in doc.paragraphs:
+        t = p.text.strip()
+        if t:
+            parts.append(t)
+    for tbl in doc.tables:
+        for row in tbl.rows:
+            cells = [c.text.strip() for c in row.cells]
+            line = ' | '.join([c for c in cells if c])
+            if line.strip(' |'):
+                parts.append(line)
+    return '\n'.join(parts)
+
+
+def parse_pdf(data):
+    try:
+        import fitz  # pymupdf
+        doc = fitz.open(stream=data, filetype='pdf')
+        return '\n'.join(page.get_text() for page in doc)
+    except Exception:
+        import pdfplumber
+        out = []
+        with pdfplumber.open(io.BytesIO(data)) as pdf:
+            for page in pdf.pages:
+                out.append(page.extract_text() or '')
+        return '\n'.join(out)
+
+
+@app.route('/api/parse', methods=['POST', 'OPTIONS'])
+def api_parse():
+    if request.method == 'OPTIONS':
+        return Response(status=204)
+    try:
+        f = request.files.get('file')
+        if not f:
+            return jsonify({'error': '未收到文件'}), 400
+        name = (f.filename or '').lower()
+        data = f.read()
+        if name.endswith('.docx'):
+            text = parse_docx(data)
+        elif name.endswith('.doc'):
+            return jsonify({'error': '不支持旧版 .doc，请另存为 .docx 后上传'}), 400
+        elif name.endswith('.pdf'):
+            text = parse_pdf(data)
+        else:
+            text = data.decode('utf-8', errors='ignore')
+        text = re.sub(r'\n{3,}', '\n\n', text).strip()
+        if len(text) < 10:
+            return jsonify({'error': '未能从文档中提取到足够文本，请确认文档内容'}), 422
+        return jsonify({'ok': True, 'text': text, 'chars': len(text)})
+    except Exception as e:
+        return jsonify({'error': '文档解析失败：' + str(e)}), 500
+
+
+# ---------- 拍照判分（OpenAI 兼容视觉模型） ----------
+def build_messages(payload):
+    stem = payload.get('stem', '')
+    ref = payload.get('ref', '')
+    per = payload.get('per', 5)
+    kp = payload.get('kp', '')
+    img = payload.get('image', '')  # data:image/...;base64,...
+    sys = (
+        "你是一位严谨的期末考试的阅卷老师。学生上传了一张手写作答/代码的照片，"
+        "请你识别照片中的答案，对照题目和参考答案要点进行评分。\n"
+        "要求：\n"
+        "1) 只根据照片中实际写出的内容进行评分，写错、空着、看不清的部分不给分；\n"
+        "2) 按要点给分，合理即可给分，不要因为表述不同而全盘否定；\n"
+        "3) 务必返回严格的 JSON，不要有任何多余文字。\n"
+        "JSON 格式：\n"
+        '{"score": <0到' + str(per) + '的数字>, "recognized": "<你从照片识别到的答案文字>", '
+        '"comment": "<简短点评：哪些要点答对、哪些缺失或错误>", "full": <满分' + str(per) + '>}'
+    )
+    user_text = (
+        "【题目】\n" + stem + "\n\n"
+        "【知识点】\n" + (kp or '综合') + "\n\n"
+        "【参考答案/评分要点】\n" + (ref or '（见题目解析）') + "\n\n"
+        "【满分】" + str(per) + " 分\n\n"
+        "下面是学生的作答照片，请识别并评分，只返回 JSON："
+    )
+    content = [{"type": "text", "text": user_text}]
+    if img:
+        content.append({"type": "image_url", "image_url": {"url": img, "detail": "high"}})
+    return [
+        {"role": "system", "content": sys},
+        {"role": "user", "content": content},
+    ]
+
+
+def extract_json(text):
+    text = (text or '').strip()
+    text = re.sub(r'^```(?:json)?\s*', '', text)
+    text = re.sub(r'\s*```$', '', text)
+    m = re.search(r'\{[\s\S]*\}', text)
+    if not m:
+        raise ValueError('模型未返回 JSON：' + text[:200])
+    obj = json.loads(m.group(0))
+    return obj
+
+
+@app.route('/api/grade', methods=['POST', 'OPTIONS'])
+def api_grade():
+    if request.method == 'OPTIONS':
+        return Response(status=204)
+    try:
+        p = request.get_json(force=True) or {}
+        endpoint = (p.get('endpoint') or '').strip()
+        apikey = (p.get('apikey') or '').strip()
+        model = (p.get('model') or '').strip()
+        if not endpoint or not apikey or not model:
+            return jsonify({'error': '请先在「AI 阅卷设置」填写接口地址、API Key 和模型名'}), 400
+        # 规整 endpoint：允许填 base 或完整 chat/completions
+        url = endpoint.rstrip('/')
+        if not url.endswith('/chat/completions'):
+            if url.endswith('/v1'):
+                url += '/chat/completions'
+            else:
+                url += '/v1/chat/completions'
+        messages = build_messages(p)
+        headers = {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apikey}
+        body = {
+            'model': model,
+            'messages': messages,
+            'temperature': 0.2,
+            'max_tokens': 800,
+        }
+        # 部分视觉模型不支持 response_format，靠提示词约束即可
+        r = requests.post(url, headers=headers, json=body, timeout=120)
+        if r.status_code != 200:
+            return jsonify({'error': '模型接口返回 ' + str(r.status_code) + '：' + r.text[:300]}), 502
+        data = r.json()
+        content = data['choices'][0]['message']['content']
+        obj = extract_json(content)
+        per = float(p.get('per', 5) or 5)
+        score = obj.get('score', 0)
+        try:
+            score = max(0, min(per, float(score)))
+        except Exception:
+            score = 0
+        return jsonify({
+            'ok': True,
+            'score': score,
+            'full': per,
+            'recognized': str(obj.get('recognized', '')),
+            'comment': str(obj.get('comment', '')),
+            'raw': content[:1000],
+        })
+    except Exception as e:
+        return jsonify({'error': '判分失败：' + str(e)}), 500
+
+
+# ---------- 进度云备份（按恢复码存取，数据落在服务端磁盘） ----------
+DATA_DIR = os.environ.get('DATA_DIR', os.path.join(ROOT, 'data'))
+try:
+    os.makedirs(DATA_DIR, exist_ok=True)
+except Exception:
+    pass
+UID_RE = re.compile(r'^[A-Za-z0-9_-]{4,32}$')
+# 默认码与链接绑定：所有设备打开同一条裸链接都用这个码，服务端映射到用户真实进度文件，
+# 这样电脑 / 手机 / 平板无需手动复制同进度链接也能自动共用进度。硬编码兜底防配置文件丢失。
+SYNC_ALIAS = {'SC5MCIOOJZOB': 'QQ0TGEHPO'}
+try:
+    SYNC_ALIAS.update(json.loads(os.environ.get('SYNC_ALIAS_JSON', '{}')))
+except Exception:
+    pass
+try:
+    with open(os.path.join(DATA_DIR, 'sync_alias.json'), 'r', encoding='utf-8') as _f:
+        SYNC_ALIAS.update(json.load(_f))
+except Exception:
+    pass
+
+
+@app.route('/api/sync', methods=['GET', 'POST', 'OPTIONS'])
+def api_sync():
+    if request.method == 'OPTIONS':
+        return Response(status=204)
+    if request.method == 'GET':
+        uid = str(request.args.get('uid', '')).strip()
+    else:
+        uid = str((request.get_json(silent=True) or {}).get('uid', '')).strip()
+    uid = SYNC_ALIAS.get(uid, uid)
+    if not UID_RE.match(uid):
+        return jsonify({'error': '恢复码不合法'}), 400
+    path = os.path.join(DATA_DIR, 'sync_' + uid + '.json')
+    if request.method == 'GET':
+        if not os.path.isfile(path):
+            return jsonify({'ok': True, 'found': False})
+        try:
+            with open(path, 'r', encoding='utf-8') as f:
+                obj = json.load(f)
+            return jsonify({'ok': True, 'found': True,
+                            'ts': obj.get('ts', 0), 'data': obj.get('data', {})})
+        except Exception:
+            return jsonify({'ok': True, 'found': False})
+    payload = request.get_json(silent=True) or {}
+    data = payload.get('data')
+    if not isinstance(data, dict):
+        return jsonify({'error': '数据格式错误'}), 400
+    # 兜底 + 合并：切恢复码 / 清缓存刷新时，可能有一帧空数据请求抢先到达；
+    # 两台设备也可能各自做过卷子。云端已有记录时绝不允许被空记录覆盖，
+    # 并把两边做题记录按「科目 + 轮次 + 时间」去重合并，谁做的都不丢。
+    if os.path.isfile(path):
+        try:
+            with open(path, 'r', encoding='utf-8') as f:
+                old = (json.load(f).get('data') or {})
+            def dec(v):
+                if isinstance(v, str) and v.startswith('b64:'):
+                    try:
+                        return base64.b64decode(v[4:]).decode('utf-8')
+                    except Exception:
+                        return ''
+                return v if isinstance(v, str) else ''
+            def has_records(v):
+                try:
+                    o = json.loads(dec(v) or '{}')
+                    return bool(isinstance(o, dict) and
+                                any(isinstance(a, list) and len(a) > 0 for a in o.values()))
+                except Exception:
+                    return False
+            if has_records(old.get('fx_log')):
+                # 1) 上传包里缺失/为空的键，用云端旧值补齐
+                for k, v in old.items():
+                    if k.startswith('fx_') and not k.startswith(
+                            ('fx_sync_', 'fx_ai', 'fx_bank_', 'fx_cfg_', 'fx_review_')):
+                        if k not in data or not data[k]:
+                            data[k] = v
+                # 2) 做题记录取并集，避免整包覆盖丢掉另一台设备刚交的卷；
+                #    同时按「删除墓碑」fx_del_log 剔除已删除的记录（任一端删除即双端生效），
+                #    墓碑清单本身取并集持久保存，防止旧数据把删除的记录带回来。
+                try:
+                    def load_map(v):
+                        try:
+                            o = json.loads(dec(v) or '{}')
+                            return o if isinstance(o, dict) else {}
+                        except Exception:
+                            return {}
+                    old_del = load_map(old.get('fx_del_log'))
+                    new_del = load_map(data.get('fx_del_log'))
+                    all_del = {str(k) for k in list(old_del.keys()) + list(new_del.keys())}
+                    old_log = json.loads(dec(old.get('fx_log')) or '{}')
+                    new_log = json.loads(dec(data.get('fx_log')) or '{}')
+                    for sid, arr in old_log.items():
+                        if not isinstance(arr, list):
+                            continue
+                        cur = new_log.get(sid)
+                        if not isinstance(cur, list):
+                            cur = []
+                            new_log[sid] = cur
+                        seen = {(r.get('round'), r.get('time'), r.get('mode'))
+                                for r in cur if isinstance(r, dict)}
+                        for r in arr:
+                            if not isinstance(r, dict):
+                                continue
+                            k2 = (r.get('round'), r.get('time'), r.get('mode'))
+                            if sid + '|' + str(r.get('round') or 0) + '|' + str(r.get('time') or '') + '|' + str(r.get('mode') or '') in all_del:
+                                continue
+                            if k2 not in seen:
+                                cur.append(r)
+                                seen.add(k2)
+                    # 上传包里本来就在的记录也按墓碑剔除（防本机墓碑未同步时回写）
+                    for sid, arr in list(new_log.items()):
+                        if isinstance(arr, list):
+                            new_log[sid] = [r for r in arr if not (isinstance(r, dict) and
+                                sid + '|' + str(r.get('round') or 0) + '|' + str(r.get('time') or '') + '|' + str(r.get('mode') or '') in all_del)]
+                    data['fx_log'] = 'b64:' + base64.b64encode(
+                        json.dumps(new_log, ensure_ascii=False).encode('utf-8')).decode('ascii')
+                    data['fx_del_log'] = 'b64:' + base64.b64encode(
+                        json.dumps({k: 1 for k in all_del}, ensure_ascii=False).encode('utf-8')).decode('ascii')
+                except Exception:
+                    data['fx_log'] = old['fx_log']
+        except Exception:
+            pass
+    ts = int(time.time() * 1000)
+    blob = json.dumps({'ts': ts, 'data': data}, ensure_ascii=False)
+    if len(blob.encode('utf-8')) > 8 * 1024 * 1024:
+        return jsonify({'error': '备份过大'}), 413
+    try:
+        tmp = path + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            f.write(blob)
+        os.replace(tmp, path)
+    except Exception as e:
+        return jsonify({'error': '保存失败：' + str(e)}), 500
+    return jsonify({'ok': True, 'ts': ts})
+
+
+if __name__ == '__main__':
+    port = int(os.environ.get('PORT', 3000))
+    app.run(host=os.environ.get('HOST', '0.0.0.0'), port=port, debug=False, threaded=True)

@@ -1,0 +1,16 @@
+{
+  "name": "清的期末复习工作台",
+  "short_name": "清的期末复习工作台",
+  "description": "分科复习 · 智能组卷 · 拍照判分 · 桌面直达",
+  "start_url": "./?sharecode=5MCIOOJZOB",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f2f4f9",
+  "theme_color": "#4f46e5",
+  "lang": "zh-CN",
+  "icons": [
+    { "src": "icon-192.png?sharecode=5MCIOOJZOB", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png?sharecode=5MCIOOJZOB", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

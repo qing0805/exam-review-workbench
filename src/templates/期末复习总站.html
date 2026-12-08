@@ -1,0 +1,1061 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>期末复习总站 · 26-27学年第一学期</title>
+<style>
+:root{
+  --bg:#f4f6fb; --card:#ffffff; --ink:#1f2733; --sub:#5b6577; --line:#e6e9f0;
+  --c1:#2563eb; --c1l:#eff4ff; --c2:#ea580c; --c2l:#fff4ed; --c3:#7c3aed; --c3l:#f5f0ff;
+  --ok:#16a34a; --okl:#eafbf0; --shadow:0 4px 18px rgba(31,39,51,.07);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink);line-height:1.75;font-size:15px}
+.wrap{max-width:980px;margin:0 auto;padding:0 16px 80px}
+header{background:linear-gradient(135deg,#1e3a8a,#2563eb 55%,#7c3aed);color:#fff;padding:34px 16px 26px;text-align:center;border-radius:0 0 26px 26px;box-shadow:var(--shadow)}
+header h1{font-size:26px;font-weight:800;letter-spacing:.5px}
+header p{opacity:.9;font-size:13px;margin-top:8px}
+.tag{display:inline-block;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);padding:3px 12px;border-radius:20px;font-size:12px;margin:10px 4px 0}
+.subjects{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:20px}
+.subj-btn{border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.12);color:#fff;padding:9px 18px;border-radius:12px;cursor:pointer;font-weight:700;font-size:14px;transition:.2s}
+.subj-btn:hover{background:rgba(255,255,255,.25)}
+.subj-btn.active{background:#fff;color:#1e3a8a}
+.tabs{display:flex;gap:0;margin:22px 0 18px;background:var(--card);border-radius:14px;overflow:hidden;box-shadow:var(--shadow);border:1px solid var(--line)}
+.tab{flex:1;text-align:center;padding:14px;cursor:pointer;font-weight:700;color:var(--sub);transition:.2s;user-select:none}
+.tab.active{color:#fff}
+.tab.active.t1{background:var(--c1)} .tab.active.t2{background:var(--c2)} .tab.active.t3{background:var(--c3)}
+.panel{display:none;animation:fade .3s ease}
+.panel.show{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.card{background:var(--card);border-radius:16px;padding:22px;margin-bottom:16px;box-shadow:var(--shadow);border:1px solid var(--line)}
+.card h2{font-size:19px;margin-bottom:14px;padding-left:12px;border-left:4px solid var(--c1);line-height:1.4}
+.t2 .card h2{border-left-color:var(--c2)} .t3 .card h2{border-left-color:var(--c3)}
+h3{font-size:16px;margin:18px 0 10px;color:var(--ink)}
+h4{font-size:14px;margin:14px 0 8px;color:var(--sub)}
+p{margin:8px 0}
+ul,ol{margin:8px 0 8px 22px}
+li{margin:5px 0}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}
+th,td{border:1px solid var(--line);padding:9px 11px;text-align:left;vertical-align:top}
+th{background:var(--c1l);color:#1e3a8a;font-weight:700}
+.t2 th{background:var(--c2l);color:#9a3412} .t3 th{background:var(--c3l);color:#5b21b6}
+tr:nth-child(even) td{background:#fafbfe}
+.badge{display:inline-block;padding:1px 8px;border-radius:6px;font-size:12px;font-weight:700;background:var(--c1l);color:var(--c1);margin:0 2px}
+.t2 .badge{background:var(--c2l);color:var(--c2)} .t3 .badge{background:var(--c3l);color:var(--c3)}
+.tip{background:#fffbeb;border-left:4px solid #f59e0b;padding:12px 14px;border-radius:8px;margin:12px 0;font-size:14px}
+.note{background:var(--okl);border-left:4px solid var(--ok);padding:12px 14px;border-radius:8px;margin:12px 0;font-size:14px}
+.warn{background:#fef2f2;border-left:4px solid #dc2626;padding:12px 14px;border-radius:8px;margin:12px 0;font-size:14px}
+code{background:#f1f3f8;padding:1px 6px;border-radius:5px;font-family:"SFMono-Regular",Consolas,monospace;font-size:13px;color:#c026d3}
+pre{background:#1e293b;color:#e2e8f0;padding:14px 16px;border-radius:10px;overflow-x:auto;margin:10px 0;font-size:13px;line-height:1.6}
+pre code{background:none;color:inherit;padding:0}
+.q{margin:14px 0;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:#fcfdff}
+.q .stem{font-weight:600;margin-bottom:6px}
+.q .opts{margin:6px 0 6px 4px;font-size:14px}
+.q .opts div{margin:3px 0}
+details.ans{margin-top:8px;border-top:1px dashed var(--line);padding-top:8px}
+details.ans summary{cursor:pointer;color:var(--c1);font-weight:700;font-size:13px;list-style:none;user-select:none}
+details.ans summary::-webkit-details-marker{display:none}
+details.ans summary::before{content:"▸ ";transition:.2s;display:inline-block}
+details.ans[open] summary::before{transform:rotate(90deg)}
+.t2 details.ans summary{color:var(--c2)} .t3 details.ans summary{color:var(--c3)}
+details.ans .body{margin-top:8px;font-size:14px;color:var(--sub);background:#f8fafc;padding:10px 12px;border-radius:8px}
+.sec-banner{display:flex;align-items:center;gap:12px;background:linear-gradient(90deg,var(--c1l),transparent);padding:10px 14px;border-radius:10px;margin:20px 0 12px;font-weight:800;color:var(--c1)}
+.t2 .sec-banner{background:linear-gradient(90deg,var(--c2l),transparent);color:var(--c2)}
+.t3 .sec-banner{background:linear-gradient(90deg,var(--c3l),transparent);color:var(--c3)}
+.chip{display:inline-block;background:var(--ink);color:#fff;border-radius:6px;padding:1px 9px;font-size:12px;margin-right:6px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:680px){.grid2{grid-template-columns:1fr}header h1{font-size:21px}.card{padding:16px}table{font-size:12px}th,td{padding:6px 7px}}
+.foot{text-align:center;color:var(--sub);font-size:12px;margin-top:30px}
+.toTop{position:fixed;right:18px;bottom:22px;background:var(--ink);color:#fff;border:none;border-radius:50%;width:42px;height:42px;font-size:18px;cursor:pointer;box-shadow:var(--shadow);opacity:.85}
+.hintline{font-size:13px;color:var(--sub);margin:4px 0 14px}
+</style>
+</head>
+<body>
+<header>
+  <h1>📚 期末复习总站</h1>
+  <p>2026—2027 学年第 1 学期 · 分科目复习资料 + 配套模拟卷</p>
+  <span class="tag">资料库「期末复习26-27-1」全部内容整理</span>
+  <span class="tag">9 份原始资料 · 3 个科目</span>
+  <div class="subjects">
+    <button class="subj-btn active" data-sub="s1">① 大数据采集与预处理</button>
+    <button class="subj-btn" data-sub="s2">② Spark 大数据计算</button>
+    <button class="subj-btn" data-sub="s3">③ 神经网络与深度学习</button>
+  </div>
+</header>
+
+<div class="wrap">
+
+<!-- ============ 科目一：大数据采集与预处理 ============ -->
+<div class="subject" id="s1">
+  <div class="tabs">
+    <div class="tab t1 active" data-tab="s1-review">📖 复习资料</div>
+    <div class="tab t1" data-tab="s1-exam">📝 模拟卷</div>
+  </div>
+
+  <!-- 复习资料 -->
+  <div class="panel t1 show" id="s1-review">
+    <div class="card">
+      <h2>一、试卷结构与复习重心</h2>
+      <p>闭卷考试 · 120 分钟 · 满分 100 分。先过「易混辨析」，再背「简答清单」，最后动手写两道综合题代码。</p>
+      <table>
+        <tr><th>题型</th><th>题量×分值</th><th>合计</th><th>考查层级与复习重心</th></tr>
+        <tr><td>单项选择题</td><td>20 × 1 分</td><td>20 分</td><td>识记+理解：概念定义、术语对应、库与函数用途</td></tr>
+        <tr><td>多项选择题</td><td>10 × 2 分</td><td>20 分</td><td>理解+辨析：分类枚举、组件构成、"属于/不属于"判断</td></tr>
+        <tr><td>简答题</td><td>4 × 4 分</td><td>16 分</td><td>要点式简述：分点作答，每点 1 分，答满 4 点即满分</td></tr>
+        <tr><td>思考题</td><td>2 × 10 分</td><td>20 分</td><td>综合论述：按环节/维度分点展开，每点 2 分</td></tr>
+        <tr><td>综合题</td><td>2 × 12 分</td><td>24 分</td><td>编程应用：Python 爬虫 + SQL 多表集成，按步骤给分</td></tr>
+        <tr><td>合计</td><td>38 小题</td><td>100 分</td><td>基础题（单选/多选）40 分，须确保概念零失分</td></tr>
+      </table>
+      <div class="tip">💡 单选+多选共 40 分全部来自概念与辨析；综合题 24 分有固定模板，是性价比最高的提分点。</div>
+    </div>
+
+    <div class="card">
+      <h2>二、七大知识模块 · 核心考点速查</h2>
+
+      <h3><span class="badge">模块 1</span> 大数据基础概念</h3>
+      <table>
+        <tr><th>考点</th><th>必背内容</th></tr>
+        <tr><td>4V 特征</td><td><b>Volume</b> 体量巨大 · <b>Variety</b> 类型繁多 · <b>Velocity</b> 处理速度快 · <b>Value</b> 价值密度低。英文与含义一一对应，勿混淆。</td></tr>
+        <tr><td>大数据定义</td><td>规模大到在获取、存储、管理、分析方面超出传统数据库软件工具能力范围，需要新的处理模式才能具有更强决策力、洞察发现力与流程优化能力的信息资产。"能用常规软件在可承受时间内处理"是<b>错误</b>表述。</td></tr>
+        <tr><td>数据形式</td><td>结构化、半结构化、非结构化三类并存；常描述为"体量巨大、结构复杂"。</td></tr>
+        <tr><td>关键技术（5 项）</td><td>① 数据采集与预处理　② 数据存储与管理　③ 数据分析与挖掘　④ 数据可视化　⑤ 数据安全与隐私保护</td></tr>
+        <tr><td>采集要点</td><td>全面性、多维性、高效性。"分散性"不是采集要点。</td></tr>
+      </table>
+
+      <h3><span class="badge">模块 2</span> 数据采集方法与技术</h3>
+      <table>
+        <tr><th>考点</th><th>必背内容</th></tr>
+        <tr><td>基本方法（4 类）</td><td>① 系统日志文件采集　② 利用 ETL 工具采集　③ 传感器/物联网数据采集　④ 互联网数据采集（网络爬虫）。<b>数据加密、数据挖掘不属于采集方法</b>。</td></tr>
+        <tr><td>系统日志三类</td><td>用户行为日志、业务变更日志、系统运行日志。</td></tr>
+        <tr><td>传统采集关键技术</td><td>采样、量化、编码。（爬虫属互联网数据采集，不属传统采集关键技术）</td></tr>
+        <tr><td>数据迁移 4 大技术</td><td>① 基于存储的迁移　② 基于主机逻辑卷的迁移　③ 基于数据库的迁移　④ 基于虚拟化的迁移</td></tr>
+        <tr><td>常用迁移类型</td><td>结构迁移、全量数据迁移、增量数据迁移。</td></tr>
+        <tr><td>ETL 三段</td><td>Extract 抽取 → Transform 转换 → Load 加载。T 环节含数据清洗、数据聚合汇总、数据格式转换；"加载到目标库"属于 L，不是 T。</td></tr>
+        <tr><td>Kafka 与 Flume</td><td><b>Kafka</b>：高吞吐量、通用型分布式消息系统，可有多个生产者与消费者共享多个主题，适合数据需被多个应用消费的场景。<b>Flume</b>：专用日志收集工具，Agent 由 Source（数据源）+ Channel（数据通道）+ Sink（数据槽）组成，特定地向 HDFS/HBase 发送。"Flume 是通用型消息队列"是错误说法。</td></tr>
+        <tr><td>HDFS</td><td>Hadoop 分布式文件系统，解决数据存储与管理问题（不是采集、清洗或可视化）。</td></tr>
+      </table>
+
+      <h3><span class="badge">模块 3</span> 网络爬虫</h3>
+      <table>
+        <tr><th>考点</th><th>必背内容</th></tr>
+        <tr><td>爬虫分类</td><td><b>通用网络爬虫</b>（全网爬虫）：从预设初始种子 URL 开始，获取初始网页上的 URL 列表并抓取整个 Web；<b>聚焦/焦点爬虫</b>：选择性抓取与预先定义主题相关的页面；另有分布式爬虫、Deep Web 爬虫。</td></tr>
+        <tr><td>基本工作流程</td><td>① 构造并发送 HTTP 请求 → ② 接收服务器响应（HTML 等）→ ③ 解析网页、提取目标数据 → ④ 存储数据 → ⑤ 由链接发现新的待抓取 URL 加入队列，循环直至满足停止条件。</td></tr>
+        <tr><td>三大基本功能</td><td>数据采集（网页抓取/下载）、数据处理（网页解析/提取）、数据存储。<b>数据可视化、数据共享不属于基本功能</b>。</td></tr>
+        <tr><td>爬取策略</td><td><b>广度优先 BFS</b>：从起始 URL 开始，先访问该页面所有链接，再逐层访问下一层，直到指定深度或无新链接，逐层展开。<b>深度优先 DFS</b>：沿一条路径尽可能深入，无法继续时回溯，直至遍历完整结构。务必结合题目节点图写出具体访问顺序。</td></tr>
+        <tr><td>Robots 协议</td><td>网站与爬虫之间的约定（非规范、不具强制性）；robots.txt 以 TXT 文本告知爬虫被允许的权限，包含一个或多个由空行分隔的记录；不能保证网站隐私性。"爬取时不需要关注与查看 robots.txt"是错误表述。</td></tr>
+        <tr><td>礼貌性爬取</td><td>遵守 robots.txt、设置合理请求间隔、控制并发与频率、尊重服务器负载。高频请求、绕过登录抓私有数据均不合规。</td></tr>
+        <tr><td>反爬应对</td><td>设置 User-Agent、使用代理 IP、设置合理请求间隔 —— 三者皆可用，故"以上都是"常为正确项。</td></tr>
+        <tr><td>常用 Python 库</td><td><b>requests</b> 发送 HTTP 请求（不是唯一方式）；<b>BeautifulSoup</b> 解析 HTML（解析器：html.parser、lxml、html5lib，无 mysql.parser）；<b>Scrapy</b> 是 Python 开源爬虫框架，采用异步处理、效率高，内置下载器与调度器，可扩展处理动态内容；re 正则、os 系统、math 数学。</td></tr>
+        <tr><td>网页解析方法</td><td>正则表达式、BeautifulSoup 的 find/find_all、XPath、CSS 选择器。<b>SQL 查询不是网页解析方法</b>。能力比较：XPath 功能最强，支持复杂层级匹配与条件筛选；CSS 选择器语法简洁、匹配效率高；find/find_all 便于按标签与属性查找。</td></tr>
+        <tr><td>MySQL 连接参数</td><td>host 数据库服务器地址 · port 监听端口 · user 用户名 · password 密码 · database 数据库名 · charset 字符编码。</td></tr>
+        <tr><td>pandas</td><td>名称来源 python + data + analysis；常用函数见模块 4。</td></tr>
+      </table>
+
+      <h3><span class="badge">模块 4</span> 数据清洗</h3>
+      <table>
+        <tr><th>考点</th><th>必背内容</th></tr>
+        <tr><td>清洗目的</td><td>提高数据质量（不是增加数据量、减少存储空间或加快传输）。</td></tr>
+        <tr><td>常见操作</td><td>① 处理缺失值　② 处理异常值（离群点检测与处理）　③ 处理重复值（去重）　④ 数据格式标准化与一致性处理　⑤ 数据转换（编码、单位统一）。<b>数据加密不是清洗操作</b>。</td></tr>
+        <tr><td>数据质量问题分层</td><td>单数据元定义层 · 单数据源实例层 · 多数据源定义层 · 多数据源实例层（四层，简答高频）。</td></tr>
+        <tr><td>清洗能解决的问题</td><td>数据完整性、一致性、准确性、时效性。"数据开放性"不属于。</td></tr>
+        <tr><td>缺失值处理</td><td>方法：直接删除含缺失值的记录、用均值/中位数/众数填充、用前后值填充，取决于具体场景。缺失比例很小时直接删除最简便常用。<b>标称属性或二元属性用众数填充</b>（不用均值/方差）。</td></tr>
+        <tr><td>pandas 函数辨析</td><td><code>dropna()</code> 删除含缺失值的行/列 · <code>fillna()</code> 填充缺失值 · <code>drop_duplicates()</code> 删除重复值 · <code>isnull()</code> 判断缺失 · <code>duplicated()</code> 标记重复。</td></tr>
+        <tr><td>异常值过滤</td><td>用条件表达式构造布尔索引，如 <code>(data &gt; 100) | (data &lt; 0)</code>；多个条件用"或 |"连接（异常值不可能同时 &gt;100 且 &lt;0，用 &amp; 恒为空）；可配合 <code>.any(1)</code> 按行判断。</td></tr>
+        <tr><td>一致性问题</td><td>同一实体在不同数据源中属性值不同、不同系统日期格式不统一、编码标准不统一。"存在重复记录"属数据冗余，不属于"不一致性"。</td></tr>
+      </table>
+
+      <h3><span class="badge">模块 5</span> 数据集成、转换与规约</h3>
+      <table>
+        <tr><th>考点</th><th>必背内容</th></tr>
+        <tr><td>数据集成</td><td>把多个来源的数据合并到一致的数据存储中，并解决模式匹配、冗余与数据值冲突。不是提高单数据源内部质量、不是加密、不是减少规模。</td></tr>
+        <tr><td>多表关联方式</td><td>内连接 INNER JOIN、左连接 LEFT JOIN、右连接 RIGHT JOIN。Union 是纵向合并，不属于多表关联。去冗余用 DISTINCT；写入新表用 CREATE TABLE … AS SELECT 或 INSERT INTO … SELECT。</td></tr>
+        <tr><td>数据转换</td><td>将数据从一种表示形式转换为另一种，如规范化、编码转换、格式统一。</td></tr>
+        <tr><td>数据规约目的</td><td>在保持数据完整性前提下减少数据量（不是提高质量、不是增加维度）。</td></tr>
+        <tr><td>规约方法（3 类）</td><td>维度规约（如主成分分析 PCA、属性子集选择）· 数量规约（抽样、聚类、参数模型）· 数据压缩。数据加密、数据还原不属于规约。</td></tr>
+        <tr><td>统计描述度量</td><td>中心趋势：均值、中位数、众数；离散程度：方差、标准差、极差（四分位差）。均值属中心趋势，不属于离散程度。"中列数"为干扰项，按本课程口径不选。</td></tr>
+      </table>
+
+      <h3><span class="badge">模块 6</span> 存储与分布式组件</h3>
+      <table>
+        <tr><th>考点</th><th>必背内容</th></tr>
+        <tr><td>HDFS / Hadoop</td><td>分布式文件系统，负责海量数据的存储与管理；常与 Flume 配合接收日志数据。</td></tr>
+        <tr><td>Flume Agent</td><td>三大核心组件：Source（数据源）→ Channel（数据通道）→ Sink（数据槽）。Broker / 收集器不是 Agent 组件。</td></tr>
+        <tr><td>Kafka 定位</td><td>通用型消息系统，多生产者/消费者共享主题，适合多应用共享消费；与 Flume 的"专用日志管道"定位形成对比。</td></tr>
+      </table>
+
+      <h3><span class="badge">模块 7</span> 安全、法规与职业伦理（思考题）</h3>
+      <table>
+        <tr><th>考查主题</th><th>可展开的得分维度（每点 2 分，答满 5 点）</th></tr>
+        <tr><td>大数据安全</td><td>围绕风险（隐私泄露、数据滥用、网络攻击）逐环节展开：采集 → 预处理 → 存储 → 传输 → 共享 → 分析应用；每环节说明风险与防护措施。</td></tr>
+        <tr><td>职业道德规范</td><td>在采集、预处理、分析与应用、可视化各环节遵循隐私保护与规范使用准则；守法合规、知情同意、不滥用数据、对结果负责。</td></tr>
+        <tr><td>大数据伦理</td><td>① 采集环节的隐私保护与知情同意　② 预处理中偏见的引入与消除　③ 算法模型训练的公平性与可解释性　④ "信息茧房"与个性化推荐的伦理边界　⑤ 数据使用与共享中的责任归属。</td></tr>
+        <tr><td>合规采集与负责任创新</td><td>① 遵循最小必要原则　② 落实数据分类分级与权限管理　③ 清洗与集成环节保护个人信息　④ 敏感数据脱敏与加密、坚守伦理底线　⑤ 建立数据全生命周期安全与审计机制。可结合《数据安全法》《个人信息保护法》。</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>三、高频易混概念辨析</h2>
+      <table>
+        <tr><th>易混对</th><th>A 面</th><th>B 面 / 关键区分</th></tr>
+        <tr><td>4V 英文对应</td><td>Volume=体量；Variety=类型</td><td>Velocity=速度；Value=价值密度低</td></tr>
+        <tr><td>Kafka ↔ Flume</td><td>Kafka：通用消息系统，多应用共享消费</td><td>Flume：专用日志管道 → HDFS/HBase；Agent=Source+Channel+Sink</td></tr>
+        <tr><td>中心趋势 ↔ 离散程度</td><td>均值、中位数、众数（中列数干扰）</td><td>方差、标准差、极差（勿把均值算入离散程度）</td></tr>
+        <tr><td>dropna ↔ drop_duplicates</td><td>dropna() 删含缺失值的行/列</td><td>drop_duplicates() 删重复记录；fillna() 填充</td></tr>
+        <tr><td>四类预处理操作</td><td>清洗=提质量；转换=换表示形式</td><td>集成=多源合并；规约=减数据量（维度/数量/压缩）</td></tr>
+        <tr><td>通用爬虫 ↔ 聚焦爬虫</td><td>通用=从种子 URL 抓整个 Web</td><td>聚焦=只抓与主题相关的页面</td></tr>
+        <tr><td>BFS ↔ DFS</td><td>广度优先=逐层展开，队列</td><td>深度优先=沿路径深入、回溯，栈；结合节点图写顺序</td></tr>
+        <tr><td>网页解析 ↔ 干扰项</td><td>正则 / BeautifulSoup / XPath / CSS</td><td>SQL 查询、mysql.parser 均为干扰项；XPath 能力最强</td></tr>
+        <tr><td>host ↔ port</td><td>host=服务器地址</td><td>port=监听端口（非字符编码、非库名）</td></tr>
+        <tr><td>不一致性 ↔ 冗余</td><td>属性值冲突、格式/编码不统一</td><td>重复记录属于冗余，不是不一致性</td></tr>
+        <tr><td>ETL 的 T ↔ L</td><td>T：清洗、聚合、格式转换</td><td>L：加载到目标库（B 项常设陷阱）</td></tr>
+        <tr><td>"不属于"型干扰项</td><td>数据加密（不属清洗/规约/采集）</td><td>数据挖掘（不属采集）、分散性（不属采集要点）、数据可视化（不属爬虫基本功能）</td></tr>
+      </table>
+      <div class="warn">答题提醒：多选题中"以上都是""不需要关注""唯一方式""只能爬静态网页""通用型消息队列"等绝对化表述通常是错误项；"正确的是/错误的是"务必先圈定题干方向再读选项。</div>
+    </div>
+
+    <div class="card">
+      <h2>四、核心知识清单（简答高频）</h2>
+      <table>
+        <tr><th>高频命题</th><th>标准要点</th></tr>
+        <tr><td>常见的数据质量问题</td><td>单数据元定义层、单数据源实例层、多数据源定义层、多数据源实例层。</td></tr>
+        <tr><td>大数据有哪些关键技术</td><td>采集与预处理、存储与管理、分析与挖掘、可视化、安全与隐私保护。</td></tr>
+        <tr><td>数据清洗的主要操作</td><td>处理缺失值、处理异常值、处理重复值、格式标准化与一致性处理、数据转换。</td></tr>
+        <tr><td>网络爬虫基本工作流程</td><td>发请求 → 收响应 → 解析提取 → 存储 → 发现新 URL 循环 → 满足停止条件结束。</td></tr>
+        <tr><td>大数据采集的基本方法</td><td>系统日志采集、ETL 工具采集、传感器/物联网采集、互联网数据（爬虫）采集。</td></tr>
+        <tr><td>大数据迁移 4 大技术</td><td>基于存储、基于主机逻辑卷、基于数据库、基于虚拟化。</td></tr>
+        <tr><td>广度/深度优先策略</td><td>先写策略定义，再按图写出完整访问顺序，两步都不可省。</td></tr>
+        <tr><td>系统日志三类 / 迁移类型</td><td>用户行为、业务变更、系统运行 / 结构迁移、全量迁移、增量迁移。</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>五、综合题解题模板</h2>
+      <h3>综合题 1 · Python 爬虫（requests + BeautifulSoup）六步模板（缺一步扣 2 分）</h3>
+      <pre><code>① 导入库 → ② 构造请求头 → ③ 发送请求 → ④ 解析网页 →
+⑤ 遍历列表项按 class 提取字段 → ⑥ 循环输出前 N 条</code></pre>
+      <pre><code>import requests
+from bs4 import BeautifulSoup
+
+url = "https://example.com/list"
+headers = {"User-Agent": "Mozilla/5.0"}          # ② 构造请求头
+resp = requests.get(url, headers=headers)         # ③ 发送请求
+resp.encoding = resp.apparent_encoding
+soup = BeautifulSoup(resp.text, "html.parser")    # ④ 解析网页
+items = soup.find_all("div", class_="item")       # ⑤ 按 class 提取
+for it in items[:10]:                             # ⑥ 输出前 N 条
+    title = it.find("a").get_text(strip=True)
+    print(title)</code></pre>
+      <h3>综合题 2 · 数据集成四步（每步 3 分）</h3>
+      <pre><code>① DISTINCT 去冗余　② 多表 JOIN 关联
+③ 语法与字段对应正确　④ CREATE TABLE … AS / INSERT INTO … SELECT 写入新表</code></pre>
+      <pre><code>CREATE TABLE result AS
+SELECT DISTINCT a.id, a.name, b.score
+FROM table_a a
+JOIN table_b b ON a.id = b.id;</code></pre>
+    </div>
+
+    <div class="card">
+      <h2>六、考前自查清单</h2>
+      <table>
+        <tr><th>✓</th><th>自查项</th></tr>
+        <tr><td>□</td><td>能默写 4V 英文与含义、大数据 5 项关键技术、采集要点 3 项</td></tr>
+        <tr><td>□</td><td>能区分采集/清洗/集成/转换/规约五类操作及其"不属于"干扰项</td></tr>
+        <tr><td>□</td><td>能说清 Kafka 与 Flume 的定位差异，并背出 Flume Agent 三组件</td></tr>
+        <tr><td>□</td><td>能背出 4 类采集方法、3 类系统日志、4 大迁移技术、3 类规约方法</td></tr>
+        <tr><td>□</td><td>能区分中心趋势与离散程度度量；知道标称/二元属性用众数填缺失</td></tr>
+        <tr><td>□</td><td>能说清 dropna / fillna / drop_duplicates / isnull 各自用途</td></tr>
+        <tr><td>□</td><td>能画出爬虫工作流程图，并说明 BFS 与 DFS 的差别及顺序写法</td></tr>
+        <tr><td>□</td><td>能背出 4 种网页解析方法及 XPath 的优势；知道 SQL 查询不是解析方法</td></tr>
+        <tr><td>□</td><td>能说明 Robots 协议性质与礼貌性爬取要求、3 种反爬应对措施</td></tr>
+        <tr><td>□</td><td>能分点写出 8 道简答题要点；思考题能按 5 个维度展开</td></tr>
+        <tr><td>□</td><td>能不看模板独立写出 Python 爬虫六步与 SQL 三表集成四步</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <!-- 模拟卷 -->
+  <div class="panel t1" id="s1-exam">
+    <div class="card">
+      <h2>《大数据采集与预处理技术A》期末模拟卷</h2>
+      <p class="hintline">闭卷 · 120 分钟 · 满分 100 分　｜　点击每题下方「查看答案」展开解析，建议先独立作答。</p>
+      <div class="sec-banner">一、单项选择题（20 × 1 = 20 分）</div>
+
+      <div class="q"><div class="stem">1. 大数据的 4V 特征中，"Value"指的是（　）</div>
+        <div class="opts"><div>A. 体量巨大</div><div>B. 类型繁多</div><div>C. 处理速度快</div><div>D. 价值密度低</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>D</b>。Volume=体量、Variety=类型、Velocity=速度、Value=价值密度低。</div></details></div>
+
+      <div class="q"><div class="stem">2. 下列关于大数据定义说法正确的是（　）</div>
+        <div class="opts"><div>A. 能用常规软件在可承受时间内处理</div><div>B. 规模超出传统数据库能力，需新处理模式</div><div>C. 仅指结构化数据</div><div>D. 数据量小于 1TB</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>B</b>。"能用常规软件处理"是错误表述；大数据强调超出传统工具能力范围。</div></details></div>
+
+      <div class="q"><div class="stem">3. 大数据的三种数据形式是（　）</div>
+        <div class="opts"><div>A. 结构化、半结构化、非结构化</div><div>B. 文本、图片、视频</div><div>C. 本地、云端、分布式</div><div>D. 静态、动态、实时</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>A</b>。结构化、半结构化、非结构化三类并存。</div></details></div>
+
+      <div class="q"><div class="stem">4. 下列不属于大数据关键技术的是（　）</div>
+        <div class="opts"><div>A. 数据采集与预处理</div><div>B. 数据存储与管理</div><div>C. 数据分析与挖掘</div><div>D. 数据加密传输</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>D</b>。五项关键技术为：采集与预处理、存储与管理、分析与挖掘、可视化、安全与隐私保护。加密传输不在其列。</div></details></div>
+
+      <div class="q"><div class="stem">5. 大数据采集的要点不包括（　）</div>
+        <div class="opts"><div>A. 全面性</div><div>B. 多维性</div><div>C. 高效性</div><div>D. 分散性</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>D</b>。采集要点为全面性、多维性、高效性，"分散性"不是。</div></details></div>
+
+      <div class="q"><div class="stem">6. 下列不属于大数据采集基本方法的是（　）</div>
+        <div class="opts"><div>A. 系统日志文件采集</div><div>B. ETL 工具采集</div><div>C. 传感器/物联网采集</div><div>D. 数据加密</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>D</b>。四类采集方法为日志、ETL、传感器/物联网、互联网爬虫；数据加密、数据挖掘不属于。</div></details></div>
+
+      <div class="q"><div class="stem">7. 系统日志的三类不包括（　）</div>
+        <div class="opts"><div>A. 用户行为日志</div><div>B. 业务变更日志</div><div>C. 系统运行日志</div><div>D. 网络爬虫日志</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>D</b>。三类为：用户行为日志、业务变更日志、系统运行日志。</div></details></div>
+
+      <div class="q"><div class="stem">8. 传统数据采集的关键技术是（　）</div>
+        <div class="opts"><div>A. 采样、量化、编码</div><div>B. 爬虫、解析、存储</div><div>C. 抽取、转换、加载</div><div>D. 加密、脱敏、审计</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>A</b>。传统采集关键技术为采样、量化、编码；爬虫属互联网采集，不属传统关键技术。</div></details></div>
+
+      <div class="q"><div class="stem">9. 数据迁移的 4 大技术不包括（　）</div>
+        <div class="opts"><div>A. 基于存储的迁移</div><div>B. 基于主机逻辑卷的迁移</div><div>C. 基于数据库的迁移</div><div>D. 基于浏览器的迁移</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>D</b>。四大技术：基于存储、基于主机逻辑卷、基于数据库、基于虚拟化。</div></details></div>
+
+      <div class="q"><div class="stem">10. ETL 中的"T"环节不包含（　）</div>
+        <div class="opts"><div>A. 数据清洗</div><div>B. 数据聚合汇总</div><div>C. 数据格式转换</div><div>D. 加载到目标库</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>D</b>。"加载到目标库"属于 L（Load），不属于 T（Transform）。</div></details></div>
+
+      <div class="q"><div class="stem">11. 关于 Kafka 与 Flume，下列说法正确的是（　）</div>
+        <div class="opts"><div>A. Flume 是通用型消息队列</div><div>B. Kafka 是专用日志收集工具</div><div>C. Kafka 是高吞吐量通用分布式消息系统</div><div>D. Flume 不能向 HDFS 发送数据</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>C</b>。Kafka 通用、高吞吐、多生产者消费者共享主题；Flume 是专用日志工具，向 HDFS/HBase 发送。"Flume 是通用型消息队列"是错误说法。</div></details></div>
+
+      <div class="q"><div class="stem">12. Flume Agent 的核心组成部分是（　）</div>
+        <div class="opts"><div>A. Source + Channel + Sink</div><div>B. Broker + Collector + Sink</div><div>C. Map + Reduce + Shuffle</div><div>D. Extract + Transform + Load</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>A</b>。Agent = Source（数据源）+ Channel（数据通道）+ Sink（数据槽）。Broker/收集器不是组件。</div></details></div>
+
+      <div class="q"><div class="stem">13. 解决数据存储与管理问题的是（　）</div>
+        <div class="opts"><div>A. HDFS</div><div>B. 爬虫</div><div>C. 数据清洗</div><div>D. 数据可视化</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>A</b>。HDFS 是 Hadoop 分布式文件系统，负责海量数据存储与管理。</div></details></div>
+
+      <div class="q"><div class="stem">14. 从种子 URL 出发抓取整个 Web 的爬虫是（　）</div>
+        <div class="opts"><div>A. 聚焦网络爬虫</div><div>B. 通用网络爬虫</div><div>C. Deep Web 爬虫</div><div>D. 分布式爬虫</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>B</b>。通用（全网）爬虫从预设种子 URL 抓取整个 Web；聚焦爬虫只抓主题相关页面。</div></details></div>
+
+      <div class="q"><div class="stem">15. 下列不属于网络爬虫三大基本功能的是（　）</div>
+        <div class="opts"><div>A. 数据采集</div><div>B. 数据处理</div><div>C. 数据存储</div><div>D. 数据可视化</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>D</b>。三大基本功能：数据采集、数据处理、数据存储。可视化与共享不属于。</div></details></div>
+
+      <div class="q"><div class="stem">16. 按"逐层展开"方式访问的爬取策略是（　）</div>
+        <div class="opts"><div>A. 深度优先 DFS</div><div>B. 广度优先 BFS</div><div>C. 聚焦爬取</div><div>D. 增量爬取</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>B</b>。BFS 先访问当前页所有链接再逐层深入，用队列；DFS 沿路径深入、回溯，用栈。</div></details></div>
+
+      <div class="q"><div class="stem">17. 关于 Robots 协议，说法错误的是（　）</div>
+        <div class="opts"><div>A. 是网站与爬虫之间的约定</div><div>B. 不具强制性</div><div>C. 爬取时不需要关注 robots.txt</div><div>D. 不能保证网站隐私性</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>C</b>。应遵守并查看 robots.txt，"不需要关注"是错误表述。</div></details></div>
+
+      <div class="q"><div class="stem">18. 下列不是 Python 网页解析方法的是（　）</div>
+        <div class="opts"><div>A. 正则表达式</div><div>B. BeautifulSoup 的 find/find_all</div><div>C. XPath</div><div>D. SQL 查询</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>D</b>。解析方法有正则、BeautifulSoup、XPath、CSS 选择器；SQL 查询不是解析方法。XPath 能力最强。</div></details></div>
+
+      <div class="q"><div class="stem">19. pandas 中用于删除含缺失值行/列的函数是（　）</div>
+        <div class="opts"><div>A. fillna()</div><div>B. dropna()</div><div>C. drop_duplicates()</div><div>D. duplicated()</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>B</b>。dropna() 删含缺失值行/列；fillna() 填充；drop_duplicates() 删重复；duplicated() 标记重复。</div></details></div>
+
+      <div class="q"><div class="stem">20. 数据规约的目的与方法是（　）</div>
+        <div class="opts"><div>A. 提高质量：清洗、集成</div><div>B. 减少数据量：维度规约、数量规约、数据压缩</div><div>C. 增加维度：数据加密</div><div>D. 增加数据量：抽样扩充</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>B</b>。规约在保持完整性前提下减少数据量，三类方法：维度规约、数量规约、数据压缩。数据加密不属于。</div></details></div>
+
+      <div class="sec-banner">二、多项选择题（10 × 2 = 20 分）</div>
+
+      <div class="q"><div class="stem">1. 大数据的关键技术包括（　）</div>
+        <div class="opts"><div>A. 数据采集与预处理</div><div>B. 数据存储与管理</div><div>C. 数据分析与挖掘</div><div>D. 数据可视化与安全隐私保护</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>ABCD</b>。五项关键技术：采集与预处理、存储与管理、分析与挖掘、可视化、安全与隐私保护。</div></details></div>
+
+      <div class="q"><div class="stem">2. 大数据采集的基本方法有（　）</div>
+        <div class="opts"><div>A. 系统日志文件采集</div><div>B. ETL 工具采集</div><div>C. 传感器/物联网采集</div><div>D. 互联网数据采集（爬虫）</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>ABCD</b>。四类基本方法。数据加密、数据挖掘不属于。</div></details></div>
+
+      <div class="q"><div class="stem">3. 下列属于数据清洗常见操作的有（　）</div>
+        <div class="opts"><div>A. 处理缺失值、异常值</div><div>B. 处理重复值（去重）</div><div>C. 格式标准化与一致性处理</div><div>D. 数据加密</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>ABC</b>。清洗五类操作：缺失值、异常值、重复值、格式标准化与一致性、数据转换。数据加密不是清洗操作。</div></details></div>
+
+      <div class="q"><div class="stem">4. 数据质量问题分层包括（　）</div>
+        <div class="opts"><div>A. 单数据元定义层</div><div>B. 单数据源实例层</div><div>C. 多数据源定义层</div><div>D. 多数据源实例层</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>ABCD</b>。四个层次全选，简答高频考点。</div></details></div>
+
+      <div class="q"><div class="stem">5. 下列度量中属于"离散程度"的有（　）</div>
+        <div class="opts"><div>A. 方差</div><div>B. 标准差</div><div>C. 极差</div><div>D. 均值</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>ABC</b>。离散程度：方差、标准差、极差（四分位差）；均值属中心趋势。"中列数"为干扰项不选。</div></details></div>
+
+      <div class="q"><div class="stem">6. 数据规约的方法包括（　）</div>
+        <div class="opts"><div>A. 维度规约（PCA、属性子集选择）</div><div>B. 数量规约（抽样、聚类、参数模型）</div><div>C. 数据压缩</div><div>D. 数据加密</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>ABC</b>。三类规约方法。数据加密、数据还原不属于规约。</div></details></div>
+
+      <div class="q"><div class="stem">7. 多表关联的方式包括（　）</div>
+        <div class="opts"><div>A. INNER JOIN</div><div>B. LEFT JOIN</div><div>C. RIGHT JOIN</div><div>D. Union</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>ABC</b>。多表关联有内连接、左连接、右连接；Union 是纵向合并，不属于关联。</div></details></div>
+
+      <div class="q"><div class="stem">8. 常用的网页解析方法有（　）</div>
+        <div class="opts"><div>A. 正则表达式</div><div>B. BeautifulSoup 的 find/find_all</div><div>C. XPath</div><div>D. CSS 选择器</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>ABCD</b>。四种方法全选。XPath 功能最强，CSS 简洁高效。</div></details></div>
+
+      <div class="q"><div class="stem">9. 反爬应对措施包括（　）</div>
+        <div class="opts"><div>A. 设置 User-Agent</div><div>B. 使用代理 IP</div><div>C. 设置合理请求间隔</div><div>D. 高频请求绕过登录抓私有数据</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>ABC</b>。三者皆可用，故"以上都是"常为正确项。高频请求、绕过登录抓私有数据不合规。</div></details></div>
+
+      <div class="q"><div class="stem">10. 数据清洗能解决的问题包括（　）</div>
+        <div class="opts"><div>A. 完整性</div><div>B. 一致性</div><div>C. 准确性</div><div>D. 开放性</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>ABC</b>。清洗解决完整性、一致性、准确性、时效性问题。"开放性"不属于。</div></details></div>
+
+      <div class="sec-banner">三、简答题（4 × 4 = 16 分）</div>
+
+      <div class="q"><div class="stem">1. 简述大数据的 4V 特征。（4 分）</div>
+        <details class="ans"><summary>查看答案</summary><div class="body">① <b>Volume</b> 体量巨大；② <b>Variety</b> 类型繁多；③ <b>Velocity</b> 处理速度快；④ <b>Value</b> 价值密度低。每点 1 分。</div></details></div>
+
+      <div class="q"><div class="stem">2. 简述大数据采集的基本方法。（4 分）</div>
+        <details class="ans"><summary>查看答案</summary><div class="body">① 系统日志文件采集；② 利用 ETL 工具采集；③ 传感器/物联网数据采集；④ 互联网数据采集（网络爬虫）。每点 1 分。注意数据加密、数据挖掘不属于。</div></details></div>
+
+      <div class="q"><div class="stem">3. 简述数据清洗的主要操作。（4 分）</div>
+        <details class="ans"><summary>查看答案</summary><div class="body">① 处理缺失值；② 处理异常值；③ 处理重复值；④ 数据格式标准化与一致性处理；⑤ 数据转换。答满 4 点即满分。</div></details></div>
+
+      <div class="q"><div class="stem">4. 简述网络爬虫的基本工作流程。（4 分）</div>
+        <details class="ans"><summary>查看答案</summary><div class="body">① 构造并发送 HTTP 请求；② 接收服务器响应；③ 解析网页、提取目标数据；④ 存储数据；⑤ 由链接发现新 URL 加入队列循环，直至满足停止条件。</div></details></div>
+
+      <div class="sec-banner">四、思考题（2 × 10 = 20 分）</div>
+
+      <div class="q"><div class="stem">1. 结合大数据生命周期，论述大数据安全面临的风险与防护措施。（10 分）</div>
+        <details class="ans"><summary>查看答案</summary><div class="body">围绕隐私泄露、数据滥用、网络攻击等风险，按 <b>采集 → 预处理 → 存储 → 传输 → 共享 → 分析应用</b> 逐环节展开，每环节说明风险与防护措施（如最小必要采集、脱敏加密、权限控制、访问控制、审计追溯、合规使用），每点 2 分答满 5 点。</div></details></div>
+
+      <div class="q"><div class="stem">2. 论述大数据伦理的主要议题及合规采集、负责任创新的做法。（10 分）</div>
+        <details class="ans"><summary>查看答案</summary><div class="body">伦理议题：① 采集环节隐私保护与知情同意；② 预处理中偏见引入与消除；③ 算法训练公平性与可解释性；④ "信息茧房"与个性化推荐边界；⑤ 数据使用共享的责任归属。合规做法：最小必要原则、分类分级与权限管理、清洗集成环节保护个人信息、敏感数据脱敏加密、全生命周期安全与审计机制，可结合《数据安全法》《个人信息保护法》。每点 2 分。</div></details></div>
+
+      <div class="sec-banner">五、综合题（2 × 12 = 24 分）</div>
+
+      <div class="q"><div class="stem">1. Python 爬虫：使用 requests + BeautifulSoup 抓取某列表页的标题并输出前 10 条，写出六步完整代码。（12 分）</div>
+        <details class="ans"><summary>查看答案</summary><div class="body">六步模板（缺一步扣 2 分）：导入库 → 构造请求头 → 发送请求 → 解析网页 → 遍历列表项按 class 提取字段 → 循环输出前 N 条。<pre><code>import requests
+from bs4 import BeautifulSoup
+url = "https://example.com/list"
+headers = {"User-Agent": "Mozilla/5.0"}
+resp = requests.get(url, headers=headers)
+resp.encoding = resp.apparent_encoding
+soup = BeautifulSoup(resp.text, "html.parser")
+items = soup.find_all("div", class_="item")
+for it in items[:10]:
+    print(it.find("a").get_text(strip=True))</code></pre></div></details></div>
+
+      <div class="q"><div class="stem">2. 数据集成：写 SQL 将表 a 与表 b 按 id 内连接，去冗余后写入新表 result。（12 分）</div>
+        <details class="ans"><summary>查看答案</summary><div class="body">四步（每步 3 分）：① DISTINCT 去冗余　② 多表 JOIN 关联　③ 语法与字段对应正确　④ 写入新表。<pre><code>CREATE TABLE result AS
+SELECT DISTINCT a.id, a.name, b.score
+FROM table_a a
+JOIN table_b b ON a.id = b.id;</code></pre>也可用 <code>INSERT INTO result SELECT ...</code>。</div></details></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 科目二：Spark 大数据计算 ============ -->
+<div class="subject" id="s2" style="display:none">
+  <div class="tabs">
+    <div class="tab t2 active" data-tab="s2-review">📖 复习资料</div>
+    <div class="tab t2" data-tab="s2-exam">📝 模拟卷</div>
+  </div>
+
+  <div class="panel t2 show" id="s2-review">
+    <div class="card">
+      <h2>一、Spark 概述与架构</h2>
+      <table>
+        <tr><th>考点</th><th>必背内容</th></tr>
+        <tr><td>设计目标</td><td>用统一的框架一站式完成<b>批处理、交互式查询、流计算和机器学习</b>等多种计算（"One Stack to Rule Them All"）。不是取代 HDFS 提供存储，也不是只提供 Scala 接口。</td></tr>
+        <tr><td>大数据核心</td><td><b>分布式存储 + 分布式计算</b>（存储如 HDFS，计算如 MapReduce/Spark）。</td></tr>
+        <tr><td>部署/运行模式</td><td>Local、Standalone、YARN、Mesos、Kubernetes。<b>HDFS 不是运行模式</b>（它是存储系统）。</td></tr>
+        <tr><td>集群资源管理方式</td><td>Standalone、Mesos、YARN 均可；<b>HDFS 不能</b>作为资源管理方式。</td></tr>
+        <tr><td>架构组成</td><td><b>Driver + Executor + ClusterManager</b>（另有 SparkContext）。<b>ResourceManager 属于 Hadoop YARN，不是 Spark 架构组件</b>。</td></tr>
+        <tr><td>Driver</td><td>控制与调度中枢：运行 main 方法、创建 SparkContext、向 ClusterManager 申请资源、生成 DAG、划分 Stage、调度 Task、汇总结果。</td></tr>
+        <tr><td>Executor</td><td>工作节点上的进程：执行 Task、缓存数据、向 Driver 汇报状态与结果。Task 以<b>线程</b>方式在 Executor 中运行。</td></tr>
+        <tr><td>ClusterManager</td><td>资源分配与管理。Standalone 下为 Master，YARN 下为 ResourceManager。</td></tr>
+        <tr><td>YARN 中的 ApplicationMaster</td><td>为应用向 ResourceManager 申请 Container，并调度、监控任务。</td></tr>
+        <tr><td>端口</td><td>Standalone Master RPC 默认 <code>7077</code>；Master Web UI 默认 <code>8080</code>（4040 是 Spark 应用 Web UI）。</td></tr>
+        <tr><td>并行模型</td><td>MapReduce 是<b>进程级</b>并行（每 Task 独立 JVM），Spark 是<b>线程级</b>并行（Executor 线程池）。"Spark 是进程并行、MapReduce 是线程并行"是错误说法。</td></tr>
+        <tr><td>速度快的原因</td><td>把中间结果尽量保存在<b>内存</b>中，减少磁盘读写。MapReduce 的 Map 中间结果默认写<b>本地磁盘</b>，Spark 的 cache() 数据默认在<b>内存</b>。</td></tr>
+      </table>
+      <h3>spark-submit 提交参数</h3>
+      <pre><code>spark-submit --class cn.edu.WordCount --master yarn \
+  --driver-memory 1g --executor-memory 2g myapp.jar</code></pre>
+      <ul>
+        <li><code>--class</code>：指定含 main 方法的主类（应用入口类）</li>
+        <li><code>--master</code>：指定集群管理器/运行模式及其地址</li>
+        <li><code>--driver-memory</code>：Driver 进程 JVM 堆内存大小</li>
+        <li><code>--executor-memory</code>：每个 Executor 进程 JVM 堆内存大小</li>
+      </ul>
+      <h3>应用从提交到结束的 4 个关键环节</h3>
+      <ol>
+        <li>Driver 启动并创建 SparkContext</li>
+        <li>SparkContext 向 ClusterManager 申请资源，集群分配资源并在工作节点启动 Executor</li>
+        <li>遇到行动操作时，Driver 把作业拆分成 Stage 与 Task，分发给各 Executor</li>
+        <li>Executor 执行 Task、缓存数据并回报状态结果，应用结束后释放资源、注销应用</li>
+      </ol>
+    </div>
+
+    <div class="card">
+      <h2>二、Scala 语言基础</h2>
+      <table>
+        <tr><th>考点</th><th>必背内容</th></tr>
+        <tr><td>if 表达式</td><td>if 是<b>表达式，有返回值</b>，可把结果直接赋值给变量；各分支返回值类型需兼容（共同的父类型），不必完全相同；不必强制配对 else。</td></tr>
+        <tr><td>val 与 var</td><td><code>val</code> 声明不可重新赋值（常量），<code>var</code> 可重新赋值。类中 val 成员初始化后不可赋值，赋值报 "reassignment to val" 错误。</td></tr>
+        <tr><td>List</td><td>不可变序列，创建后长度不能改变。</td></tr>
+        <tr><td>Array</td><td>元素<b>可以修改</b>（并非不可变集合），创建后长度固定。</td></tr>
+        <tr><td>Map</td><td>键值对集合，<b>键不能重复</b>。</td></tr>
+        <tr><td>Set</td><td>元素<b>不重复、无序</b>。</td></tr>
+        <tr><td>Tuple</td><td>不可变，可混合多种类型，用 <code>_1/_2</code> 访问，不能通过下标修改。</td></tr>
+        <tr><td>字符串插值</td><td><code>s"Hello $name"</code> 会替换变量；<code>"Hello $name"</code>（无 s 前缀）输出字面量 <code>Hello $name</code>。<code>${name}</code> 用于表达式。</td></tr>
+        <tr><td>匿名函数/高阶函数</td><td><code>n =&gt; n * 3</code> 是匿名函数（lambda）；接受函数作为参数的函数（如 twice）是高阶函数，体现"函数作为一等公民"、支持函数式编程。Scala 支持柯里化，以静态方式抽象，具良好可扩展性，<b>并非纯粹面向过程</b>。</td></tr>
+        <tr><td>object 与 class</td><td><code>object</code> 是单例对象，成员可直接 <code>Tool.plus(...)</code> 调用；改成 <code>class</code> 后必须先 <code>val t = new Tool</code> 创建实例再调用，否则编译错误。</td></tr>
+      </table>
+      <h3>常用数据结构定义（一行代码）</h3>
+      <pre><code>val arr = Array(1, 2, 3)                       // 数组
+val lst = List(1, 2, 3)                        // 列表
+val tup = (1, "spark", 3.5)                    // 元组
+val mp = Map("a" -&gt; 1, "b" -&gt; 2)               // 映射
+val st = Set(1, 2, 3, 4)                       // 集合
+val at = Array((1, "a"), (2, "b"), (3, "c"))   // 元组数组</code></pre>
+    </div>
+
+    <div class="card">
+      <h2>三、RDD 核心</h2>
+      <table>
+        <tr><th>考点</th><th>必背内容</th></tr>
+        <tr><td>创建 RDD</td><td><code>sc.textFile()</code>（从 HDFS/本地文件）、<code>sc.parallelize()</code>、<code>sc.makeRDD()</code>、<code>sc.wholeTextFiles()</code>、<code>sc.hadoopFile()</code>。<b>spark.read.csv() 返回 DataFrame，不能创建 RDD</b>。</td></tr>
+        <tr><td>转换操作（Transformation）</td><td>map、flatMap、filter、distinct、union、groupBy、groupByKey、reduceByKey、join、sortBy、sortByKey、mapValues 等。只生成新 RDD，<b>惰性执行</b>，不立即返回结果。</td></tr>
+        <tr><td>行动操作（Action）</td><td>collect、count、take、reduce、sum、foreach、saveAsTextFile、fold 等。触发实际计算并返回结果/写出。</td></tr>
+        <tr><td>惰性执行</td><td>转换操作只记录血缘关系，只有遇到行动操作才真正提交作业计算。删掉所有 println（无行动操作）则程序无任何输出、也不报错。</td></tr>
+        <tr><td>分区与并行度</td><td>分区数决定可并行任务数上限，实际并行度受 CPU 核数与 Executor 数限制。<b>"分区数越多越好"错误</b>：过多会增加调度、序列化、小文件 I/O 开销。合理分区可提高并行度并减少跨节点通信。</td></tr>
+        <tr><td>cache() 与 persist()</td><td><code>cache()</code> 等价 <code>persist(MEMORY_ONLY)</code>，把计算结果缓存到内存供多次复用；两者都是<b>惰性</b>的，遇到行动操作才真正缓存。不会自动清除。</td></tr>
+        <tr><td>repartition 与 coalesce</td><td><code>repartition()</code> <b>一定产生 shuffle</b>，可增可减分区、重新均匀分布；<code>coalesce()</code> 默认不产生 shuffle，一般用于<b>减少</b>分区（合并）。</td></tr>
+        <tr><td>reduceByKey vs groupByKey</td><td>reduceByKey 先在<b>各分区内做局部聚合（combine）</b>，减少 shuffle 传输的数据量，优于 groupByKey。两者都涉及 shuffle。</td></tr>
+        <tr><td>join</td><td>按 key <b>内连接</b>，只保留两边都存在的 key，同 key 多条记录做笛卡尔展开组合；一边没有的 key 被丢弃（不会出现 null）。</td></tr>
+        <tr><td>sortBy / sortByKey</td><td>sortBy 可用于任意类型 RDD，默认升序，第二参数 <code>false</code> 为降序，可指定分区数，返回 RDD 而非数组。sortByKey 只用于键值对 RDD，默认升序。<code>rdd.sortByKey(false, 3)</code>：false=降序，3=分区数（默认与原 RDD 相同）。</td></tr>
+      </table>
+      <h3>代码阅读题常见套路（务必掌握）</h3>
+      <pre><code>// 例1：filter 链（原 RDD 不变）
+val rdd = sc.parallelize(List(1,2,3,4,5,6), 2)
+val r2 = rdd.filter(_ % 2 == 0).filter(_ &gt; 3)   // r2 = 4,6
+println(rdd.collect().mkString(","))           // 1,2,3,4,5,6
+
+// 例2：flatMap 去重
+val r1 = rdd.flatMap(line =&gt; line.split(" "))
+println(r1.count())                            // 单词总数
+println(r1.distinct().count())                 // 去重后个数
+// 注意：分区数变化不改变元素总数与去重结果，只可能影响 take 的顺序</code></pre>
+      <div class="tip">💡 做题口诀：先分清转换/行动，转换不改原 RDD、惰性；行动才触发计算。字符串与数字相加做拼接。</div>
+    </div>
+
+    <div class="card">
+      <h2>四、DataFrame、Spark SQL 与生态组件</h2>
+      <table>
+        <tr><th>考点</th><th>必背内容</th></tr>
+        <tr><td>DataFrame 优势</td><td>带有<b>列名与数据类型（schema）</b>，可经 <b>Catalyst 优化器</b>生成执行计划，支持 <b>SQL 与 DSL 两种写法</b>。与 RDD 可相互转换。</td></tr>
+        <tr><td>printSchema()</td><td>输出列名与数据类型等模式信息，不输出具体数据、不把数据收集到 Driver。</td></tr>
+        <tr><td>show()</td><td>显示数据，默认只显示前 <b>20</b> 条记录。</td></tr>
+        <tr><td>filter() / where()</td><td>按条件筛选，两者等价。</td></tr>
+        <tr><td>入口对象 SparkSession</td><td>创建 DataFrame 的入口，<code>val spark = SparkSession.builder().appName("demo").getOrCreate()</code>。<b>spark-shell 自动创建 sc（SparkContext）与 spark（SparkSession）</b>。</td></tr>
+        <tr><td>读取 JSON/CSV</td><td><code>spark.read.json("hdfs://...")</code>、<code>spark.read.csv(...)</code>。</td></tr>
+        <tr><td>临时视图查询</td><td><code>df.createOrReplaceTempView("sales")</code> 后 <code>spark.sql("select * from sales where amount &gt; 1000")</code>。执行 SQL 用 <b>spark.sql</b>，不存在 df.sql()/sc.sql()。</td></tr>
+        <tr><td>读 MySQL</td><td><code>spark.read.format("jdbc").option("url","jdbc:mysql://...").option("dbtable","movies").option("user",...).option("password",...).load()</code></td></tr>
+        <tr><td>Spark SQL 优点（4 项）</td><td>① SQL 与 Spark 程序无缝混合，支持 Java/Scala/Python/R API；② 兼容 Hive；③ 统一的数据访问方式；④ 标准数据连接（JDBC/ODBC）。四项全对。</td></tr>
+        <tr><td>生态组件职责</td><td><b>Spark SQL</b> 处理结构化数据；<b>Spark Streaming</b> 处理实时流；<b>MLlib</b> 机器学习算法库；<b>GraphX</b> 图计算。四项全对。</td></tr>
+        <tr><td>MLlib 两个包</td><td><code>spark.mllib</code> 基于 <b>RDD</b> 的原始 API；<code>spark.ml</code> 基于 <b>DataFrame</b> 的高层 API。MLlib 提供分类、回归、聚类等多种算法。</td></tr>
+        <tr><td>算法归类</td><td>决策树=<b>分类</b>算法；FCM、K-Means=<b>聚类</b>；FP-Growth=频繁项集挖掘。</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>五、Spark Streaming</h2>
+      <table>
+        <tr><th>考点</th><th>必背内容</th></tr>
+        <tr><td>核心抽象 DStream</td><td>Discretized Stream（离散化数据流），由一系列连续的 RDD 组成。采用<b>微批（micro-batch）</b>模型，把实时流按固定时间间隔切成批次处理。<b>数据抽象不是 DataFrame</b>。</td></tr>
+        <tr><td>入口 StreamingContext</td><td>承载全部流计算逻辑，创建时必须指定<b>批处理间隔</b>：<code>val ssc = new StreamingContext(sc, Seconds(5))</code>。<b>spark-shell 不会自动创建</b>，需自行 new 并传入 sc。</td></tr>
+        <tr><td>创建 DStream</td><td>可从 socket 端口、Kafka、Flume、HDFS 文件目录、TCP 套接字等创建。监听目录新增文本文件用 <code>ssc.textFileStream(path)</code>（不是 directoryStream，也不是 sc.textFile）。</td></tr>
+        <tr><td>window 操作</td><td><code>window(windowLength, slideInterval)</code>：windowLength 为窗口覆盖时间长度（含多少批次），slideInterval 为相邻窗口起点间隔（结果产生周期）。两者必须是正的 Duration 且为父 DStream 批间隔的<b>整数倍</b>（保证窗口边界与批次边界对齐）。</td></tr>
+        <tr><td>转换操作</td><td>map、flatMap、filter、reduceByKey、window、union、cogroup。返回新 DStream，<b>惰性</b>，定义时不计算。</td></tr>
+        <tr><td>输出操作</td><td>print、saveAsTextFiles、saveAsObjectFiles、saveAsHadoopFiles、foreachRDD。把结果送往外部系统，返回 <b>Unit</b>，触发实际计算。<b>foreachRDD 是输出操作不是转换操作</b>。</td></tr>
+        <tr><td>DStream.print()</td><td>每批默认只显示前 <b>10</b> 个元素（不是 20 个）。</td></tr>
+        <tr><td>cogroup</td><td>两个键值对 DStream 调用后，结果中每个键对应的值是两个流中该键值序列组成的二元组。</td></tr>
+        <tr><td>启动与等待</td><td>先注册输出操作，再 <code>ssc.start()</code>、<code>ssc.awaitTermination()</code>。流任务启动后可通过代码主动停止。</td></tr>
+      </table>
+      <div class="note">✅ DStream 转换操作 vs 输出操作的区别是高频简答：返回值不同（新 DStream / Unit）、执行时机不同（惰性定义 / 触发计算），各举 3 例。</div>
+    </div>
+
+    <div class="card">
+      <h2>六、编程题模板</h2>
+      <h3>模板 A · RDD 独立应用（读 CSV → 筛选 → 聚合排序 → 保存）</h3>
+      <pre><code>import org.apache.spark.{SparkConf, SparkContext}
+object ArtLineAnalysis {
+  def main(args: Array[String]): Unit = {
+    val conf = new SparkConf().setAppName("ArtLineAnalysis")
+    val sc = new SparkContext(conf)
+    try {
+      val records = sc.textFile(input).zipWithIndex()
+        .filter { case (_, i) =&gt; i != 0L }          // 去表头
+        .map { case (line, _) =&gt;
+          val f = line.split(",").map(_.trim)
+          (f(0), f(1), f(2), f(3).toInt)            // 四元组
+        }
+      val ug = records.filter(_._3.contains("本科"))
+      val ranked = ug.map(r =&gt; (r._1, r._4))
+        .reduceByKey((a, b) =&gt; math.max(a, b))     // 各省最高分
+        .sortBy { case (p, s) =&gt; (-s, p) }          // 分降序、同名升序
+      ranked.map { case (p, s) =&gt; p + "," + s }
+        .saveAsTextFile(output)
+    } finally { sc.stop() }
+  }
+}</code></pre>
+      <h3>模板 B · Streaming 文件流（价格表 join 订单 → 求总金额）</h3>
+      <pre><code>val price = sc.textFile(pricePath).map { line =&gt;
+  val f = line.trim.split("\\s+"); (f(0), BigDecimal(f(2)))
+}.cache()
+val ssc = new StreamingContext(sc, Seconds(10))
+val orders = ssc.textFileStream(orderPath).map { line =&gt;
+  val f = line.trim.split("\\s+"); (f(0), f(1).toInt)
+}
+val amounts = orders.transform { batch =&gt;
+  batch.join(price).values.map { case (qty, up) =&gt; up * qty }
+}
+amounts.foreachRDD { batch =&gt;
+  println(s"本批次总金额${batch.fold(BigDecimal(0))(_ + _)} 元")
+}
+ssc.start(); ssc.awaitTermination()</code></pre>
+    </div>
+  </div>
+
+  <div class="panel t2" id="s2-exam">
+    <div class="card">
+      <h2>Spark 大数据计算 · 期末模拟卷</h2>
+      <p class="hintline">点击每题下方「查看答案」展开解析。覆盖架构、Scala、RDD、DataFrame、Streaming、编程六大板块。</p>
+      <div class="sec-banner">一、单选题（14 × 2 = 28 分）</div>
+
+      <div class="q"><div class="stem">1. Spark 的设计目标是（　）</div>
+        <div class="opts"><div>A. 取代 HDFS 提供存储服务</div><div>B. 只提供 Scala 一种接口</div><div>C. 用统一框架一站式完成批处理、交互查询、流计算和机器学习</div><div>D. 为关系数据库提供事务支持</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>C</b>。设计初衷是"One Stack to Rule Them All"的统一计算框架。</div></details></div>
+
+      <div class="q"><div class="stem">2. Spark 不能部署到以下哪种模式（　）</div>
+        <div class="opts"><div>A. Local</div><div>B. Mesos</div><div>C. Kubernetes</div><div>D. HDFS</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>D</b>。HDFS 是分布式文件存储系统，不是 Spark 部署模式。支持 Local/Standalone/YARN/Mesos/Kubernetes。</div></details></div>
+
+      <div class="q"><div class="stem">3. 下列不属于 Spark 架构组件的是（　）</div>
+        <div class="opts"><div>A. Driver</div><div>B. SparkContext</div><div>C. ResourceManager</div><div>D. ClusterManager</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>C</b>。ResourceManager 属于 Hadoop YARN，不是 Spark 架构组件。</div></details></div>
+
+      <div class="q"><div class="stem">4. YARN 架构中负责申请资源和调度任务的角色是（　）</div>
+        <div class="opts"><div>A. Executor</div><div>B. Driver</div><div>C. DAGScheduler</div><div>D. ApplicationMaster</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>D</b>。ApplicationMaster 为应用向 ResourceManager 申请 Container，并调度、监控任务。</div></details></div>
+
+      <div class="q"><div class="stem">5. Standalone 集群 Master 的 Web UI 默认端口是（　）</div>
+        <div class="opts"><div>A. 8088</div><div>B. 4040</div><div>C. 8020</div><div>D. 8080</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>D</b>。Master RPC 端口 7077，Web UI 端口 8080；4040 是 Spark 应用 Web UI。</div></details></div>
+
+      <div class="q"><div class="stem">6. 下列关于 Scala 特性的说法，错误的是（　）</div>
+        <div class="opts"><div>A. Scala 是纯粹的面向过程语言</div><div>B. 支持函数式编程、匿名函数、高阶函数、柯里化</div><div>C. 以静态方式抽象</div><div>D. 具有良好可扩展性</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>A</b>。Scala 同时支持面向对象与函数式编程，并非"纯粹面向过程"。</div></details></div>
+
+      <div class="q"><div class="stem">7. 输出结果为字面量 <code>Hello $name</code>（$name 未被替换）的是（　）</div>
+        <div class="opts"><div>A. println("Hello $name")</div><div>B. printf("Hello %s", name)</div><div>C. println(s"Hello $name")</div><div>D. println(s"Hello ${name}")</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>A</b>。未加 s 前缀，$name 不做插值，输出字面量。C、D 会替换为变量值。</div></details></div>
+
+      <div class="q"><div class="stem">8. 下列不能用于创建 RDD 的是（　）</div>
+        <div class="opts"><div>A. sc.wholeTextFiles()</div><div>B. sc.hadoopFile()</div><div>C. sc.textFile()</div><div>D. spark.read.csv()</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>D</b>。spark.read.csv() 属于 Spark SQL，返回 DataFrame。</div></details></div>
+
+      <div class="q"><div class="stem">9. 下列 RDD 算子中属于行动（Action）操作的是（　）</div>
+        <div class="opts"><div>A. map()</div><div>B. cache()</div><div>C. take()</div><div>D. union()</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>C</b>。take 触发计算并返回结果；map、union 是转换，cache 是持久化。</div></details></div>
+
+      <div class="q"><div class="stem">10. r1=(a,1),(b,2)，r2=(a,3),(a,4)，r1.join(r2) 的结果是（　）</div>
+        <div class="opts"><div>A. (a,(1,3))</div><div>B. (a,(1,3))、(a,(1,4))、(b,(2,null))</div><div>C. (a,(1,3))、(a,(1,4))</div><div>D. (a,(1,7))</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>C</b>。join 内连接，只保留两边都有的 key，b 在 r2 不存在被丢弃；同 key 多条展开组合。</div></details></div>
+
+      <div class="q"><div class="stem">11. 关于 reduceByKey 相比 groupByKey 的优势，正确的是（　）</div>
+        <div class="opts"><div>A. 不需要 shuffle</div><div>B. 可对键和值同时排序</div><div>C. 直接保存到 HDFS</div><div>D. 先在各分区内做局部聚合，减少 shuffle 传输数据量</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>D</b>。reduceByKey 先分区内 combine，减少 shuffle 数据量。</div></details></div>
+
+      <div class="q"><div class="stem">12. 关于 repartition() 与 coalesce()，正确的是（　）</div>
+        <div class="opts"><div>A. 两者都会产生 shuffle</div><div>B. coalesce 只能增加分区</div><div>C. repartition 一定产生 shuffle；coalesce 默认不产生，一般用于减少分区</div><div>D. repartition 后分区数不变</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>C</b>。repartition 一定 shuffle；coalesce 默认不 shuffle、用于减少分区。</div></details></div>
+
+      <div class="q"><div class="stem">13. DStream 中把最近若干批次合并成窗口计算，应调用（　）</div>
+        <div class="opts"><div>A. window(windowLength, slideInterval)</div><div>B. print()</div><div>C. foreachRDD()</div><div>D. ssc.start()</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>A</b>。window 合并窗口长度内多个批次为新 DStream；print/foreachRDD 是输出操作，ssc.start() 用于启动。</div></details></div>
+
+      <div class="q"><div class="stem">14. 下列 DStream 方法中属于转换操作的是（　）</div>
+        <div class="opts"><div>A. reduceByKey()</div><div>B. saveAsTextFiles()</div><div>C. print()</div><div>D. foreachRDD()</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>A</b>。reduceByKey 是转换操作；其余均为输出操作。</div></details></div>
+
+      <div class="sec-banner">二、填空题（6 × 2 = 12 分）</div>
+
+      <div class="q"><div class="stem">1. 在 FCM、决策树、K-Means、FP-Growth 中，属于分类算法的是 <b>？</b></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>决策树</b>。FCM、K-Means 为聚类，FP-Growth 为频繁项集挖掘。</div></details></div>
+
+      <div class="q"><div class="stem">2. 在 spark-shell 中把 HDFS 文本文件加载为 RDD，应调用 SparkContext 的 <b>？</b> 方法。</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>textFile</b>。</div></details></div>
+
+      <div class="q"><div class="stem">3. 对 DataFrame 调用 <b>？</b> 方法可输出列名、数据类型及是否可为空等结构信息。</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>printSchema</b>。</div></details></div>
+
+      <div class="q"><div class="stem">4. 用文件流持续监听目录、按批读入文本文件形成 DStream，应调用 StreamingContext 的 <b>？</b> 方法。</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>textFileStream</b>。</div></details></div>
+
+      <div class="q"><div class="stem">5. Spark Streaming 中承载全部流计算逻辑的入口对象是 <b>？</b>，创建时必须指定批处理间隔。</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>StreamingContext</b>。</div></details></div>
+
+      <div class="q"><div class="stem">6. spark-submit 中指定每个 Executor 可用内存大小的参数是 <b>？</b>。</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>--executor-memory</b>（--driver-memory 是 Driver 内存）。</div></details></div>
+
+      <div class="sec-banner">三、判断题（6 × 1 = 6 分）</div>
+
+      <div class="q"><div class="stem">1. 一个 Spark 应用由 Driver 和若干 Executor 组成，Task 以线程方式在 Executor 中运行。（　）</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>对</b>。</div></details></div>
+
+      <div class="q"><div class="stem">2. RDD 的分区数越多越好，分区越多并行度越高。（　）</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>错</b>。并行度受 CPU 核数限制，分区过多增加调度与 I/O 开销。</div></details></div>
+
+      <div class="q"><div class="stem">3. MapReduce 是进程级并行，Spark 是线程级并行。（　）</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>对</b>。"Spark 进程并行、MapReduce 线程并行"才是错的。</div></details></div>
+
+      <div class="q"><div class="stem">4. DStream 的 print() 默认输出每批数据的前 20 个元素。（　）</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>错</b>。DStream.print() 每批默认显示前 10 个元素。</div></details></div>
+
+      <div class="q"><div class="stem">5. foreachRDD() 是 DStream 的转换操作，返回新 DStream。（　）</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>错</b>。foreachRDD 是输出操作，返回 Unit。</div></details></div>
+
+      <div class="q"><div class="stem">6. 合理设置 RDD 分区数，既能提高并行度，也能减少跨节点通信开销。（　）</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>对</b>。</div></details></div>
+
+      <div class="sec-banner">四、简答题（5 × 8 = 40 分）</div>
+
+      <div class="q"><div class="stem">1. 阅读代码回答问题：<code>class Meter(val label:String){ val floor=1; var stride=2 }</code>，<code>val m=new Meter("flink")</code>，<code>m.stride=4</code>。<br>（1）增加 <code>m.floor=3</code> 能否编译？（2）<code>m.stride=4</code> 能否执行？（3）输出什么？</div>
+        <details class="ans"><summary>查看答案</summary><div class="body">（1）不能。floor 用 val 声明，是不可变常量成员，重新赋值报 "reassignment to val" 错误。<br>（2）能。stride 用 var 声明，是可变成员。<br>（3）输出 <b>flink:4</b>。label 也是 val，同样不可重新赋值。</div></details></div>
+
+      <div class="q"><div class="stem">2. 阅读代码：<code>val rdd=sc.parallelize(List(3,5,8,2,7))</code>，<code>val r1=rdd.map(x=&gt;x*2)</code>，<code>val r2=r1.filter(y=&gt;y&gt;8)</code>，<code>println(rdd.sum())</code>，<code>println(r2.collect().mkString("-"))</code>。<br>（1）两行输出？（2）哪些是转换/行动操作？（3）删掉两行 println 后输出什么？</div>
+        <details class="ans"><summary>查看答案</summary><div class="body">（1）第一行 <b>25</b>（3+5+8+2+7）；第二行 <b>10-16-14</b>（map×2 得 6,10,16,4,14，filter&gt;8 保留 10,16,14）。<br>（2）转换：map、filter；行动：sum、collect。<br>（3）无任何输出。只剩惰性转换，无行动操作触发作业，不计算也不报错。</div></details></div>
+
+      <div class="q"><div class="stem">3. DStream 的转换操作与输出操作在返回值与执行时机上有何区别？各举 3 例。</div>
+        <details class="ans"><summary>查看答案</summary><div class="body">返回值：转换操作返回新 DStream；输出操作返回 Unit。执行时机：转换操作惰性，定义时不计算；输出操作把结果送外部系统并触发整条血缘图计算。<br>转换示例：map、flatMap、filter（reduceByKey、window、union 亦可）；输出示例：print、saveAsTextFiles、foreachRDD。</div></details></div>
+
+      <div class="q"><div class="stem">4. 某应用用 <code>spark-submit --class cn.edu.WordCount --master yarn --driver-memory 1g --executor-memory 2g myapp.jar</code> 提交，说明四个参数作用。</div>
+        <details class="ans"><summary>查看答案</summary><div class="body">--class：指定含 main 方法的主类（入口类 cn.edu.WordCount）；--master：指定集群管理器/运行模式及地址（此处 YARN）；--driver-memory：Driver 进程 JVM 堆内存（1g）；--executor-memory：每个 Executor 进程 JVM 堆内存（2g）。</div></details></div>
+
+      <div class="q"><div class="stem">5. 简述 Spark 应用从提交到执行结束的 4 个关键环节及各环节主导角色职责。</div>
+        <details class="ans"><summary>查看答案</summary><div class="body">① Driver 启动并创建 SparkContext；② SparkContext 向 ClusterManager 申请资源，分配并在工作节点启动 Executor；③ 遇行动操作，Driver 拆分为 Stage 与 Task 分发给 Executor；④ Executor 执行 Task、缓存数据、回报状态结果，结束释放资源注销应用。<br>Driver：控制调度中枢（解析应用、生成 DAG、划分 Stage、调度 Task、汇总结果）；ClusterManager：资源分配管理（Standalone=Master，YARN=ResourceManager）；Executor：工作节点进程，执行 Task、缓存数据、汇报状态。</div></details></div>
+
+      <div class="sec-banner">五、编程题（14 分）</div>
+
+      <div class="q"><div class="stem">HDFS 上 <code>/exam/art2022.csv</code> 每行四字段：省份、专业类别、录取批次、分数线（首行表头）。用 Spark RDD 编写 Scala 程序：（1）读文件去表头解析为四元组并把分数线转整数，输出前 3 条；（2）筛选含"本科"的记录，逐条输出"省份,分数线"并输出条数；（3）按省取最高分，按分降序、同分按省升序，输出前 3 条并保存到 HDFS。</div>
+        <details class="ans"><summary>查看答案</summary><div class="body">要点：<br>（1）<code>sc.textFile(input).zipWithIndex().filter(_._2 != 0L).map{case(line,_)=&gt; val f=line.split(","); (f(0),f(1),f(2),f(3).toInt)}</code>，<code>take(3).foreach(println)</code><br>（2）<code>val ug = records.filter(_._3.contains("本科"))</code>，<code>ug.map(r=&gt;r._1+","+r._4).collect().foreach(println)</code>，<code>println(ug.count())</code><br>（3）<code>ug.map(r=&gt;(r._1,r._4)).reduceByKey((a,b)=&gt;math.max(a,b)).sortBy{case(p,s)=&gt;(-s,p)}</code>，格式化后 <code>take(3)</code> 输出并 <code>saveAsTextFile(output)</code>。<br>数据核对：本科批次共 6 条；各省最高分 云南360、重庆355、四川345、贵州300；排序前 3 为 云南360、重庆355、四川345。</div></details></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 科目三：神经网络与深度学习 ============ -->
+<div class="subject" id="s3" style="display:none">
+  <div class="tabs">
+    <div class="tab t3 active" data-tab="s3-review">📖 复习资料</div>
+    <div class="tab t3" data-tab="s3-exam">📝 模拟卷</div>
+  </div>
+
+  <div class="panel t3 show" id="s3-review">
+    <div class="card">
+      <h2>一、机器学习与深度学习基础（第 1–4 章）</h2>
+      <table>
+        <tr><th>考点</th><th>必背内容</th></tr>
+        <tr><td>机器学习三类方法</td><td>非监督学习、监督学习、强化学习。机器学习=利用方法从历史/观测数据中发现规律，并用于预测新数据。</td></tr>
+        <tr><td>强化学习</td><td>可分为<b>无模型的和有模型的</b>两大类。要素：智能体、环境状态、行动、反馈（"监督者"不是要素）。反馈信号不一定即刻生成；智能体主要通过与环境互动提升策略。</td></tr>
+        <tr><td>计算机视觉</td><td>主要任务：通过对图片/视频处理获得场景的<b>三维信息</b>。传统方法步骤：图像预处理→特征提取→特征筛选（"神经卷积"不属于传统方法）。基本任务：图像处理、模式识别、图像理解。底层卷积层提取局部特征：角、边缘、线段（以上都是）。</td></tr>
+        <tr><td>自然语言处理</td><td>主要任务：语言建模、词性标注、中文分词等（"语句分段"不属于）。"给句子判断情感"=<b>情感分类</b>。<b>交互式搜索</b>：用户无法构建良好检索式时，通过与平台互动不断修改检索式获得较准结果。</td></tr>
+        <tr><td>NLP 传统 vs 神经网络</td><td>① 特征：人工设计 vs 自动学习分布式语义特征；② 建模：规则/统计 vs 端到端（Transformer、BERT）；③ 上下文：难捕捉长依赖 vs 词向量+注意力理解一词多义；④ 数据：需求小迁移弱 vs 需求大预训练迁移强；⑤ 可解释性：较好算力低 vs 黑盒可解释差算力高。</td></tr>
+        <tr><td>深度学习框架</td><td>Caffe、TensorFlow、PyTorch 是框架；<b>LeNet 是网络模型不是框架</b>。PyTorch 可视为"加入 GPU 支持的 Numpy"，采用动态、命令式编程，底层代码易读。</td></tr>
+        <tr><td>PyTorch 三层抽象</td><td>tensor → variable → nn.Module，分别代表 <b>高维数组、自动求导、神经网络</b>。</td></tr>
+        <tr><td>数据集划分</td><td>训练集（学习）、验证集（<b>专门调参</b>）、测试集（评估泛化）。K 折交叉验证：数据分 K 份，每次 1 份作验证集、K-1 份作训练集，共 K 次训练。100000 数据 K=5，每轮测试集=20000。</td></tr>
+        <tr><td>不能直接用测试集选模型</td><td>为选最优模型直接用测试集表现调参是<b>错误</b>的（应用验证集）。</td></tr>
+      </table>
+      <h3>PyTorch Tensor 核心操作</h3>
+      <table>
+        <tr><th>考点</th><th>必背内容</th></tr>
+        <tr><td>Tensor 基本</td><td>PyTorch 存储与计算的基本数据结构；元素类型必须一致；支持 CPU/GPU；可与 numpy 的 ndarray 互转（<code>numpy()</code>/<code>from_numpy()</code>，零复制）。</td></tr>
+        <tr><td>创建函数</td><td><code>torch.ones(3,4)</code> 全1；<code>torch.zeros()</code> 全0；<code>torch.rand()</code> [0,1)均匀；<code>torch.randn()</code> 标准正态(均值0方差1)；<code>torch.randint()</code> 整数；<code>torch.linspace(0,5,3)</code>=[0.0,2.5,5.0]；<code>torch.arange</code> 按步长等差。</td></tr>
+        <tr><td>维度变换</td><td><code>view()</code>、<code>reshape()</code>、<code>permute()</code>、<code>unsqueeze()</code> 升维、<code>squeeze()</code> 降维属于维度变换；<code>mm()</code> 是矩阵乘法，<b>不属于</b>维度变换。<code>squeeze(dim=0)</code> 仅当该维大小为1才删除。</td></tr>
+        <tr><td>设备/类型转换</td><td>GPU→CPU 用 <code>x.cpu()</code>；<code>x.to(device)</code> 切换设备；float32→int64 用 <code>x.type(torch.int64)</code> 或 <code>x.to(torch.int64)</code>。</td></tr>
+        <tr><td>自动求导</td><td>设 <code>requires_grad=True</code> 即可追踪计算；梯度保存在 <code>.grad</code>；<code>backward()</code> 反向传播；<code>with torch.no_grad()</code> 内不追踪梯度。并非所有 Tensor 默认支持求导。</td></tr>
+        <tr><td>运算符 *</td><td>矩阵用 <code>a*b</code> 是逐元素相乘（可触发 broadcast），<b>不是矩阵乘法</b>（矩阵乘法用 <code>torch.mm</code>）。</td></tr>
+        <tr><td>permute 越界</td><td>三维 Tensor 调用 <code>permute(1,2,3)</code> 错误（维度索引只能 0/1/2）。</td></tr>
+        <tr><td>Reduction 操作</td><td><code>sum</code> 求和、<code>mean</code> 均值、<code>max</code> 最大值（dim非None时返回索引）、<code>min</code> 最小值、<code>argmax</code> 最大值索引。</td></tr>
+      </table>
+      <div class="note">✅ 必背简答：Tensor 与 ndarray 异同——相同：多维数组、索引切片、数学运算、shape/dtype 属性兼容；不同：Tensor 支持 GPU 加速、支持 requires_grad 自动求导、原生分布式训练；ndarray 仅 CPU、无自动求导。可 numpy()/from_numpy() 零复制互转。</div>
+    </div>
+
+    <div class="card">
+      <h2>二、神经网络训练与回归（第 5–6 章）</h2>
+      <table>
+        <tr><th>考点</th><th>必背内容</th></tr>
+        <tr><td>训练的定义</td><td>从<b>训练数据</b>中自动获取最优参数（不是测试数据、不是人工调整）。先用训练数据学习权重偏置，再用测试数据评价模型能力。</td></tr>
+        <tr><td>训练流程（5 步）</td><td>① 初始化 w、b → ② 前向传播算预测值 → ③ 计算损失函数 → ④ 反向传播求梯度并更新参数 → ⑤ 重复②③④直到迭代次数。紧随前向传播之后是<b>计算损失函数</b>。</td></tr>
+        <tr><td>神经元</td><td>一个神经元接受<b>一组</b>张量输入；偏置 b 的形状要与 Wx 保持一致。神经网络包括输入层、输出层、隐藏层。</td></tr>
+        <tr><td>激活函数</td><td><b>sigmoid</b>：二分类，映射到 0-1 作正类概率；<b>softmax</b>：多元分类，n 个标量归一化为概率分布；<b>ReLU</b>：具引导适度稀疏能力。MLP 并非只能用 sigmoid。</td></tr>
+        <tr><td>损失函数</td><td><code>torch.nn.Linear</code> 实现 y=xAᵀ+b。线性回归最小化<b>均方误差(MSE)</b>；logistic 回归用<b>交叉熵(BCELoss)</b>；多分类用 CrossEntropyLoss。torch.nn 提供常用激活函数。</td></tr>
+        <tr><td>回归 vs Logistic 回归</td><td>目标函数：MSE vs 交叉熵；输出：连续实数 vs Sigmoid 映射的(0,1)概率；场景：回归（房价、气温）vs 分类（垃圾邮件、肿瘤良恶性）。</td></tr>
+        <tr><td>梯度下降</td><td>核心作用：<b>最小化损失函数、求最优参数</b>；在权重空间朝误差下降最快方向搜索，找<b>局部最小值</b>。SGD 用单个样本算梯度，批量梯度下降用全部数据，Mini-Batch 用一小批。学习率需适当设置：过大震荡、过小收敛慢，并非越大越好。</td></tr>
+        <tr><td>Logistic 优化方法</td><td>Logistic 回归通常采用<b>随机梯度下降法</b>优化目标函数。</td></tr>
+        <tr><td>BP 算法</td><td>核心是<b>用链式法则计算梯度</b>；误差由输出层向<b>输入层</b>后向传播，用后一层误差估计前一层。</td></tr>
+        <tr><td>感知器</td><td>单层感知器只能解决<b>线性可分</b>问题。MLP 至少含一个隐藏层、层间全连接、可解决非线性问题。</td></tr>
+        <tr><td>正则化</td><td><b>L1</b> 使权重趋近于0（产生稀疏），<b>L2</b> 让权重变小；通常只对权重 w 用、不对偏置 b 用。<b>Dropout</b> 训练时随机失活部分神经元防过拟合，测试时关闭并缩放权重。BatchNorm 加速收敛、减少内部协变量偏移；BatchNorm1d 的 <code>affine</code> 决定是否用仿射映射。</td></tr>
+        <tr><td>过拟合 / 欠拟合</td><td>过拟合：训练集好、验证/测试差。原因：样本单一不足、噪声过大、模型过于复杂。欠拟合：三集表现均不佳。解决欠拟合应<b>增加</b>模型复杂度/特征，不是减少。</td></tr>
+        <tr><td>泛化误差</td><td>模型对未知数据集（验证/测试集）预测产生的误差。</td></tr>
+        <tr><td>早停与超参数</td><td>早停：验证集 Loss 连续若干轮不再下降（甚至上升）就终止训练（不是看训练集）。超参数包括学习率、迭代次数、隐藏层数/单元数、激活函数选择等。</td></tr>
+        <tr><td>train() / eval()</td><td>nn.Module 提供 train()（训练模式）和 eval()（测试模式）。遗漏 model.train() 时 Dropout 不随机失活、退化为关闭正则化，易过拟合且训练推理逻辑不一致。</td></tr>
+        <tr><td>完整训练循环</td><td>外层 Epoch，内层 Batch，每个 Batch 更新一次参数：optimizer.zero_grad() → 前向 → loss → loss.backward() → optimizer.step()。</td></tr>
+      </table>
+      <div class="warn">⚠️ 易错判断：回归输出离散、分类输出连续（×，正好相反）；学习率越高越好（×）；早停看训练集 Loss（×，看验证集）；Mini-Batch 用全部样本（×）；解决欠拟合减少复杂度（×）；PyTorch 速度不如 TF/Caffe（×）。</div>
+    </div>
+
+    <div class="card">
+      <h2>三、卷积神经网络 CNN（第 7–8 章）</h2>
+      <table>
+        <tr><th>考点</th><th>必背内容</th></tr>
+        <tr><td>CNN 组成</td><td><b>卷积层、池化层、全连接层</b>三部分。卷积核又称<b>特征检测器/滤波器</b>。</td></tr>
+        <tr><td>核心机制</td><td><b>局部连接</b>（神经元只连前一层相邻部分）+ <b>权重共享</b>（不同位置用同一卷积核），大幅减少参数量、计算量，具平移不变性，能提取局部特征。但"一定能避免过拟合"是错误说法。</td></tr>
+        <tr><td>步长 stride</td><td>控制卷积核滑动的步幅。padding 填充主要作用是<b>保留边缘信息</b>（padding=0 不是 SAME 卷积）。</td></tr>
+        <tr><td>池化</td><td>最大池化降低特征图尺寸/参数量、保留重要特征、降低计算复杂度。VGGNet 卷积核统一 3×3、更深。</td></tr>
+        <tr><td>经典网络</td><td><b>LeNet-5 是 CNN 开篇之作</b>；VGGNet 用更小卷积核和更深结构；ResNet 残差连接解决<b>梯度爆炸与梯度消失</b>。</td></tr>
+        <tr><td>Conv2d 参数</td><td><code>nn.Conv2d(in_channels, out_channels, kernel_size, stride, padding, bias)</code>：in_channels 输入通道数（须与输入一致）；out_channels 输出通道数=卷积核数量；kernel_size 卷积核尺寸；bias 是否带偏置。</td></tr>
+        <tr><td>输出尺寸计算</td><td><code>Hout = (H - kernel + 2*padding) / stride + 1</code>。例：输入 32×32，kernel=5，stride=1，padding=0 → (32-5)/1+1=28，输出 [1,16,28,28]（通道数=卷积核数16）。输入 6×6×3、核 3×3×3、2个核、步长1无填充 → 4×4×2。</td></tr>
+        <tr><td>CNN vs FNN</td><td>CNN 局部连接+权重共享，参数少、自动提取局部到高级特征、平移不变，适合图像；FNN 全连接参数庞大，难处理高维图像。</td></tr>
+        <tr><td>Dropout 在 CNN</td><td>随机丢弃部分神经元防止过拟合；训练阶段用、测试阶段自动关闭。</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>四、循环神经网络 RNN / LSTM / Transformer（第 7–8 章）</h2>
+      <table>
+        <tr><th>考点</th><th>必背内容</th></tr>
+        <tr><td>RNN</td><td>主要用于处理<b>序列数据</b>（文本序列、时间序列）。所有时间步<b>共享权重矩阵</b>（不是每步独立）。简单 RNN（SRN）主要问题是<b>梯度消失或爆炸</b>（反向传播跨时间步梯度连乘）。</td></tr>
+        <tr><td>LSTM</td><td>通过<b>输入门、遗忘门、输出门</b>三种门控 + 记忆单元实现长期依赖，控制信息保存与遗忘，缓解梯度消失/爆炸。PyTorch 用 <code>nn.LSTM()</code>。相比 SRN 缺少的关键机制是<b>门控机制</b>。</td></tr>
+        <tr><td>hidden 维度</td><td>默认 <code>hidden</code> 维度为 <code>(num_layers*num_directions, batch_size, hidden_dim)</code>；单层单向时 <code>hidden[-1]</code> 为最后层最终时刻隐藏状态，融合整句上下文，可作句子语义表征。</td></tr>
+        <tr><td>Transformer</td><td>核心机制是<b>注意力机制（Attention）</b>，完全舍弃循环结构、基于注意力并行计算。多头注意力优势：并行捕获不同子空间特征关系。长序列建模比 RNN/LSTM 更高效（如机器翻译）。</td></tr>
+        <tr><td>词向量 Embedding</td><td>把<b>离散的单词</b>映射为<b>低维稠密向量</b>，表达语义相似性（不是 one-hot）。PyTorch 用 <code>nn.Embedding()</code>。<code>padding_idx</code> 指定索引的词向量保持全0、不参与梯度更新，避免填充位干扰语义、消除句长差异影响。</td></tr>
+      </table>
+      <h3>综合题常见代码补全</h3>
+      <pre><code>// LSTM 情感二分类模型补全
+self.embedding = nn.Embedding(vocab_size, embed_dim, padding_idx=pad_idx)
+self.lstm = nn.LSTM(embed_dim, hidden_dim, batch_first=True)
+self.dropout2 = nn.Dropout(dropout)
+
+// 单轮训练函数补全
+optimizer.zero_grad()   // 清空累积梯度
+loss = criterion(outputs, labels)
+loss.backward()         // 反向传播算梯度
+optimizer.step()        // 更新参数
+preds = (torch.sigmoid(outputs) &gt;= 0.5).float()  // 二分类:logits经sigmoid映射概率,0.5为默认阈值</code></pre>
+      <div class="tip">💡 outputs 是未归一化的 logits（无上下界），需经 sigmoid 映射到 [0,1] 才是正类概率。model.train() 遗漏会使 Dropout 失效、易过拟合。</div>
+    </div>
+  </div>
+
+  <div class="panel t3" id="s3-exam">
+    <div class="card">
+      <h2>神经网络与深度学习 · 期末模拟卷</h2>
+      <p class="hintline">覆盖第 1–8 章全部知识点，含选择、填空、判断、简答、综合五类题型。点击「查看答案」展开解析。</p>
+      <div class="sec-banner">一、单选题（20 × 1 = 20 分）</div>
+
+      <div class="q"><div class="stem">1. 下列不属于传统计算机视觉步骤的是（　）</div>
+        <div class="opts"><div>A. 图像预处理</div><div>B. 特征提取</div><div>C. 特征筛选</div><div>D. 神经卷积</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>D</b>。传统步骤为预处理→特征提取→特征筛选；神经卷积属深度学习方法。</div></details></div>
+
+      <div class="q"><div class="stem">2. 下列不属于自然语言处理主要任务的是（　）</div>
+        <div class="opts"><div>A. 语言建模</div><div>B. 语句分段</div><div>C. 词性标注</div><div>D. 中文分词</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>B</b>。主要任务含语言建模、词性标注、中文分词等，"语句分段"不属于。</div></details></div>
+
+      <div class="q"><div class="stem">3. 关于强化学习，正确的是（　）</div>
+        <div class="opts"><div>A. 含智能体、环境状态、行动、监督者、反馈5元素</div><div>B. 反馈信号即刻生成</div><div>C. 可通过环境互动以外方法提升策略</div><div>D. 可分为无模型的和有模型的两大类</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>D</b>。要素中无"监督者"；反馈不一定即刻；主要通过环境互动提升策略。</div></details></div>
+
+      <div class="q"><div class="stem">4. 计算机视觉主要任务是获取场景的（　）</div>
+        <div class="opts"><div>A. 特征信息</div><div>B. 三维信息</div><div>C. 时间信息</div><div>D. 物理信息</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>B</b>。通过对图片/视频处理获得场景的三维信息。</div></details></div>
+
+      <div class="q"><div class="stem">5. 下列不属于深度学习框架的是（　）</div>
+        <div class="opts"><div>A. LeNet</div><div>B. Caffe</div><div>C. TensorFlow</div><div>D. PyTorch</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>A</b>。LeNet 是深度学习网络模型，不是框架。</div></details></div>
+
+      <div class="q"><div class="stem">6. 专门用于调参的数据集是（　）</div>
+        <div class="opts"><div>A. 调参集</div><div>B. 训练集</div><div>C. 测试集</div><div>D. 验证集</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>D</b>。验证集用于调参，测试集用于最终评估泛化能力。</div></details></div>
+
+      <div class="q"><div class="stem">7. 梯度下降算法的核心作用是（　）</div>
+        <div class="opts"><div>A. 提取特征向量</div><div>B. 划分数据集</div><div>C. 最小化损失函数，求最优参数</div><div>D. 评估泛化能力</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>C</b>。</div></details></div>
+
+      <div class="q"><div class="stem">8. 创建形状 (3,4) 全为 1 的 Tensor，正确代码是（　）</div>
+        <div class="opts"><div>A. torch.ones(3,4)</div><div>B. torch.zeros(3,4)</div><div>C. torch.rand(3,4)</div><div>D. torch.randn(3,4)</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>A</b>。zeros 全0，rand 均匀分布，randn 标准正态。</div></details></div>
+
+      <div class="q"><div class="stem">9. 下列不属于 Tensor 维度变换的是（　）</div>
+        <div class="opts"><div>A. view()</div><div>B. reshape()</div><div>C. mm()</div><div>D. permute()</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>C</b>。mm() 是矩阵乘法，不属于维度变换。</div></details></div>
+
+      <div class="q"><div class="stem">10. <code>a=torch.tensor([[1,2],[3,4]]); b=a.view(1,4); c=b.unsqueeze(2)</code>，c 的形状是（　）</div>
+        <div class="opts"><div>A. (1,4)</div><div>B. (1,4,1)</div><div>C. (4,1)</div><div>D. (1,1,4)</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>B</b>。view(1,4) 后在索引2位置插入新维度 → (1,4,1)。</div></details></div>
+
+      <div class="q"><div class="stem">11. 生成标准正态分布随机数的函数是（　）</div>
+        <div class="opts"><div>A. torch.rand()</div><div>B. torch.randn()</div><div>C. torch.randint()</div><div>D. torch.ones()</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>B</b>。randn 生成均值0、标准差1的标准正态分布。</div></details></div>
+
+      <div class="q"><div class="stem">12. 神经网络的训练是指（　）</div>
+        <div class="opts"><div>A. 从测试数据获取最优参数</div><div>B. 从训练数据自动获取最优参数</div><div>C. 人工手动调整权重</div><div>D. 只需一次前向传播</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>B</b>。</div></details></div>
+
+      <div class="q"><div class="stem">13. 二分类中将线性结果映射到 0-1 作正类概率的函数是（　）</div>
+        <div class="opts"><div>A. torch.zeros</div><div>B. log_softmax</div><div>C. sigmoid</div><div>D. relu</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>C</b>。sigmoid 把结果映射到 (0,1)。</div></details></div>
+
+      <div class="q"><div class="stem">14. 关于 L1 与 L2 正则化，正确的是（　）</div>
+        <div class="opts"><div>A. L1 是权重平方和开方</div><div>B. L2 是权重绝对值相加</div><div>C. L1 使权重趋近0，L2 只让权重变小</div><div>D. 只对偏置 b 应用</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>C</b>。L1 权重绝对值之和产生稀疏，L2 权重平方和使权重变小；通常只对 w 用。</div></details></div>
+
+      <div class="q"><div class="stem">15. PyTorch 中实现 logistic 回归常用的损失函数是（　）</div>
+        <div class="opts"><div>A. MSELoss</div><div>B. CrossEntropyLoss</div><div>C. BCELoss</div><div>D. L1Loss</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>C</b>。二值交叉熵损失 BCELoss。</div></details></div>
+
+      <div class="q"><div class="stem">16. 反向传播算法的核心是（　）</div>
+        <div class="opts"><div>A. 前向计算预测值</div><div>B. 用链式法则计算梯度</div><div>C. 更新网络参数</div><div>D. 计算损失函数</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>B</b>。BP 核心是用链式法则计算梯度，误差由输出层向输入层传播。</div></details></div>
+
+      <div class="q"><div class="stem">17. 下列不属于 CNN 相对全连接网络优势的是（　）</div>
+        <div class="opts"><div>A. 参数更少</div><div>B. 局部连接和权重共享</div><div>C. 一定能避免过拟合</div><div>D. 能提取局部特征</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>C</b>。"一定能避免过拟合"是错误说法。</div></details></div>
+
+      <div class="q"><div class="stem">18. 被认为是 CNN"开篇之作"的网络是（　）</div>
+        <div class="opts"><div>A. VGGNet</div><div>B. ResNet</div><div>C. LeNet-5</div><div>D. AlexNet</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>C</b>。LeNet-5 是开篇之作。</div></details></div>
+
+      <div class="q"><div class="stem">19. LSTM 实现长期依赖的三种门是（　）</div>
+        <div class="opts"><div>A. 输入门、遗忘门、输出门</div><div>B. 输入门、隐藏门、激活门</div><div>C. 更新门、重置门、输出门</div><div>D. 注意门、状态门、输出门</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>A</b>。输入门、遗忘门、输出门 + 记忆单元。（更新门、重置门是 GRU 的）</div></details></div>
+
+      <div class="q"><div class="stem">20. Transformer 模型的核心机制是（　）</div>
+        <div class="opts"><div>A. 卷积操作</div><div>B. 门控机制</div><div>C. 注意力机制</div><div>D. Dropout</div></div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>C</b>。注意力机制，舍弃循环结构、可并行计算。</div></details></div>
+
+      <div class="sec-banner">二、填空题（10 × 2 = 20 分）</div>
+
+      <div class="q"><div class="stem">1. "给出句子判断情感"的任务称为 <b>？</b>。</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>情感分类</b>。</div></details></div>
+
+      <div class="q"><div class="stem">2. 机器学习三类主要学习方法是非监督学习、监督学习、<b>？</b>。</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>强化学习</b>。</div></details></div>
+
+      <div class="q"><div class="stem">3. PyTorch 三层抽象 tensor→variable→nn.Module 分别代表高维数组、自动求导、<b>？</b>。</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>神经网络</b>。</div></details></div>
+
+      <div class="q"><div class="stem">4. 冻结参数不更新梯度时，可将 requires_grad 属性设为 <b>？</b>。</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>False</b>。</div></details></div>
+
+      <div class="q"><div class="stem">5. torch.nn 中实现 y=xAᵀ+b 的是 <b>？</b>。</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>Linear</b>。</div></details></div>
+
+      <div class="q"><div class="stem">6. 一个完整训练循环 = 外层套 Epoch，内层套 <b>？</b>，每个更新一次参数。</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>Batch</b>。</div></details></div>
+
+      <div class="q"><div class="stem">7. 网络在训练集、验证集和测试集上表现均不佳，称为 <b>？</b>。</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>欠拟合</b>。</div></details></div>
+
+      <div class="q"><div class="stem">8. 卷积神经网络由卷积层、池化层和 <b>？</b> 三部分组成。</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>全连接层</b>。</div></details></div>
+
+      <div class="q"><div class="stem">9. RNN 主要用于处理 <b>？</b> 数据，例如文本序列或时间序列。</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>序列</b>。</div></details></div>
+
+      <div class="q"><div class="stem">10. Transformer 的核心思想是基于 <b>？</b> 机制实现全局依赖建模。</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>注意力（Attention）</b>。</div></details></div>
+
+      <div class="sec-banner">三、判断题（10 × 1 = 10 分）</div>
+
+      <div class="q"><div class="stem">1. 可直接用测试集表现选择模型参数。（　）</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>错</b>。应用验证集调参，测试集只作最终评估。</div></details></div>
+
+      <div class="q"><div class="stem">2. 监督学习中回归输出离散值、分类输出连续值。（　）</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>错</b>。正好相反：回归输出连续值，分类输出离散值。</div></details></div>
+
+      <div class="q"><div class="stem">3. 一个 Tensor 中所有元素数据类型必须一致。（　）</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>对</b>。</div></details></div>
+
+      <div class="q"><div class="stem">4. <code>torch.rand(a,b)</code> 返回 [a,b] 范围内的值。（　）</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>错</b>。rand 返回 [0,1) 均匀分布随机数；randint 才生成指定范围整数。</div></details></div>
+
+      <div class="q"><div class="stem">5. 学习率设置越高越好。（　）</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>错</b>。过大震荡、过小收敛慢，需适当设置。</div></details></div>
+
+      <div class="q"><div class="stem">6. 早停是指一旦发现训练集 Loss 不再下降就终止训练。（　）</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>错</b>。应看验证集 Loss。</div></details></div>
+
+      <div class="q"><div class="stem">7. ReLU 具有引导适度稀疏的能力。（　）</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>对</b>。</div></details></div>
+
+      <div class="q"><div class="stem">8. VGGNet 的所有卷积核大小都统一为 3×3。（　）</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>对</b>。</div></details></div>
+
+      <div class="q"><div class="stem">9. 简单 RNN 容易出现梯度消失或梯度爆炸。（　）</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>对</b>。跨时间步梯度连乘导致。</div></details></div>
+
+      <div class="q"><div class="stem">10. Transformer 完全舍弃循环结构、基于注意力并行计算。（　）</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><b>对</b>。</div></details></div>
+
+      <div class="sec-banner">四、简答题（4 × 5 = 20 分）</div>
+
+      <div class="q"><div class="stem">1. 请简述 Dropout 的原理。</div>
+        <details class="ans"><summary>查看答案</summary><div class="body">Dropout 是正则化方法。训练时按设定概率随机让部分神经元暂时失活，不参与前向计算与反向更新；测试时所有神经元参与并对权重缩放，保证期望一致。它打破神经元协同依赖、避免记住噪声、抑制过拟合，等价于隐式集成多个子网络，提升泛化能力。</div></details></div>
+
+      <div class="q"><div class="stem">2. 请解释什么是过拟合，及引起过拟合的原因。</div>
+        <details class="ans"><summary>查看答案</summary><div class="body">过拟合：模型在训练集表现很好，但验证/测试集表现较差。原因：① 训练样本单一、不足；② 噪声干扰过大，模型记录噪声特征忽略真实关系；③ 模型过于复杂，"死记硬背"训练数据，泛化能力差。</div></details></div>
+
+      <div class="q"><div class="stem">3. 简述神经网络的训练流程。</div>
+        <details class="ans"><summary>查看答案</summary><div class="body">① 初始化权重 w 和偏置 b；② 前向传播计算预测值；③ 选合适损失函数计算预测与真实差距；④ 反向传播求 w、b 梯度并沿梯度方向更新；⑤ 重复②③④直到达到迭代次数。</div></details></div>
+
+      <div class="q"><div class="stem">4. 简述 RNN 梯度消失/爆炸的原因，及 LSTM 如何解决。</div>
+        <details class="ans"><summary>查看答案</summary><div class="body">RNN 反向传播跨多个时间步传递梯度，连乘导致序列长时梯度急剧减小或增大。LSTM 引入记忆单元和门控机制（遗忘门、输入门、输出门），控制信息保存与遗忘，使重要信息长期保留，缓解梯度随时间传递的消失/爆炸。</div></details></div>
+
+      <div class="sec-banner">五、综合题（3 × 10 = 30 分）</div>
+
+      <div class="q"><div class="stem">1. <code>x=torch.randn(2,3,requires_grad=True)</code>，<code>w=torch.rand(3,2,requires_grad=True)</code>。<br>（1）计算 y=torch.mm(x,w) 并对所有元素求和得 z；（2）自动微分计算 x、w 梯度并打印；（3）用 no_grad 重算并查看 z.requires_grad，说明其作用。</div>
+        <details class="ans"><summary>查看答案</summary><div class="body"><pre><code>y = torch.mm(x, w)      # [2,2]
+z = y.sum()             # 标量
+z.backward()            # 反向传播
+print(x.grad, w.grad)
+with torch.no_grad():
+    y2 = torch.mm(x, w)
+    z2 = y2.sum()
+    print(z2.requires_grad)   # False</code></pre>no_grad 代码块内的计算不被追踪梯度，常用于推理阶段节省内存。</div></details></div>
+
+      <div class="q"><div class="stem">2. <code>conv=nn.Conv2d(in_channels=3, out_channels=16, kernel_size=5, stride=1, padding=0, bias=True)</code>，<code>x=torch.randn(1,3,32,32)</code>，<code>out=conv(x)</code>。<br>（1）构建的是什么层及特点？（2）解释各参数含义。（3）out 的形状及推导？</div>
+        <details class="ans"><summary>查看答案</summary><div class="body">（1）二维卷积层 Conv2d。特点：局部连接（只连相邻结点）、权重共享（不同位置用同一卷积核）。<br>（2）in_channels=3 输入通道数须与输入一致；out_channels=16 输出通道数=卷积核数量；kernel_size=5 即 5×5 卷积核；stride=1 步长；padding=0 不填充；bias=True 每核带一个可学习偏置。<br>（3）输出 <b>[1,16,28,28]</b>。Hout=(32-5+2×0)/1+1=28，宽同理；通道数=卷积核数16。</div></details></div>
+
+      <div class="q"><div class="stem">3. 补全情感二分类训练函数三处空，并回答：（1）<code>(torch.sigmoid(outputs)&gt;=0.5).float()</code> 对应什么任务类型？为何要 sigmoid？（2）遗漏 <code>model.train()</code> 有何负面影响？结合 Dropout 说明。</div>
+        <details class="ans"><summary>查看答案</summary><div class="body">补全：① <code>optimizer.zero_grad()</code> ② <code>loss.backward()</code> ③ <code>optimizer.step()</code>。<br>（1）二分类任务。outputs 是未归一化 logits（无上下界），经 sigmoid 映射到 [0,1] 才是正类概率；0.5 是标准默认阈值（正负类误分类代价相等）。<br>（2）遗漏 model.train() 时模型可能处于评估模式，Dropout 不随机失活、等同关闭正则化，易过拟合；且训练与推理计算逻辑不一致，降低泛化能力。</div></details></div>
+    </div>
+  </div>
+</div>
+
+</div>
+<button class="toTop" onclick="window.scrollTo({top:0,behavior:'smooth'})" title="回到顶部">↑</button>
+<script>
+// 科目切换
+const subjBtns=document.querySelectorAll('.subj-btn');
+subjBtns.forEach(b=>b.addEventListener('click',()=>{
+  subjBtns.forEach(x=>x.classList.remove('active'));b.classList.add('active');
+  document.querySelectorAll('.subject').forEach(s=>s.style.display='none');
+  document.getElementById(b.dataset.sub).style.display='block';
+  window.scrollTo({top:0,behavior:'smooth'});
+}));
+// tab 切换
+document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{
+  const sub=t.closest('.subject');
+  sub.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+  t.classList.add('active');
+  sub.querySelectorAll('.panel').forEach(p=>p.classList.remove('show'));
+  document.getElementById(t.dataset.tab).classList.add('show');
+}));
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# 本地配置与个人进度数据（含做题记录，不要提交）
+.env
+data/*.json
+data/*.json.*
+!data/.gitkeep
+
+# 编辑器 / 系统
+.DS_Store
+*.log
+*.swp
