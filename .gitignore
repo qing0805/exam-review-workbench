@@ -15,3 +15,6 @@ data/*.json.*
 .DS_Store
 *.log
 *.swp
+
+# 截图预览（仅本地展示用）
+preview/

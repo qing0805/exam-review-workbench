@@ -46,7 +46,8 @@ with sync_playwright() as pw:
         s2:gateState('s2'),
         subjPool:gateList('s2').subj.length, objPool:gateList('s2').obj.length,
         byType, curCount: all.length,
-        dashCard: document.querySelectorAll('#dash-box .gate-card').length,
+        dashCard: document.querySelectorAll('#dash-box .route-card').length,
+        dashBtn: document.querySelectorAll('#dash-box .route-actions .btn-mini').length,
         guard: gateGuard('s2')
       };
     }""")
@@ -55,7 +56,7 @@ with sync_playwright() as pw:
     check("s2 主观题闯关池/客观题复考池 > 0", r["subjPool"] > 0 and r["objPool"] > 0,
           (r["subjPool"], r["objPool"]))
     check("初始未解锁", not r["s2"]["unlocked"])
-    check("首页显示三科闯关进度卡", r["dashCard"] == 3, r["dashCard"])
+    check("首页显示三科学习路线卡", r["dashCard"] == 3 and r["dashBtn"] >= 9, (r["dashCard"], r["dashBtn"]))
     objVar = sum(1 for t in OBJ for v in r["byType"].get(t, []) if v)
     chkObj = [v for t in OBJ for v in r["byType"].get(t, [])]
     check("未解锁：客观题 0 道变式", len(chkObj) > 0 and objVar == 0, "客观%d题" % len(chkObj))
@@ -65,8 +66,11 @@ with sync_playwright() as pw:
 
     p.evaluate("goExam('s2')")
     p.wait_for_timeout(700)
-    check("试卷页显示闯关进度卡", p.locator("#paper-s2 .gate-card").count() >= 1)
-    check("试卷页显示主观题三遍徽标", "主观题三遍" in p.locator("#paper-s2 .paper-title").inner_text())
+    check("试卷页显示开放题解锁进度卡", p.locator("#paper-s2 .gate-card").count() >= 1)
+    check("试卷页显示三档刷题范围", p.locator("#paper-s2 .scope-btn").count() == 3,
+          p.locator("#paper-s2 .scope-switch").inner_text())
+    check("默认整体刷徽标为 L 等级", "L1" in p.locator("#paper-s2 .paper-title").inner_text(),
+          p.locator("#paper-s2 .paper-title").inner_text())
 
     # 真实交卷：闯关进度从做题记录重算，交一次遍数+1
     rec = p.evaluate("""() => {

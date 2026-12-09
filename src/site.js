@@ -149,15 +149,18 @@ function getProfile(){
   return p;
 }
 function saveProfile(p){ jset(LS.prof,p); }
-// 每科最近3次平均分决定等级
+// 每科最近3次平均分决定等级（优先用得分率 pct，兼容旧记录只有 score 的情况）
 function calcLevel(sid){
   const p=getProfile(); const h=p[sid].history||[];
   if(!h.length) return 1;
-  const recent=h.slice(-3); const avg=recent.reduce((s,x)=>s+x.score,0)/recent.length;
+  const recent=h.slice(-3);
+  const avg=recent.reduce((s,x)=>s+(x.pct!=null?Number(x.pct):(x.full?Math.round(Number(x.score)/x.full*100):Number(x.score))),0)/recent.length;
   if(avg>=85) return 3;
   if(avg>=70) return 2;
   return 1;
 }
+// 历史成绩折算成得分率（0-100）：新记录带 pct，旧记录只有 score（按满分100）
+function histPct(x){ if(!x) return 0; if(x.pct!=null) return Number(x.pct)||0; const full=Number(x.full)||100; return Math.round((Number(x.score)||0)/full*100); }
 function refreshLevels(){
   const p=getProfile(); let changed=false;
   subjIds().forEach(sid=>{ const lv=calcLevel(sid); if(p[sid].level!==lv){ p[sid].level=lv; changed=true; } });
@@ -267,6 +270,46 @@ const OBJ_TYPES=['single','multiple','blank','judge'];
 const GATE_SUBJ=['s1','s2','s3'];
 const GATE_NEED=3;
 const LS_GATE=sid=>'fx_origin_'+sid;
+
+/* ---------------- 刷题范围（整体 / 只刷主观题 / 只刷开放题） ----------------
+   用户口径：主观题＝选择题＋判断题（单选/多选/判断，可自动判分）；
+            开放题＝其余所有题型（填空/简答/思考/综合/编程）。
+   学习路线：先把各门主观题每道练满 2 遍、且累计正确率 ≥80%，才解锁「只刷开放题」。 */
+const SUBJ_TYPES=['single','multiple','judge'];                       // 主观题（选择+判断）
+const OPEN_TYPES=['blank','short','think','comprehensive','coding'];  // 开放题（其余）
+const SCOPE_KEYS=['all','subj','open'];
+const LS_SCOPE=sid=>'fx_scope_'+sid;
+const OPEN_NEED=2;      // 主观题每道至少练满 2 遍
+const OPEN_ACC=0.8;     // 且累计正确率需达到 80%
+function scopeOf(sid){ const v=jget(LS_SCOPE(sid),'all'); return SCOPE_KEYS.indexOf(v)>=0?v:'all'; }
+function setScope(sid,v){ jset(LS_SCOPE(sid),v); }
+function scopeLabel(v){ return v==='subj'?'只刷主观题':(v==='open'?'只刷开放题':'整体刷'); }
+/* 主观题（选择+判断）门禁：从做题记录 fx_log 实时重算——
+   每道「原题/编写题」练了几遍、答对答错各几次；删除记录后自动回退。 */
+function subjGateState(sid){
+  const bank=bankOf(sid), pool=[];
+  (bank.sections||[]).forEach(sec=>{
+    if(SUBJ_TYPES.indexOf(sec.type)<0) return;
+    (sec.questions||[]).forEach(q=>{ if(q.origin==='original'||q.origin==='written') pool.push(q); });
+  });
+  const valid={}; pool.forEach(q=>{ valid[uid(q)]=1; });
+  const rec={}; const log=jget(LS.log,{});
+  (log[sid]||[]).forEach(r=>{
+    ((r&&r.detail)||[]).forEach(q=>{
+      if(!q||!q.stem) return; const u=uid(q); if(!valid[u]) return;
+      const o=rec[u]||(rec[u]={n:0,right:0,wrong:0}); o.n=(o.n||0)+1;
+      if(q.graded){ if(q.wrong) o.wrong=(o.wrong||0)+1; else o.right=(o.right||0)+1; }
+    });
+  });
+  let done=0,right=0,wrong=0,sumN=0;
+  pool.forEach(q=>{ const r=rec[uid(q)]||{}; const n=r.n||0; sumN+=Math.min(n,OPEN_NEED); if(n>=OPEN_NEED) done++; right+=(r.right||0); wrong+=(r.wrong||0); });
+  const total=right+wrong, acc=total?right/total:0, all=pool.length;
+  const roundsDone=all>0&&done>=all;
+  const accOK=total>0&&acc>=OPEN_ACC;
+  const unlocked=all>0?(roundsDone&&accOK):true;   // 纯开放题科无主观题时天然解锁
+  return {all,done,sumN,right,wrong,acc,roundsDone,accOK,unlocked,
+          pct:all?Math.round(sumN/(all*OPEN_NEED)*100):100};
+}
 function gateEnabled(sid){ return GATE_SUBJ.indexOf(sid)>=0; }
 function gateList(sid){
   const bank=bankOf(sid), all=[], subj=[], obj=[], objWritten=[];
@@ -354,7 +397,7 @@ function gateCardHTML(sid){
   if(!gateEnabled(sid)) return '';
   const g=gateState(sid);
   const nm=(SUBJ[sid]&&SUBJ[sid].short)||sid;
-  // 纯客观题科目（如大数据）：按题复考就是「只做原题、选项乱序」，没有主观题三遍闯关
+  // 纯客观题科目（如大数据）：按题复考就是「只做原题、选项乱序」
   if(!g.hasSubj){
     const objUids=gateList(sid).obj;
     const rec=gateRec(sid);
@@ -364,16 +407,31 @@ function gateCardHTML(sid){
       '<span>原题复考</span></div>'+
       '<div class="gc-bar"><i style="width:'+pct+'%"></i></div>'+
       '<div class="gc-line">客观题原题 '+seen+' / '+g.obj+' 道已练过　·　累计答对 '+g.right+' 次 / 答错 '+g.wrong+' 次（正确率 '+Math.round(g.acc*100)+'%）</div>'+
-      '<div class="gc-tip">只做资料原题，不出变式；单选/多选的选项顺序每次随机重排，正确答案字母也跟着变（题干不变）</div></div>';
+      '<div class="gc-tip">只做资料原题，不出变式；选择/判断题选项顺序每次随机重排，答案字母也跟着变（题干不变）</div></div>';
   }
+  // 旧「三遍闯关」= 开放题（简答/思考/综合/编程）原题做满3遍后解锁变式；与新的「刷题范围门禁」区分开
   const tip=g.unlocked
-    ? '🔓 主观题已解锁变式 · 按客观题累计正确率 '+Math.round(g.acc*100)+'% 混入 '+Math.round(gateVariantRatio(sid)*100)+'% 换汤不换药变式题（客观题始终只做原题）'
-    : '🔒 主观题原题闯关中 · 还有 '+(g.all-g.done)+' 道开放题原题未满 3 遍';
-  return '<div class="gate-card"><div class="gc-top"><b>🎯 主观题三遍闯关 · '+esc(nm)+'</b>'+
+    ? '🔓 开放题已解锁变式 · 按客观题累计正确率 '+Math.round(g.acc*100)+'% 混入 '+Math.round(gateVariantRatio(sid)*100)+'% 换汤不换药变式题'
+    : '🔒 开放题变式未解锁 · 还有 '+(g.all-g.done)+' 道开放题原题未满 3 遍';
+  return '<div class="gate-card"><div class="gc-top"><b>🔁 开放题变式解锁（原题3遍）· '+esc(nm)+'</b>'+
     '<span>'+(g.unlocked?'已解锁':'未解锁')+'</span></div>'+
     '<div class="gc-bar"><i style="width:'+g.pct+'%"></i></div>'+
-    '<div class="gc-line">开放题三遍进度 '+g.sumN+' / '+(g.all*GATE_NEED)+' 遍（已刷满 '+g.done+'/'+g.all+' 道）　·　客观题只做原题复考（'+g.obj+' 道）</div>'+
+    '<div class="gc-line">开放题原题三遍进度 '+g.sumN+' / '+(g.all*GATE_NEED)+' 遍（已刷满 '+g.done+'/'+g.all+' 道）</div>'+
     '<div class="gc-tip">'+tip+'</div></div>';
+}
+/* 学习路线进度卡：先刷各门主观题（选择/判断），全部练满 2 遍且正确率≥80% 才解锁开放题 */
+function routeCardHTML(sid){
+  const g=subjGateState(sid);
+  const nm=(SUBJ[sid]&&SUBJ[sid].short)||sid;
+  const status=g.unlocked?'<span style="color:#16a34a">✅ 开放题已解锁</span>'
+    :'<span style="color:#b45309">🔒 开放题未解锁</span>';
+  const subTxt='主观题（选择/判断）练满 '+OPEN_NEED+' 遍：'+g.done+' / '+g.all+' 道';
+  const accTxt='累计正确率 '+Math.round(g.acc*100)+'%（需 ≥'+Math.round(OPEN_ACC*100)+'%）';
+  const barColor=g.unlocked?'#16a34a':(g.roundsDone&&!g.accOK?'#f59e0b':'#2563eb');
+  return '<div class="route-card"><div class="route-top"><b>🎯 学习路线 · '+esc(nm)+'</b>'+status+'</div>'+
+    '<div class="gc-bar"><i style="width:'+g.pct+'%;background:'+barColor+'"></i></div>'+
+    '<div class="gc-line">'+subTxt+'　·　'+accTxt+'</div>'+
+    '<div class="gc-tip">先刷"只刷主观题"，全部达标后开放题自动解锁，再切到"只刷开放题"。</div></div>';
 }
 
 /* ---------------- 组卷（按等级） ---------------- */
@@ -399,7 +457,18 @@ function newPaper(sid, opt){
     if(wd&&wd.kps) wd.kps.forEach(k=>focus.add(k));
   }
 
-  const cfg=cfgOf(sid), bank=bankOf(sid), gateRecMap=gateOn?gateRec(sid):{};
+  let scope=opt.scope||(mode==='level'?scopeOf(sid):'all');
+  // 安全兜底：开放题若因删除记录等原因重新锁上，退回整体刷，避免生成不可用卷
+  if(scope==='open'&&!subjGateState(sid).unlocked) scope='all';
+  const cfgAll=cfgOf(sid);
+  // 按刷题范围过滤卷面题型：主观题=选择+判断；开放题=其余；整体=全部
+  let cfg=cfgAll.filter(sec=>{
+    if(scope==='subj') return SUBJ_TYPES.indexOf(sec.type)>=0;
+    if(scope==='open') return OPEN_TYPES.indexOf(sec.type)>=0;
+    return true;
+  });
+  if(!cfg.length) cfg=cfgAll;   // 该科没有对应题型时退回整卷，避免空卷
+  const bank=bankOf(sid), gateRecMap=gateOn?gateRec(sid):{};
   // 原题复考排序：做得少 / 做错过 / 命中薄弱知识点的优先
   const origRank=q=>{
     const r=gateRecMap[uid(q)]||{};
@@ -470,7 +539,7 @@ function newPaper(sid, opt){
     picked.forEach(q=>used.add(uid(q)));
     return {type:sec.type,name:sec.name,per:sec.per,questions:picked};
   });
-  state[sid]={round:(prev?prev.round:0)+1, mode, level, startedAt:nowStr(), startedMs:Date.now(), activeMs:0,
+  state[sid]={round:(prev?prev.round:0)+1, mode, scope, level, startedAt:nowStr(), startedMs:Date.now(), activeMs:0,
     sections,ans:{},selfScore:{},correct:{},submitted:false,objScore:null,
     photos:{},aiGrade:{},used:Array.from(used)};
   jset(LS.cur(sid),state[sid]);
@@ -598,41 +667,69 @@ function scoreAndDiagnose(sid,st){
   }
   const gradeTip=(ungraded?'<div class="score-note" style="color:#b45309">⚠ '+ungraded+' 道主观题未自评（不影响客观分），建议对照答案打分</div>':'')+
     (st.studyMin!==undefined?'<div class="score-note">⏱ 本套用时约 '+st.studyMin+' 分钟，已计入「统计」里的认真学习时长</div>':'');
-  return '<div class="scoreboard"><div class="score-main"><div class="score-num" id="total-'+sid+'">'+total+'</div><div class="score-label">总分 / 100</div></div>'+
-    '<div class="score-detail"><div>客观题：<b>'+obj+'</b> 分（机器判分）</div><div>主观题：<b id="sub-'+sid+'">'+sub+'</b> 分（已自评部分）</div>'+
-    '<div class="score-note">当前等级 L'+lv+' '+TIERS[lv].name+' · '+TIERS[lv].desc+'</div>'+gradeTip+'</div>'+
+  const full=fullOf(st);
+  const subjN=countTypes(st,SUBJ_TYPES), openN=countTypes(st,OPEN_TYPES);
+  return '<div class="scoreboard"><div class="score-main"><div class="score-num" id="total-'+sid+'">'+total+'</div><div class="score-label">总分 / '+full+'</div></div>'+
+    '<div class="score-detail"><div>主观题：<b>'+obj+'</b> 分（选择/判断·机器判分）</div><div>自评/AI 判分：<b id="sub-'+sid+'">'+sub+'</b> 分</div>'+
+    '<div class="score-note">本卷 主观题 '+subjN+' 道 · 开放题 '+openN+' 道 · 当前等级 L'+lv+' '+TIERS[lv].name+'</div>'+gradeTip+'</div>'+
     '<button class="btn btn-primary next-paper-btn" onclick="nextPaper(\''+sid+'\')">▶ 开始下一套</button></div>'+
     '<div class="sec-title">📋 本套逐题回看（全部 / 仅看对 / 仅看错）</div>'+reviewBlockHTML('score-'+sid,detailOf(st))+dh;
 }
+// 统计卷面中某组题型的题目数
+function countTypes(st,types){ let n=0; (st.sections||[]).forEach(sec=>{ if(types.indexOf(sec.type)>=0) n+=(sec.questions||[]).length; }); return n; }
 
 function renderPaper(sid){
   const st=state[sid]; if(!st) return;
   const box=document.getElementById('paper-'+sid); if(!box) return;
   refreshLevels();
   const lv=calcLevel(sid); const modeName=st.mode==='wrong'?'错题强化卷':(st.mode==='drill'?'薄弱点变式卷':'模拟卷');
-  const gOn=gateEnabled(sid), gSt=gOn?gateState(sid):null;
-  const badge=(gOn&&!gSt.unlocked)
-    ? '<span class="lv-badge" style="background:#0f766e">🔒 主观题三遍</span>'
-    : '<span class="lv-badge" style="background:'+TIERS[lv].color+'">L'+lv+' '+TIERS[lv].name+'</span>';
-  let tip=gOn
-    ? (!gSt.hasSubj
-        ? '🔁 客观题按题复考 · 累计正确率 '+Math.round(gSt.acc*100)+'% · 只做原题、不出变式'
-        : (gSt.unlocked
-          ? '🔓 主观题已解锁变式 · 客观题正确率 '+Math.round(gSt.acc*100)+'% → 混入 '+Math.round(gateVariantRatio(sid)*100)+'% 变式（客观题始终只做原题）'
-          : '🔒 主观题三遍闯关 · 开放题已刷满 '+gSt.done+'/'+gSt.all+' 道（每道 3 遍）· 客观题只做原题复考'))
-    : (lv===1?'初试阶段：题库基础题，不含变式':'当前混入 '+Math.round(TIERS[lv].variantRatio*100)+'% 变式题（换汤不换药）');
-  tip+=' · 🔀 单选/多选的选项顺序每次随机重排，正确答案字母也跟着变（题干不变，仍是原题）';
-  let h='<div class="paper-toolbar"><div><div class="paper-title">📝 第 '+st.round+' 套'+modeName+' '+badge+'</div>'+
+  const scope=st.scope||'all';
+  const gOn=gateEnabled(sid);
+  const badge=scope==='open'
+    ? '<span class="lv-badge" style="background:#0f766e">📖 开放题</span>'
+    : (scope==='subj'
+        ? '<span class="lv-badge" style="background:#2563eb">✍️ 主观题</span>'
+        : '<span class="lv-badge" style="background:'+TIERS[lv].color+'">L'+lv+' '+TIERS[lv].name+'</span>');
+  let tip;
+  if(scope==='subj'){
+    tip='✍️ 只刷主观题（选择/判断）· 原题复考、选项乱序 · 练满 '+OPEN_NEED+' 遍且正确率≥'+Math.round(OPEN_ACC*100)+'% 解锁开放题';
+  }else if(scope==='open'){
+    tip='📖 只刷开放题（填空/简答/思考/综合/编程）· 主观题已达标解锁';
+  }else{
+    const gSt=gOn?gateState(sid):null;
+    tip=gOn
+      ? (!gSt.hasSubj
+          ? '🔁 客观题按题复考 · 累计正确率 '+Math.round(gSt.acc*100)+'% · 只做原题、不出变式'
+          : (gSt.unlocked
+            ? '🔓 开放题已解锁变式 · 客观题正确率 '+Math.round(gSt.acc*100)+'% → 混入 '+Math.round(gateVariantRatio(sid)*100)+'% 变式'
+            : '🔒 主观题原题闯关中 · 开放题已刷满 '+gSt.done+'/'+gSt.all+' 道（每道 3 遍）'))
+      : (lv===1?'初试阶段：题库基础题，不含变式':'当前混入 '+Math.round(TIERS[lv].variantRatio*100)+'% 变式题（换汤不换药）');
+  }
+  // 整体刷时补一句选项乱序说明（只刷主观题的提示里已经写过，不重复）
+  if(scope==='all') tip+=' · 🔀 选择/判断题选项顺序每次随机重排，答案字母跟着变（题干不变）';
+  let h='<div class="scope-switch">'+scopeSwitchHTML(sid,scope)+'</div>';
+  h+='<div class="paper-toolbar"><div><div class="paper-title">📝 第 '+st.round+' 套'+modeName+' '+badge+'</div>'+
     '<div class="paper-tip">'+tip+'</div></div>'+
     '<div class="paper-btns"><button class="btn btn-primary" onclick="submitPaper(\''+sid+'\')" '+(st.submitted?'disabled':'')+'>✅ 交卷出分</button>'+
     '<button class="btn btn-change" onclick="changePaper(\''+sid+'\')">🔄 换一批</button>'+
     '<button class="btn btn-drill" onclick="wrongDrill(\''+sid+'\')">🎯 错题变式练</button>'+
     '<button class="btn btn-ghost" onclick="redoPaper(\''+sid+'\')">↺ 重做</button></div></div>';
+  h+=routeCardHTML(sid);
   h+=gateCardHTML(sid);
   st.sections.forEach((sec,si)=>{ h+='<div class="sec-banner">'+CN[si]+'、'+sec.name+'（'+sec.questions.length+' × '+sec.per+' = '+(sec.questions.length*sec.per)+' 分）</div>'; sec.questions.forEach((q,qi)=>{ h+=renderQ(sid,sec,q,si,qi,st); }); });
   h+='<div id="scoreboard-'+sid+'">'+scoreAndDiagnose(sid,st)+'</div>';
   box.innerHTML=h;
   syncFloatSubmit();
+}
+// 刷题范围切换条：整体刷 / 只刷主观题 / 只刷开放题（未解锁显示锁）
+function scopeSwitchHTML(sid,cur){
+  const g=subjGateState(sid);
+  const mk=(key,label,extra)=>{
+    const on=cur===key;
+    const locked=(key==='open'&&!g.unlocked);
+    return '<button type="button" class="scope-btn'+(on?' on':'')+(locked?' locked':'')+'" onclick="switchScope(\''+sid+'\',\''+key+'\')">'+label+(locked?' 🔒':'')+(extra||'')+'</button>';
+  };
+  return '<span class="scope-lbl">刷题范围</span>'+mk('all','整体刷')+mk('subj','只刷主观题')+mk('open','只刷开放题');
 }
 function updateScoreboard(sid){ const el=document.getElementById('scoreboard-'+sid); if(el) el.innerHTML=scoreAndDiagnose(sid,state[sid]); syncFloatSubmit(); }
 
@@ -679,10 +776,44 @@ function changePaper(sid){ if(!confirm('换一批新题？当前作答清空。'
 function gateGuard(sid){
   if(gateEnabled(sid)&&!gateState(sid).unlocked){
     const g=gateState(sid);
-    alert('主观题三遍闯关还没完成，开放题变式暂未开放。\n还需：'+(g.all-g.done)+' 道开放题原题做满 3 遍。\n（单选/多选/判断/填空只在原题上反复复考，本来就不出变式。）');
+    alert('开放题变式还没解锁。\n还需：'+(g.all-g.done)+' 道开放题原题做满 3 遍。\n（选择/判断只在原题上反复复考，本来就不出变式。）');
     return true;
   }
   return false;
+}
+/* 刷题范围门禁：只有「开放题」需要主观题练满 2 遍且正确率达标才允许切过去 */
+function scopeOpenGuard(sid){
+  const g=subjGateState(sid);
+  if(g.unlocked) return false;
+  let why=[];
+  if(!g.roundsDone) why.push('还有 '+(g.all-g.done)+' 道主观题没练满 '+OPEN_NEED+' 遍');
+  if(!g.accOK) why.push('主观题累计正确率 '+Math.round(g.acc*100)+'% 未达 '+Math.round(OPEN_ACC*100)+'%');
+  alert('开放题还没解锁，先把主观题（选择/判断）吃透：\n· '+why.join('\n· ')+'\n\n当前进度：练满 '+g.done+'/'+g.all+' 道 · 正确率 '+Math.round(g.acc*100)+'%');
+  return true;
+}
+function switchScope(sid,scope){
+  if(scope==='open'&&scopeOpenGuard(sid)) return;
+  if(scope===scopeOf(sid)&&state[sid]&&!state[sid].submitted){ return; }
+  const st=state[sid];
+  const hasProgress=st&&!st.submitted&&doneCount(st).d>0;
+  if(hasProgress&&!confirm('切换到「'+scopeLabel(scope)+'」会重新组卷，当前作答清空，继续吗？')) return;
+  setScope(sid,scope);
+  newPaper(sid,{mode:'level',scope:scope});
+  renderPaper(sid);
+  renderAllPanels();
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+// 首页「刷主观题 / 刷开放题 / 整体刷」快捷入口：切范围后直接跳到该科做题页
+function jumpScope(sid,scope){
+  if(scope==='open'&&scopeOpenGuard(sid)) return;
+  const st=state[sid];
+  const hasProgress=st&&!st.submitted&&doneCount(st).d>0;
+  if(hasProgress&&!confirm('切换到「'+scopeLabel(scope)+'」会重新组卷，当前作答清空，继续吗？')) return;
+  setScope(sid,scope);
+  newPaper(sid,{mode:'level',scope:scope});
+  renderPaper(sid);
+  goExam(sid);
+  window.scrollTo({top:0,behavior:'smooth'});
 }
 function wrongDrill(sid){ if(gateGuard(sid)) return; const w=jget(LS.wrong,{}); const wd=w[sid]; if(!wd||!(wd.items||[]).length){ alert('错题本为空——先做一套并交卷。'); return; } if(!confirm('围绕你的错题知识点抽取变式题（换汤不换药）组卷？')) return; newPaper(sid,{mode:'wrong'}); goExam(sid); window.scrollTo({top:0,behavior:'smooth'}); }
 function drillKps(sid,kpsStr){ if(gateGuard(sid)) return; const kps=kpsStr.split('|'); if(!confirm('针对这 '+kps.length+' 个薄弱点变式再考？')) return; newPaper(sid,{mode:'drill',kps}); goExam(sid); window.scrollTo({top:0,behavior:'smooth'}); }
@@ -789,15 +920,19 @@ function detailOf(st){
   return arr;
 }
 function totalOf(st){ let sub=0; st.sections.forEach((sec,si)=>sec.questions.forEach((q,qi)=>{ if(q.subjective&&st.selfScore[si+'_'+qi]!==undefined&&st.selfScore[si+'_'+qi]!==null&&st.selfScore[si+'_'+qi]!=='') sub+=Number(st.selfScore[si+'_'+qi]); })); return (st.objScore||0)+sub; }
+// 本卷满分（按实际卷面题型累加；整体刷=100，单刷主观题/开放题会少于 100）
+function fullOf(st){ let f=0; (st.sections||[]).forEach(sec=>{ f+=(sec.per||0)*(sec.questions?sec.questions.length:0); }); return f; }
 function logRecord(sid,st,replace){
   const log=jget(LS.log,{}); if(!log[sid]) log[sid]=[];
-  const rec={round:st.round,mode:st.mode,time:st.submittedAt||nowStr(),obj:st.objScore||0,total:totalOf(st),detail:detailOf(st)};
+  const full=fullOf(st)||100;
+  const rec={round:st.round,mode:st.mode,scope:st.scope||'all',time:st.submittedAt||nowStr(),obj:st.objScore||0,total:totalOf(st),full:full,detail:detailOf(st)};
   if(replace&&log[sid].length) log[sid][log[sid].length-1]=rec; else log[sid].push(rec);
   jset(LS.log,log);
-  // 更新档案历史（用于等级）
-  const p=getProfile(); const best=Math.max(p[sid].best||0,rec.total);
-  if(replace&&p[sid].history.length) p[sid].history[p[sid].history.length-1]={score:rec.total,time:rec.time};
-  else p[sid].history.push({score:rec.total,time:rec.time});
+  // 更新档案历史（用于等级）：单刷主观题/开放题时卷面满分不足100，用「得分率」参与等级/最高分，避免被拉低
+  const p=getProfile(); const pct=Math.round(rec.total/full*100);
+  const best=Math.max(p[sid].best||0,pct);
+  if(replace&&p[sid].history.length) p[sid].history[p[sid].history.length-1]={score:rec.total,full:full,pct:pct,time:rec.time};
+  else p[sid].history.push({score:rec.total,full:full,pct:pct,time:rec.time});
   p[sid].best=best; saveProfile(p); refreshLevels();
 }
 
@@ -828,7 +963,7 @@ function delRecord(sid,idx){
   const p=getProfile();
   const hi=p[sid].history.findIndex(x=>x.time===rec.time&&Number(x.score)===Number(rec.total));
   if(hi>=0) p[sid].history.splice(hi,1);
-  p[sid].best=p[sid].history.reduce((m,x)=>Math.max(m,Number(x.score)||0),0);
+  p[sid].best=p[sid].history.reduce((m,x)=>Math.max(m,histPct(x)),0);
   saveProfile(p); refreshLevels();
   recomputeMastery(sid);   // 熟练度同步重算（按剩余记录）
   // 闯关进度 gateRec 已改为从做题记录实时重算，随删除自动回退
@@ -988,8 +1123,14 @@ function renderDashboard(){
   h+='</div>';
   const gateIds=GATE_SUBJ.filter(s=>subjIds().indexOf(s)>=0);
   if(gateIds.length){
-    h+='<div class="sec-title">按题型复考 · 客观题只做原题 / 开放题三遍后变式</div>';
-    gateIds.forEach(sid=>{ h+='<div data-gosub="'+sid+'" style="cursor:pointer">'+gateCardHTML(sid)+'</div>'; });
+    h+='<div class="sec-title">刷题路线 · 先刷各门主观题，达标后开放开放题</div>';
+    gateIds.forEach(sid=>{
+      const g=subjGateState(sid);
+      h+='<div class="route-wrap" data-gosub="'+sid+'">'+routeCardHTML(sid)+
+        '<div class="route-actions"><button class="btn btn-mini" onclick="event.stopPropagation();jumpScope(\''+sid+'\',\'subj\')">✍️ 刷主观题</button>'+
+        '<button class="btn btn-mini'+(g.unlocked?'':' disabled')+'" onclick="event.stopPropagation();jumpScope(\''+sid+'\',\'open\')" '+(g.unlocked?'':'disabled')+'>📖 刷开放题'+(g.unlocked?'':' 🔒')+'</button>'+
+        '<button class="btn btn-mini" onclick="event.stopPropagation();jumpScope(\''+sid+'\',\'all\')">🎲 整体刷</button></div></div>';
+    });
   }
   h+='<div class="sec-title">选择科目 · 立即开练</div><div class="level-row">';
   subjIds().forEach(sid=>{ const lv=p[sid].level, dt=dailyOf(sid); const sm=setsModeOf(sid), sg=setsGoalOf(sid);
@@ -1030,12 +1171,12 @@ function renderProgress(){
   const log=jget(LS.log,{}); let h='<div class="prog-grid">';
   subjIds().forEach(sid=>{
     const recs=log[sid]||[]; const lv=calcLevel(sid);
-    const scores=recs.map(r=>r.total);
+    const scores=recs.map(r=>{ const f=Number(r.full)||100; return Math.round((Number(r.total)||0)/f*100); });
     const avg=scores.length?Math.round(scores.reduce((a,b)=>a+b,0)/scores.length):0;
     h+='<div class="prog-card"><div class="pc-head"><b>'+esc(SUBJ[sid].name)+'</b><span class="lv-badge" style="background:'+TIERS[lv].color+'">L'+lv+'</span></div>'+
-      '<div class="pc-stats"><div>做题 <b>'+recs.length+'</b> 套</div><div>平均 <b>'+avg+'</b> 分</div><div>等级 <b>'+TIERS[lv].name+'</b></div></div>'+
-      '<div class="pc-spark">'+(scores.length?scores.slice(-8).map(s=>'<span class="sp" style="height:'+Math.max(8,s)+'%" title="'+s+'分"></span>').join(''):'<span class="pc-empty">暂无成绩</span>')+'</div>'+
-      '<div class="pc-next">升级线：L2 ≥70分 · L3 ≥85分（近3次平均）</div></div>';
+      '<div class="pc-stats"><div>做题 <b>'+recs.length+'</b> 套</div><div>均分 <b>'+avg+'</b>%</div><div>等级 <b>'+TIERS[lv].name+'</b></div></div>'+
+      '<div class="pc-spark">'+(scores.length?scores.slice(-8).map(s=>'<span class="sp" style="height:'+Math.max(8,s)+'%" title="'+s+'%"></span>').join(''):'<span class="pc-empty">暂无成绩</span>')+'</div>'+
+      '<div class="pc-next">等级线：近3次均分 L2 ≥70% · L3 ≥85%</div></div>';
   });
   h+='</div>'; box.innerHTML=h;
 }
@@ -1092,9 +1233,12 @@ function historyListHTML(list,prefixBase){
   let h='<div class="hist-list">';
   list.forEach((r,i)=>{
     const det=r.detail||[], wrongs=det.filter(q=>q.graded&&q.wrong);
-    h+='<details class="rec"><summary><span class="badge '+r.sid+'">'+shortName(r.sid)+'</span> 第'+r.round+'套 · <b class="sc">'+r.total+'</b> 分 <span class="time">'+esc(r.time)+'</span><span class="rec-w">错 '+wrongs.length+' 题</span>'+
+    const full=Number(r.full)||100;
+    const scopeTag=r.scope&&r.scope!=='all'?' <span class="rec-scope">'+(r.scope==='subj'?'主观题':'开放题')+'</span>':'';
+    const scoreTxt=full===100?('<b class="sc">'+r.total+'</b> 分'):('<b class="sc">'+r.total+'</b>/'+full+' 分');
+    h+='<details class="rec"><summary><span class="badge '+r.sid+'">'+shortName(r.sid)+'</span> 第'+r.round+'套 · '+scoreTxt+scopeTag+' <span class="time">'+esc(r.time)+'</span><span class="rec-w">错 '+wrongs.length+' 题</span>'+
       '<button type="button" class="rec-del" title="删除这条记录" onclick="delRecEv(event,\''+r.sid+'\','+r._i+')">🗑</button></summary>'+
-      '<div class="rec-body"><div class="rec-meta">客观 '+r.obj+' 分 · '+det.length+' 题 · 错 '+wrongs.length+' 题'+(det.some(q=>!q.graded)?' · 有未自评题':'')+'</div>'+
+      '<div class="rec-body"><div class="rec-meta">主观/自动判分 '+r.obj+' 分 · '+det.length+' 题 · 错 '+wrongs.length+' 题'+(det.some(q=>!q.graded)?' · 有未自评题':'')+'</div>'+
       reviewBlockHTML(prefixBase+'-'+i,det)+'</div></details>';
   });
   return h+'</div>';
@@ -1104,8 +1248,8 @@ function renderSubjectHistoryBox(sid){
   const log=jget(LS.log,{});
   const list=stripTombstoned(sid,log[sid]||[]).map((r,i)=>Object.assign({_i:i},r,{sid})).sort((a,b)=>String(b.time).localeCompare(String(a.time)));
   if(!list.length){ box.innerHTML='<div class="empty">这一科还没有做题记录。做完一套并交卷后，会自动出现在这里。</div>'; return; }
-  const avg=Math.round(list.reduce((s,r)=>s+r.total,0)/list.length);
-  box.innerHTML='<div class="summary">共完成 <b>'+list.length+'</b> 套 · 平均 <b>'+avg+'</b> 分</div>'+historyListHTML(list,'shist-'+sid);
+  const avg=Math.round(list.reduce((s,r)=>s+Math.round((Number(r.total)||0)/(Number(r.full)||100)*100),0)/list.length);
+  box.innerHTML='<div class="summary">共完成 <b>'+list.length+'</b> 套 · 平均得分率 <b>'+avg+'</b>%</div>'+historyListHTML(list,'shist-'+sid);
 }
 function renderHistory(){
   const box=document.getElementById('history-box'); if(!box) return;
@@ -1113,8 +1257,8 @@ function renderHistory(){
   subjIds().forEach(sid=>stripTombstoned(sid,log[sid]||[]).forEach((r,i)=>all.push(Object.assign({_i:i},r,{sid}))));
   all.sort((a,b)=>String(b.time).localeCompare(String(a.time)));
   if(!all.length){ box.innerHTML='<div class="empty">还没有做题记录。做完一套并交卷后，这里会自动保存成绩与作答详情。</div>'; return; }
-  const avg=Math.round(all.reduce((s,r)=>s+r.total,0)/all.length);
-  let h='<div class="summary">共完成 <b>'+all.length+'</b> 套 · 平均 <b>'+avg+'</b> 分</div>'+
+  const avg=Math.round(all.reduce((s,r)=>s+Math.round((Number(r.total)||0)/(Number(r.full)||100)*100),0)/all.length);
+  let h='<div class="summary">共完成 <b>'+all.length+'</b> 套 · 平均得分率 <b>'+avg+'</b>%</div>'+
     '<div class="hist-note">📄 每套卷点开即可回看当时全部作答，支持「全部 / 仅看对 / 仅看错」筛选。</div>';
   h+=historyListHTML(all,'hist');
   box.innerHTML=h;
@@ -1393,7 +1537,8 @@ function openHelp(){
     body='<b>① 每日练习</b><br>每科独立考试时间和每日目标题数（可在「设置考试 / 每日题数」里手改，留空则按剩余天数自动推荐 12/20/30/40 题），首页可查看进度、熟练度、倒计时。<br><br>'+
       '<b>② 三级难度</b><br>初次练习 L1 只用题库基础题（不含变式）；分数提高后自动混入「换汤不换药」变体题。<br><br>'+
       '<b>📌 题目来源</b><br>Spark / 神经网络约八成题目逐字取自你资料库的试卷与习题；大数据采集学科的题是按《期末复习提纲》知识点和考前自查清单编写的（原资料本身是提纲，没有现成选择题）。全部考点均来自你的资料，未引入资料外内容。<br><br>'+
-      '<b>🔒 按题型复考（大数据 / Spark / 神经网络 三科通用）</b><br><b>客观题（单选/多选/判断/填空）</b>：永远只在资料库原题上反复复考，优先抽做得少、错过、薄弱点对应的原题，<b>不出任何变式题</b>。其中<b>单选/多选的选项顺序每次随机重排，正确答案字母也跟着变</b>（比如这次选 A、下次可能是 C），题干和知识点不变——防止死记字母位置，真正记住内容。<br><b>开放题（简答/思考/综合/编程等）</b>：先把资料库里的逐字原题每道做满 3 遍，才解锁「换汤不换药」变式题；解锁后按客观题累计正确率决定变式比例（正确率越高，变式越多）。首页和试卷页可随时查看进度。<br><br>'+
+      '<b>🎯 刷题范围（每科单独选，三科通用）</b><br>做题页顶部三档：<b>整体刷</b>（整卷）／<b>只刷主观题</b>（选择+判断，机器判分）／<b>只刷开放题</b>（填空/简答/思考/综合/编程）。首页每科还有「✍️ 刷主观题 / 📖 刷开放题 / 🎲 整体刷」快捷入口，点了直接进卷。<br><b>学习路线</b>：先刷各科主观题，<b>每道题练满 2 遍且累计正确率 ≥80%</b>，才解锁「只刷开放题」；没达标时按钮带 🔒，点它会告诉你还差几道、正确率差多少。删掉做题记录后进度自动回退、重新锁定。<b>单刷某一范围时卷面满分按该部分累加（可能不足 100），等级和最高分改按「得分率」算</b>，不会被低分卷拉低等级。<br><br>'+
+      '<b>🔀 选项乱序 + 开放题变式</b><br>选择/判断题永远只做资料库原题，但<b>选项顺序每次随机重排，正确答案字母也跟着变</b>（题干和知识点不变），防止死记字母位置。<b>开放题</b>另有一套「原题做满 3 遍才解锁换汤不换药变式」的机制：解锁后按客观题累计正确率决定变式比例（正确率越高，变式越多）。<br><br>'+
       '<b>③ 拍照判分</b><br>主观/编程题下方拍照或上传手写代码照片 → 点「AI 判分」（需先在「AI 阅卷设置」填模型接口）。也可对照答案手动自评。<br><br>'+
       '<b>④ 添加科目</b><br>右上角三条杠 →「科目管理」→ 上传 docx/pdf/txt 文档或粘贴资料，自动生成新科目练习题。<br><br>'+
       '<b>⑤ 放到手机桌面</b><br>用手机浏览器打开本页 → 菜单「添加到主屏幕」/「安装应用」，即可像 App 一样从桌面「清的期末复习工作台」打开。<br><br>'+
@@ -1787,13 +1932,15 @@ function migrateAnsFix(){
         recChanged=true;
       });
       if(recChanged){
-        let obj=0, sub=0;
+        let obj=0, sub=0, full=0;
         ((rec&&rec.detail)||[]).forEach(q=>{
           if(!q) return;
+          full+=Number(q.per)||0;
           if(OBJ_TYPES.indexOf(q.type)>=0){ if(q.graded&&!q.wrong) obj+=Number(q.per)||0; }
           else if(q.selfScore!==undefined&&q.selfScore!==null&&q.selfScore!=='') sub+=Number(q.selfScore)||0;
         });
         rec.obj=Math.round(obj*100)/100; rec.total=Math.round((obj+sub)*100)/100;
+        rec.full=full||rec.full||100;
         touched[sid]=1; any=true;
       }
     });
@@ -1805,9 +1952,9 @@ function migrateAnsFix(){
     const recs=log[sid]||[];
     (p[sid].history||[]).forEach(h=>{
       const r=recs.find(x=>String(x.time)===String(h.time));
-      if(r) h.score=Number(r.total)||0;
+      if(r){ h.score=Number(r.total)||0; h.full=Number(r.full)||100; h.pct=Math.round(h.score/h.full*100); }
     });
-    p[sid].best=(p[sid].history||[]).reduce((m,x)=>Math.max(m,Number(x.score)||0),0);
+    p[sid].best=(p[sid].history||[]).reduce((m,x)=>Math.max(m,histPct(x)),0);
     try{ recomputeMastery(sid); }catch(e){}
     try{ rebuildWrongFromRecords(sid); }catch(e){}
   });

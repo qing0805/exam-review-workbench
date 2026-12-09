@@ -70,11 +70,13 @@ with sync_playwright() as p:
     # 交一套卷 → s1 今日 sets +1
     pg.evaluate("showView('subjects');switchSubject('s1');switchTab('s1','s1-exam')")
     pg.evaluate("""()=>{const st=state['s1'];st.sections.forEach(function(sec,si){sec.questions.forEach(function(q,qi){st.ans[si+'_'+qi]=q.ans;st.correct[si+'_'+qi]=true;});});}""")
+    # 云同步会带回当天已累计的套数，用增量断言
+    sets_before=pg.evaluate("(()=>{const d=JSON.parse(localStorage.getItem('fx_daily')||'{}');const t=new Date();const key=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');return (d[key]&&d[key]['s1']||{}).sets;})()") or 0
     pg.evaluate("submitPaper('s1')"); pg.wait_for_timeout(500)
     s2=pg.evaluate("dailySumToday()")
     ck("交卷后doneSets+1",s2['doneSets']==s['doneSets']+1,f"{s}->{s2}")
     today=pg.evaluate("(()=>{const d=JSON.parse(localStorage.getItem('fx_daily')||'{}');const t=new Date();const key=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');return (d[key]&&d[key]['s1']||{}).sets;})()")
-    ck("s1今日sets=1",today==1,str(today))
+    ck("s1今日sets+1",today==sets_before+1,f"{sets_before}->{today}")
     # 首页今日任务卡显示套
     dashTxt=pg.evaluate("document.body.innerHTML.includes('套 · 按每日套数计')")
     ck("首页卡片按套显示",dashTxt==True)

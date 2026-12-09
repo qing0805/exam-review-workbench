@@ -145,7 +145,7 @@ with sync_playwright() as pw:
     chk('分科页文案已更新', '客观题反复练原题' in st)
     p.evaluate("goExam('s2')"); p.wait_for_timeout(300)
     pt = p.locator('#paper-s2').inner_text()
-    chk('试卷页显示主观题三遍闯关提示', '主观题三遍闯关' in pt or '主观题已解锁' in pt, pt[:120])
+    chk('试卷页显示开放题解锁提示', '主观题原题闯关中' in pt or '开放题已解锁变式' in pt, pt[:120])
 
     chk('无 JS 报错', len(errs) == 0, errs[:3])
     b.close()

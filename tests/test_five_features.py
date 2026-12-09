@@ -22,12 +22,12 @@ with sync_playwright() as p:
     gate=pg.evaluate("GATE_SUBJ")
     ck("三科都启用复考", set(['s1','s2','s3']).issubset(set(gate)), str(gate))
     st1=pg.evaluate("gateState('s1')")
-    ck("s1无主观题但已解锁", (not st1['hasSubj']) and st1['unlocked'], str(st1)[:120])
+    ck("s1已补主观题（简答/思考/综合）", st1['hasSubj'] and st1['subj'] > 0, str(st1)[:120])
     pg.evaluate("showView('subjects');switchSubject('s1')"); pg.wait_for_timeout(400)
     pg.click('#s1 .tab[data-tab="s1-exam"]'); pg.wait_for_timeout(400)
     pageTxt=pg.locator('#paper-s1').inner_text()
-    ck("s1试卷显示客观题复考文案", '客观题按题复考' in pageTxt, pageTxt[:120])
-    ck("s1试卷显示闯关复考卡片", '按题复考' in pg.locator('#paper-s1').inner_text())
+    ck("s1试卷显示刷题范围切换", pg.locator('#paper-s1 .scope-btn').count() == 3, pageTxt[:80])
+    ck("s1试卷显示学习路线卡", pg.locator('#paper-s1 .route-card').count() == 1)
 
     print("\n== 2. 交卷后自动出新卷 ==")
     # 当前卷作答全部并交卷

@@ -29,13 +29,16 @@ with sync_playwright() as p:
         jset(LS.cur('s1'),st);
       }
     """)
+    # 云同步会带回历史上累积的番茄钟，这里比较「增量」而不是绝对值
+    pm0 = pg.evaluate("()=>{const l=pomoLog();return l[todayStr()]||{}}")
     pg.evaluate("submitPaper('s1')")
     pg.wait_for_timeout(300)
     mins = pg.evaluate("state['s1'].studyMin")
     ck("14分钟活跃时长记为14分钟", mins == 14, f"mins={mins}")
     # 回到首页再核对番茄钟
     pm = pg.evaluate("()=>{const l=pomoLog();return l[todayStr()]||{}}")
-    ck("计入番茄钟按科目", pm.get('bySub', {}).get('s1') == 14, str(pm))
+    d_sub = pm.get('bySub', {}).get('s1', 0) - pm0.get('bySub', {}).get('s1', 0)
+    ck("计入番茄钟按科目", d_sub == 14, f"增量={d_sub} 全部={pm}")
 
     print("\n== 2. 计时：老卷兜底封顶15分钟 ==")
     pg.evaluate("""
@@ -72,7 +75,9 @@ with sync_playwright() as p:
     n_wrong = pg.locator('#rev-score-s1 .ra').count()
     pg.locator('#rev-score-s1 .rev-fb[data-f="right"]').click(); pg.wait_for_timeout(150)
     n_right = pg.locator('#rev-score-s1 .ra').count()
-    ck("全部=对+错", n_all == n_wrong + n_right, f"{n_all}/{n_wrong}/{n_right}")
+    # 卷内含未自评的开放题时，这些题既不算对也不算错，只出现在「全部」里
+    n_un = pg.evaluate("(REVIEW_DATA['score-s1']||[]).filter(q=>!q.graded).length")
+    ck("全部=对+错+未评价", n_all == n_wrong + n_right + n_un, f"{n_all}/{n_wrong}/{n_right}/{n_un}")
     ck("仅看错生效", 0 < n_wrong < n_all, f"wrong={n_wrong}")
 
     print("\n== 4. 做题记录本列表+点开回看 ==")

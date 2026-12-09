@@ -626,6 +626,30 @@ select{font-family:inherit}
   background:linear-gradient(90deg,#0ea5e9,#4f46e5);transition:width .3s}
 .gc-line{font-size:11px;color:var(--sub)}
 .gc-tip{font-size:12px;font-weight:700;color:#0f766e;margin-top:7px;line-height:1.6}
+
+/* 学习路线进度卡（先主观题后开放题） */
+.route-card{background:var(--card);border:1px solid var(--line);border-radius:14px;
+  padding:13px 15px;margin:0 0 12px;box-shadow:var(--shadow)}
+.route-top{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--ink)}
+.route-top span{font-size:11px;font-weight:700;white-space:nowrap}
+.route-wrap{margin:0 0 12px}
+.route-wrap .route-card{margin-bottom:8px}
+.route-actions{display:flex;gap:8px;margin:-2px 0 6px;flex-wrap:wrap}
+.route-actions .btn-mini{flex:1;min-width:88px}
+.btn-mini.disabled,.btn-mini[disabled]{opacity:.5;cursor:not-allowed}
+
+/* 刷题范围切换条 */
+.scope-switch{display:flex;align-items:center;gap:8px;margin:0 0 12px;flex-wrap:wrap;
+  background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 12px;box-shadow:var(--shadow)}
+.scope-lbl{font-size:12px;font-weight:800;color:var(--sub);white-space:nowrap}
+.scope-btn{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:9px;
+  padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer;transition:.18s;white-space:nowrap}
+.scope-btn:active{transform:scale(.97)}
+.scope-btn.on{background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;border-color:transparent}
+.scope-btn.locked{color:var(--sub);background:#f8fafc}
+.scope-btn.locked.on{background:#94a3b8;color:#fff}
+.rec-scope{display:inline-block;font-size:10px;font-weight:700;color:#4f46e5;background:#eef2ff;
+  border-radius:6px;padding:1px 6px;margin-left:2px}
 """
 
 # ---------- HTML 结构 ----------
