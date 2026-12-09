@@ -270,6 +270,7 @@ pre code{background:none;color:inherit;padding:0}
 .ra-stem{line-height:1.65;margin-bottom:4px}
 .ra-opt{font-size:11px;color:var(--sub);line-height:1.6;margin-bottom:4px}
 .ra-ans{line-height:1.6}.ra.bad .ra-ans b:first-child{color:#dc2626}
+.ra-note{font-size:10.5px;color:#92400e;background:#fef3c7;border-radius:6px;padding:4px 8px;margin-top:5px;line-height:1.5}
 .ra-meta{font-size:10px;color:var(--sub);margin-top:3px}
 .ra-ex{margin-top:5px;font-size:11px}
 .ra-ex summary{cursor:pointer;color:var(--app);font-weight:700;list-style:none}
@@ -696,6 +697,54 @@ function shuffleChoices(q,type){
 }
 function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function norm(s){ return String(s==null?'':s).replace(/\s+/g,'').replace(/[（）()]/g,'').replace(/[。．\.]$/,'').toLowerCase(); }
+/* ---- 答案「按文本对齐」工具 ----
+   选项乱序（shuffleChoices）后，正确答案的字母会跟着变；但旧版勘误同步曾把字母强行
+   改回题库原始字母，导致「选项顺序变了、答案字母没变」而判分全错。这里统一按选项
+   *内容* 对齐：只有答案文本真的变了（题库勘误）才重新定位字母，仅字母不同则不动。 */
+function ansTextsOf(options, ans){
+  const m={}; (options||[]).forEach(o=>{ m[String(o.k).toUpperCase()]=norm(o.t); });
+  return String(ans||'').toUpperCase().replace(/[^A-Z]/g,'').split('')
+    .map(L=>m[L]).filter(x=>x!==undefined&&x!=='').sort();
+}
+function optsSameOrder(a,b){
+  a=a||[]; b=b||[]; if(a.length!==b.length) return false;
+  for(let i=0;i<a.length;i++){ if(norm(a[i].t)!==norm(b[i].t)) return false; }
+  return true;
+}
+function optsHaveDupText(options){
+  const s=new Set();
+  for(const o of (options||[])){ const t=norm(o.t); if(!t) continue; if(s.has(t)) return true; s.add(t); }
+  return false;
+}
+// 一组答案文本 → 在给定选项顺序里对应的字母（多选已排序拼接）；无法可靠定位返回 null
+function ansLettersFor(options, texts){
+  if(!texts||!texts.length) return null;
+  if(optsHaveDupText(options)) return null;   // 选项文本重复 → 无法可靠定位，宁可不改
+  const used={}, out=[];
+  for(const t of texts){
+    let hit='';
+    for(const o of (options||[])){
+      const k=String(o.k).toUpperCase();
+      if(!used[k]&&norm(o.t)===t){ hit=k; break; }
+    }
+    if(!hit) return null;
+    used[hit]=1; out.push(hit);
+  }
+  return out.sort().join('');
+}
+// 把答案渲染成「字母. 选项内容」，便于按内容核对（解析里的字母是题库原文，可能与乱序后不符）
+function ansLabel(options, ans){
+  const letters=String(ans||'').toUpperCase().replace(/[^A-Z]/g,'');
+  if(!letters) return esc(ans||'见解析');
+  const m={}; (options||[]).forEach(o=>{ m[String(o.k).toUpperCase()]=o.t; });
+  const parts=letters.split('').map(L=>m[L]!==undefined?(L+'. '+m[L]):L);
+  return esc(parts.join('　'));
+}
+// 按题型渲染答案：选择题显示「字母. 内容」；判断/填空/主观题原样显示
+function ansDisplay(q){
+  if(q&&(q.type==='single'||q.type==='multiple')) return ansLabel(q.options,q.ans);
+  return esc((q&&q.ans)||'见解析');
+}
 function todayStr(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function nowStr(){ const d=new Date(); return todayStr()+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
 function jget(k,def){ try{ const r=localStorage.getItem(k); return r?JSON.parse(r):def; }catch(e){ return def; } }
@@ -1112,7 +1161,7 @@ function ansBox(sec,q,key,st){
   if(!ev.graded) mark='<span class="ungraded">⏳ 待自评</span>';
   else if(q.subjective) mark='';
   else mark=ev.wrong?'<span class="wrong">✗ 错误</span>':'<span class="right">✓ 正确</span>';
-  const ansText=q.subjective?'':'<b style="color:var(--c1)">正确答案：'+esc(q.ans)+'</b><br>';
+  const ansText=q.subjective?'':'<b style="color:var(--c1)">正确答案：'+ansDisplay(q)+'</b><br>';
   const body='<div class="ansmeta">考点：<b>'+esc(q.kp||'综合')+'</b>'+(q.src?' · 出处：'+esc(q.src):'')+'</div>'+ansText+(q.explain||'（见答案要点）');
   return '<details class="ans"><summary>查看答案与解析'+mark+'</summary><div class="body">'+body+'</div></details>';
 }
@@ -1351,7 +1400,7 @@ function detailOf(st){
   st.sections.forEach((sec,si)=>sec.questions.forEach((q,qi)=>{
     const key=si+'_'+qi; const ev=evalQ(sec,q,key,st);
     arr.push({key,stem:q.stem,options:q.options||[],type:sec.type,per:sec.per,ans:q.ans,explain:q.explain,
-      kp:q.kp||'综合',src:q.src||'',checklist:q.checklist||[],tier:q.tier||'base',
+      kp:q.kp||'综合',src:q.src||'',checklist:q.checklist||[],tier:q.tier||'base',shuffled:!!q.shuffled,
       userAns:st.ans[key],selfScore:st.selfScore[key],graded:ev.graded,wrong:ev.wrong});
   }));
   return arr;
@@ -1628,10 +1677,12 @@ function reviewItemHTML(q){
   const ua=Array.isArray(q.userAns)?q.userAns.join(''):(q.userAns||'（空）');
   const label=!q.graded?'⏳ 未自评':(q.wrong?'❌ 错':'✅ 对');
   const cls=!q.graded?'un':(q.wrong?'bad':'ok');
+  const isChoice=(q.type==='single'||q.type==='multiple');
   const opts=(q.options||[]).length?'<div class="ra-opt">选项：'+(q.options||[]).map(o=>esc(o.k)+'. '+esc(o.t)).join('　')+'</div>':'';
   return '<div class="ra '+cls+'"><div class="ra-top"><span class="ra-i">'+(q._no||'')+'</span><span class="ra-st">'+label+'</span><span class="ra-kp">'+esc(q.kp||'综合')+'</span></div>'+
     '<div class="ra-stem">'+esc(qtext(q).slice(0,200))+'</div>'+opts+
-    '<div class="ra-ans">我的作答：<b>'+esc(ua)+'</b>　正确答案：<b>'+esc(q.ans||'见解析')+'</b></div>'+
+    '<div class="ra-ans">我的作答：<b>'+esc(ua)+'</b>　正确答案：<b>'+ansDisplay(q)+'</b></div>'+
+    (isChoice&&q.shuffled?'<div class="ra-note">🔀 本题选项已随机重排，解析中出现的字母为题库原始顺序，请以「正确答案」栏的字母+内容为准。</div>':'')+
     '<div class="ra-meta">📚 '+esc(q.src||'复习资料')+'</div>'+
     (q.explain?'<details class="ra-ex"><summary>看解析</summary><div>'+safeRich(q.explain)+'</div></details>':'')+'</div>';
 }
@@ -2301,7 +2352,88 @@ function buildSubjectDOM(){
   document.querySelectorAll('.subj-btn').forEach(b=>b.onclick=()=>switchSubject(b.dataset.sub));
   document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>switchTab(t.closest('.subject').id,t.dataset.tab));
 }
+/* ---------------- 历史记录修复：乱序选项导致的答案错位 ----------------
+   旧版「答案勘误同步」会把乱序卷的答案字母强行改回题库原始字母，而选项顺序没复原，
+   造成「我的作答是对的却被判错」。这里按选项文本重新对齐每条历史记录里的答案，
+   并重算该套客观分/总分、个人档案最高分、错题本与熟练度。
+   幂等：仅当答案文本确实与题库不符时才改；重复执行不会产生额外改动。 */
+function rebuildWrongFromRecords(sid){
+  const log=jget(LS.log,{});
+  const recs=(log[sid]||[]).slice().sort((a,b)=>String((a&&a.time)||'').localeCompare(String((b&&b.time)||'')));
+  const map={}, kpSet=new Set();
+  recs.forEach(rec=>{
+    ((rec&&rec.detail)||[]).forEach(q=>{
+      if(!q||!q.stem) return;
+      const id=uid({stem:q.stem}); if(!id) return;
+      const old=map[id];
+      if(q.graded&&q.wrong){
+        map[id]=Object.assign({},old||{},{id,stem:q.stem,ans:q.ans,explain:q.explain,kp:q.kp,src:q.src,
+          checklist:q.checklist,type:q.type,userAns:q.userAns,time:rec.time,round:rec.round,
+          times:(Number(old&&old.times)||0)+1,streak:0,cleared:false,lastWrong:rec.time});
+        if(q.kp) kpSet.add(q.kp);
+      }else if(q.graded&&!q.wrong&&old){
+        old.streak=(Number(old.streak)||0)+1; old.lastRight=rec.time; old.cleared=(old.streak>=2);
+      }
+    });
+  });
+  const w=jget(LS.wrong,{}); w[sid]={kps:Array.from(kpSet),items:Object.values(map)}; jset(LS.wrong,w);
+}
+function migrateAnsFix(){
+  const log=jget(LS.log,{}); let any=false; const touched={};
+  subjIds().forEach(sid=>{
+    const bank=bankOf(sid); const bmap={};
+    (bank.sections||[]).forEach(sec=>(sec.questions||[]).forEach(bq=>{ bmap[String(bq.stem||'').replace(/\s+/g,'')]=bq; }));
+    (log[sid]||[]).forEach(rec=>{
+      let recChanged=false;
+      ((rec&&rec.detail)||[]).forEach(q=>{
+        if(!q||(q.type!=='single'&&q.type!=='multiple')) return;
+        const bq=bmap[String(q.stem||'').replace(/\s+/g,'')]; if(!bq||!bq.ans) return;
+        const qo=q.options||[], bo=bq.options||[];
+        if(qo.length<2||bo.length<2) return;
+        if(optsSameOrder(qo,bo)) return;             // 选项未被乱序：这条记录本就一致，跳过
+        const bt=ansTextsOf(bo,bq.ans); if(!bt.length) return;
+        const ct=ansTextsOf(qo,q.ans);
+        if(ct.length&&ct.join('|')===bt.join('|')){  // 答案内容已正确，只补 shuffled 标记
+          if(!q.shuffled){ q.shuffled=true; recChanged=true; }
+          return;
+        }
+        const nl=ansLettersFor(qo,bt); if(!nl) return;  // 无法可靠定位（如选项文本重复）→ 保持原样
+        q.ans=nl; q.shuffled=true;
+        const ok=judgeObj({type:q.type},{ans:nl},q.userAns);
+        q.wrong=!ok; q.graded=true;
+        recChanged=true;
+      });
+      if(recChanged){
+        let obj=0, sub=0;
+        ((rec&&rec.detail)||[]).forEach(q=>{
+          if(!q) return;
+          if(OBJ_TYPES.indexOf(q.type)>=0){ if(q.graded&&!q.wrong) obj+=Number(q.per)||0; }
+          else if(q.selfScore!==undefined&&q.selfScore!==null&&q.selfScore!=='') sub+=Number(q.selfScore)||0;
+        });
+        rec.obj=Math.round(obj*100)/100; rec.total=Math.round((obj+sub)*100)/100;
+        touched[sid]=1; any=true;
+      }
+    });
+  });
+  if(!any) return false;
+  jset(LS.log,log);
+  const p=getProfile();
+  Object.keys(touched).forEach(sid=>{
+    const recs=log[sid]||[];
+    (p[sid].history||[]).forEach(h=>{
+      const r=recs.find(x=>String(x.time)===String(h.time));
+      if(r) h.score=Number(r.total)||0;
+    });
+    p[sid].best=(p[sid].history||[]).reduce((m,x)=>Math.max(m,Number(x.score)||0),0);
+    try{ recomputeMastery(sid); }catch(e){}
+    try{ rebuildWrongFromRecords(sid); }catch(e){}
+  });
+  saveProfile(p); try{ refreshLevels(); }catch(e){}
+  try{ pushSync(true); }catch(e){}
+  return true;
+}
 function initState(){
+  try{ migrateAnsFix(); }catch(e){ try{ console.warn('[ansfix]',e); }catch(e2){} }
   subjIds().forEach(sid=>{
     let st=loadCur(sid);
     // 旧卷题目没有来源标记（可能含变式题），换成符合「按题型复考」的纯原题卷
@@ -2320,7 +2452,19 @@ function initState(){
           if(fixed.length>=2){ q.options=fixed; patched=true; }
         }
         const bq=map[String(q.stem||'').replace(/\s+/g,'')];
-        if(bq&&bq.ans&&String(q.ans||'')!==String(bq.ans)){ q.ans=bq.ans; patched=true; }
+        if(bq&&bq.ans){
+          if(sec.type==='single'||sec.type==='multiple'){
+            // 选择题：选项可能已被乱序，答案字母本就该与题库不同。
+            // 只有「答案内容」真的变了（题库勘误，如 37→BC）才重新定位字母；
+            // 仅字母不同（乱序造成）时保持原样，绝不把字母改回题库原值（否则答案与选项错位）。
+            const bt=ansTextsOf(bq.options,bq.ans), qt=ansTextsOf(q.options,q.ans);
+            const sameContent=bt.length&&qt.length&&bt.join('|')===qt.join('|');
+            if(!sameContent){
+              const nl=ansLettersFor(q.options,bt);
+              if(nl&&String(q.ans||'').toUpperCase()!==nl){ q.ans=nl; patched=true; }
+            }
+          }else if(String(q.ans||'')!==String(bq.ans)){ q.ans=bq.ans; patched=true; }
+        }
       }));
       if(patched) jset(LS.cur(sid),st);
     }
@@ -3088,6 +3232,8 @@ function pullSync(quiet){
         localStorage.setItem(LS_SIG,syncSig(syncCollect()));
       }catch(e){}
       syncPullDone=true;
+      // 云端数据里可能含旧版本造成的「选项乱序但答案字母错位」记录：落地后立即按文本对齐修复
+      try{ if(migrateAnsFix()) changed=true; }catch(e){}
       if(changed){
         if(quiet){
           // 前台常驻的设备：不整页刷新（不打断作答），只重绘面板 + 轻提示

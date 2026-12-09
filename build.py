@@ -306,6 +306,7 @@ pre code{background:none;color:inherit;padding:0}
 .ra-stem{line-height:1.65;margin-bottom:4px}
 .ra-opt{font-size:11px;color:var(--sub);line-height:1.6;margin-bottom:4px}
 .ra-ans{line-height:1.6}.ra.bad .ra-ans b:first-child{color:#dc2626}
+.ra-note{font-size:10.5px;color:#92400e;background:#fef3c7;border-radius:6px;padding:4px 8px;margin-top:5px;line-height:1.5}
 .ra-meta{font-size:10px;color:var(--sub);margin-top:3px}
 .ra-ex{margin-top:5px;font-size:11px}
 .ra-ex summary{cursor:pointer;color:var(--app);font-weight:700;list-style:none}
