@@ -29,7 +29,9 @@ vg_js = json.dumps(data["vg"],ensure_ascii=False).replace("</","<\\/")
 cl_js = json.dumps(data["cl"],ensure_ascii=False)
 
 CFG = {
- "s1":[{"type":"single","name":"单项选择题","count":40,"per":1},{"type":"multiple","name":"多项选择题","count":20,"per":3}],
+ "s1":[{"type":"single","name":"单项选择题","count":20,"per":1},{"type":"multiple","name":"多项选择题","count":10,"per":2},
+       {"type":"short","name":"简答题","count":4,"per":4},{"type":"think","name":"思考题","count":2,"per":10},
+       {"type":"comprehensive","name":"综合题（编程）","count":2,"per":12}],
  "s2":[{"type":"single","name":"单选题","count":14,"per":2},{"type":"blank","name":"填空题","count":6,"per":2},
        {"type":"judge","name":"判断题","count":6,"per":1},{"type":"short","name":"简答题","count":5,"per":8},
        {"type":"coding","name":"编程题","count":1,"per":14}],
