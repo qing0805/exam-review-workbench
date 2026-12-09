@@ -81,14 +81,14 @@ with sync_playwright() as pw:
     check("默认整体刷", r["scope"] == "all", r["scope"])
     check("整体卷含主观题+开放题", "single" in r["types"] and "short" in r["types"], r["types"])
     check("整体卷满分 100", r["full"] == 100, r["full"])
-    check("首页三科路线卡 + 每科三个入口", r["dashRoute"] == 3 and r["dashBtn"] == 9, (r["dashRoute"], r["dashBtn"]))
+    check("首页三科路线卡 + 每科四个入口", r["dashRoute"] == 3 and r["dashBtn"] == 12, (r["dashRoute"], r["dashBtn"]))
     check("未解锁时首页开放题入口置灰", r["lockedBtn"] == 3, r["lockedBtn"])
 
     p.evaluate("goExam('s2')")
     p.wait_for_timeout(600)
     btns = p.locator("#paper-s2 .scope-btn").all_inner_texts()
-    check("试卷页三档范围按钮", len(btns) == 3 and "整体刷" in btns[0] and "主观题" in btns[1] and "开放题" in btns[2], btns)
-    check("未解锁时开放题按钮带锁", "🔒" in btns[2], btns[2])
+    check("试卷页四档范围按钮", len(btns) == 4 and "通刷客观题" in btns[0] and "整体刷" in btns[1] and "主观题" in btns[2] and "开放题" in btns[3], btns)
+    check("未解锁时开放题按钮带锁", "🔒" in btns[3], btns[3])
 
     print("\n== 2. 切「只刷主观题」 ==")
     p.evaluate("switchScope('s2','subj')")
@@ -135,8 +135,8 @@ with sync_playwright() as pw:
     p.evaluate("renderPaper('s2')")
     p.wait_for_timeout(300)
     check("路线卡转为已解锁", "已解锁" in p.locator("#paper-s2 .route-card").inner_text())
-    check("开放题按钮解锁", "🔒" not in p.locator("#paper-s2 .scope-btn").nth(2).inner_text(),
-          p.locator("#paper-s2 .scope-btn").nth(2).inner_text())
+    check("开放题按钮解锁", "🔒" not in p.locator("#paper-s2 .scope-btn").nth(3).inner_text(),
+          p.locator("#paper-s2 .scope-btn").nth(3).inner_text())
 
     print("\n== 6. 切「只刷开放题」并交卷 ==")
     p.evaluate("switchScope('s2','open')")

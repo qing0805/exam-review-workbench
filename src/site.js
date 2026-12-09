@@ -277,13 +277,46 @@ const LS_GATE=sid=>'fx_origin_'+sid;
    学习路线：先把各门主观题每道练满 2 遍、且累计正确率 ≥80%，才解锁「只刷开放题」。 */
 const SUBJ_TYPES=['single','multiple','judge'];                       // 主观题（选择+判断）
 const OPEN_TYPES=['blank','short','think','comprehensive','coding'];  // 开放题（其余）
-const SCOPE_KEYS=['all','subj','open'];
+const SCOPE_KEYS=['all','subj','open','sweep'];
 const LS_SCOPE=sid=>'fx_scope_'+sid;
 const OPEN_NEED=2;      // 主观题每道至少练满 2 遍
 const OPEN_ACC=0.8;     // 且累计正确率需达到 80%
 function scopeOf(sid){ const v=jget(LS_SCOPE(sid),'all'); return SCOPE_KEYS.indexOf(v)>=0?v:'all'; }
 function setScope(sid,v){ jset(LS_SCOPE(sid),v); }
-function scopeLabel(v){ return v==='subj'?'只刷主观题':(v==='open'?'只刷开放题':'整体刷'); }
+function scopeLabel(v){ return v==='subj'?'只刷主观题':(v==='open'?'只刷开放题':(v==='sweep'?'通刷客观题':'整体刷')); }
+
+/* ---------------- 通刷客观题（逐题即时判分，引导而非强制） ----------------
+   把该科所有选择/判断题（单选题+多选题+判断题的原题）逐道过一遍：
+   一屏一题，选完立刻判分、看正确答案与解析；进度按科单独存，刷新保留，
+   不写进套卷成绩/每日套数/卷号，随时可以切回原来的三档刷题。 */
+const LS_SWEEP=sid=>'fx_sweep_'+sid;
+let sweepSession={};    // sid -> {list,idx,chosen,checked,lastOk}
+function sweepPool(sid){
+  const bank=bankOf(sid), arr=[];
+  (bank.sections||[]).forEach(sec=>{
+    if(SUBJ_TYPES.indexOf(sec.type)<0) return;
+    (sec.questions||[]).forEach(q=>{
+      if(q.origin==='adapted'||q.tier==='variant') return;
+      arr.push(Object.assign({type:sec.type,per:sec.per},q));
+    });
+  });
+  return arr;
+}
+function sweepRec(sid){ return jget(LS_SWEEP(sid),{}); }
+function sweepStat(sid){
+  const pool=sweepPool(sid), rec=sweepRec(sid);
+  let done=0,right=0,wrong=0;
+  pool.forEach(q=>{ const r=rec[uid(q)]; if(r){ done++; if(r.ok) right++; else wrong++; } });
+  return {all:pool.length,done,right,wrong,pct:pool.length?Math.round(done/pool.length*100):100,
+          acc:done?Math.round(right/done*100):0};
+}
+function enterSweep(sid){
+  const list=sweepPool(sid).map(q=>shuffleChoices(q,q.type));
+  const rec=sweepRec(sid);
+  let idx=list.findIndex(q=>!rec[uid(q)]);
+  if(idx<0) idx=0;
+  sweepSession[sid]={list:list,idx:idx,chosen:null,checked:false,lastOk:null};
+}
 /* 主观题（选择+判断）门禁：从做题记录 fx_log 实时重算——
    每道「原题/编写题」练了几遍、答对答错各几次；删除记录后自动回退。 */
 function subjGateState(sid){
@@ -421,7 +454,7 @@ function gateCardHTML(sid){
 }
 /* 学习路线进度卡：先刷各门主观题（选择/判断），全部练满 2 遍且正确率≥80% 才解锁开放题 */
 function routeCardHTML(sid){
-  const g=subjGateState(sid);
+  const g=subjGateState(sid), sw=sweepStat(sid);
   const nm=(SUBJ[sid]&&SUBJ[sid].short)||sid;
   const status=g.unlocked?'<span style="color:#16a34a">✅ 开放题已解锁</span>'
     :'<span style="color:#b45309">🔒 开放题未解锁</span>';
@@ -430,8 +463,9 @@ function routeCardHTML(sid){
   const barColor=g.unlocked?'#16a34a':(g.roundsDone&&!g.accOK?'#f59e0b':'#2563eb');
   return '<div class="route-card"><div class="route-top"><b>🎯 学习路线 · '+esc(nm)+'</b>'+status+'</div>'+
     '<div class="gc-bar"><i style="width:'+g.pct+'%;background:'+barColor+'"></i></div>'+
+    '<div class="gc-line">🎯 客观题通刷 '+sw.done+' / '+sw.all+' 道'+(sw.done===sw.all?' ✅ 已完成':'')+'</div>'+
     '<div class="gc-line">'+subTxt+'　·　'+accTxt+'</div>'+
-    '<div class="gc-tip">先刷"只刷主观题"，全部达标后开放题自动解锁，再切到"只刷开放题"。</div></div>';
+    '<div class="gc-tip">建议顺序：先"通刷客观题"过一遍选择/判断，再刷主观题；全部达标后开放题自动解锁，最后切"只刷开放题"。</div></div>';
 }
 
 /* ---------------- 组卷（按等级） ---------------- */
@@ -463,6 +497,8 @@ function newPaper(sid, opt){
   }
 
   let scope=opt.scope||(mode==='level'?scopeOf(sid):'all');
+  // 通刷客观题是独立的逐题模式，不生成套卷；若在通刷状态下触发组卷，按整体卷处理
+  if(scope==='sweep') scope='all';
   // 安全兜底：开放题若因删除记录等原因重新锁上，退回整体刷，避免生成不可用卷
   if(scope==='open'&&!subjGateState(sid).unlocked) scope='all';
   const cfgAll=cfgOf(sid);
@@ -687,6 +723,8 @@ function renderPaper(sid){
   const st=state[sid]; if(!st) return;
   const box=document.getElementById('paper-'+sid); if(!box) return;
   refreshLevels();
+  // 通刷客观题：独立的逐题模式，不渲染套卷
+  if(scopeOf(sid)==='sweep'){ box.innerHTML=sweepHTML(sid); syncFloatSubmit(); return; }
   const lv=calcLevel(sid); const modeName=st.mode==='wrong'?'错题强化卷':(st.mode==='drill'?'薄弱点变式卷':'模拟卷');
   const scope=st.scope||'all';
   const gOn=gateEnabled(sid);
@@ -726,7 +764,7 @@ function renderPaper(sid){
   box.innerHTML=h;
   syncFloatSubmit();
 }
-// 刷题范围切换条：整体刷 / 只刷主观题 / 只刷开放题（未解锁显示锁）
+// 刷题范围切换条：通刷客观题 / 整体刷 / 只刷主观题 / 只刷开放题（未解锁显示锁）
 function scopeSwitchHTML(sid,cur){
   const g=subjGateState(sid);
   const mk=(key,label,extra)=>{
@@ -734,7 +772,99 @@ function scopeSwitchHTML(sid,cur){
     const locked=(key==='open'&&!g.unlocked);
     return '<button type="button" class="scope-btn'+(on?' on':'')+(locked?' locked':'')+'" onclick="switchScope(\''+sid+'\',\''+key+'\')">'+label+(locked?' 🔒':'')+(extra||'')+'</button>';
   };
-  return '<span class="scope-lbl">刷题范围</span>'+mk('all','整体刷')+mk('subj','只刷主观题')+mk('open','只刷开放题');
+  return '<span class="scope-lbl">刷题范围</span>'+mk('sweep','通刷客观题')+mk('all','整体刷')+mk('subj','只刷主观题')+mk('open','只刷开放题');
+}
+/* 通刷客观题界面：一屏一题，选完立即判分 */
+function sweepTypeName(t){ return t==='single'?'单选题':(t==='multiple'?'多选题':(t==='judge'?'判断题':t)); }
+function sweepOptsHTML(sid,q,ss){
+  const val=ss.chosen, dis=ss.checked?' disabled':'';
+  let h='<div class="opts">';
+  if(q.type==='judge'){
+    ['对','错'].forEach(k=>{ const on=val===k;
+      h+='<label class="opt '+(on?'checked':'')+'"><input type="radio" name="sw-'+sid+'" value="'+k+'" '+(on?'checked':'')+dis+'> '+k+'</label>'; });
+  }else{
+    (q.options||[]).forEach(o=>{
+      const on=q.type==='single'?val===o.k:((val||[]).indexOf(o.k)>=0);
+      h+='<label class="opt '+(on?'checked':'')+'"><input type="'+(q.type==='single'?'radio':'checkbox')+'" name="sw-'+sid+'" value="'+esc(o.k)+'" '+(on?'checked':'')+dis+'> <b>'+esc(o.k)+'.</b> '+esc(o.t||'')+'</label>';
+    });
+  }
+  return h+'</div>';
+}
+function sweepFeedbackHTML(sid,q){
+  const ss=sweepSession[sid], ok=ss.lastOk;
+  return '<div class="sweep-fb '+(ok?'ok':'bad')+'">'+
+    '<div class="sf-top">'+(ok?'✅ 答对了':'❌ 答错了')+'　正确答案：<b>'+ansDisplay(q)+'</b></div>'+
+    '<div class="sf-ex">'+safeRich(q.explain||'（见答案要点）')+'</div>'+
+    '<div class="sf-kp">考点：'+esc(q.kp||'综合')+(q.src?' · 📚 '+esc(q.src):'')+'</div></div>';
+}
+function sweepHTML(sid){
+  if(!sweepSession[sid]) enterSweep(sid);
+  const ss=sweepSession[sid], st=sweepStat(sid), q=ss.list[ss.idx];
+  let h='<div class="scope-switch">'+scopeSwitchHTML(sid,'sweep')+'</div>';
+  h+='<div class="paper-toolbar"><div><div class="paper-title">🎯 通刷客观题 · '+esc((SUBJ[sid]&&SUBJ[sid].short)||sid)+'</div>'+
+    '<div class="paper-tip">选择/判断题逐题过一遍 · 选完立即判分看解析 · 不强制，随时可切回套卷考</div></div>'+
+    '<div class="paper-btns"><button class="btn btn-change" onclick="switchScope(\''+sid+'\',\'all\')">← 回到套卷考</button></div></div>';
+  h+='<div class="route-card"><div class="route-top"><b>📊 本科通刷进度</b><span id="sweep-top-'+sid+'">'+st.done+' / '+st.all+' 道</span></div>'+
+    '<div class="gc-bar"><i id="sweep-bar-'+sid+'" style="width:'+st.pct+'%"></i></div>'+
+    '<div class="gc-line" id="sweep-count-'+sid+'">答对 '+st.right+' 道 · 答错 '+st.wrong+' 道 · 正确率 '+st.acc+'%</div>'+
+    '<div class="gc-tip">每道原题只记一次，刷新保留；不计入套卷成绩、每日任务和卷号。</div></div>';
+  if(!q) return h+'<div class="empty">这一科没有选择题 / 判断题。</div>';
+  if(st.done===st.all) h+='<div class="sweep-done">🎉 本科客观题已全部刷完！可以切回套卷按现在的方式考了。<br><button class="btn btn-primary" onclick="switchScope(\''+sid+'\',\'all\')">▶ 开始套卷考</button></div>';
+  h+='<div class="sweep-card"><div class="sweep-no">第 '+(ss.idx+1)+' / '+ss.list.length+' 题 · '+sweepTypeName(q.type)+'</div>'+
+    '<div class="stem">'+cleanStem(q.stem)+'</div>'+metaTags(q)+sweepOptsHTML(sid,q,ss)+
+    '<div class="sweep-actions">'+(q.type==='multiple'
+      ? '<button type="button" class="btn btn-primary" onclick="sweepSubmit(\''+sid+'\')" '+(ss.checked?'disabled':'')+'>确认作答</button>'
+      : '<span class="sa-tip">选好即自动判分</span>')+'</div>'+
+    '<div id="sweep-fb-'+sid+'">'+(ss.checked?sweepFeedbackHTML(sid,q):'')+'</div>'+
+    '<div class="sweep-nav"><button class="btn btn-ghost" onclick="sweepGo(\''+sid+'\',-1)">← 上一题</button>'+
+    '<button class="btn btn-ghost" onclick="sweepGo(\''+sid+'\',1)">下一题 →</button>'+
+    '<button class="btn btn-mini" onclick="sweepNextUndone(\''+sid+'\')">跳到未做</button>'+
+    '<button class="btn btn-mini" onclick="sweepRedo(\''+sid+'\')">再做一次</button></div></div>';
+  h+='<div class="sweep-foot"><button class="btn btn-ghost" onclick="sweepReset(\''+sid+'\')">重置本科通刷进度</button></div>';
+  return h;
+}
+function sweepSubmit(sid){
+  const ss=sweepSession[sid]; if(!ss||ss.checked) return;
+  const q=ss.list[ss.idx]; if(!q) return;
+  const v=ss.chosen;
+  if(v===null||v===undefined||v===''||(Array.isArray(v)&&!v.length)){ alert('请先选择答案'); return; }
+  const ok=judgeObj({type:q.type},q,v);
+  const rec=sweepRec(sid); rec[uid(q)]={ok:ok,t:nowStr()}; jset(LS_SWEEP(sid),rec);
+  ss.checked=true; ss.lastOk=ok;
+  const fb=document.getElementById('sweep-fb-'+sid); if(fb) fb.innerHTML=sweepFeedbackHTML(sid,q);
+  const st=sweepStat(sid);
+  const bar=document.getElementById('sweep-bar-'+sid); if(bar) bar.style.width=st.pct+'%';
+  const cnt=document.getElementById('sweep-count-'+sid); if(cnt) cnt.textContent='答对 '+st.right+' 道 · 答错 '+st.wrong+' 道 · 正确率 '+st.acc+'%';
+  const top=document.getElementById('sweep-top-'+sid); if(top) top.textContent=st.done+' / '+st.all+' 道';
+  if(st.done===st.all){ renderPaper(sid); window.scrollTo({top:0,behavior:'smooth'}); }
+  else if(fb) fb.scrollIntoView({behavior:'smooth',block:'center'});   // 判分后直接把答案/解析滚到眼前
+  renderAllPanels();
+}
+function sweepGo(sid,dir){
+  const ss=sweepSession[sid]; if(!ss||!ss.list.length) return;
+  const i=ss.idx+dir; if(i<0||i>=ss.list.length) return;
+  ss.idx=i; ss.chosen=null; ss.checked=false; ss.lastOk=null;
+  renderPaper(sid); window.scrollTo({top:0,behavior:'smooth'});
+}
+function sweepNextUndone(sid){
+  const ss=sweepSession[sid]; if(!ss) return;
+  const rec=sweepRec(sid);
+  for(let k=1;k<=ss.list.length;k++){
+    const i=(ss.idx+k)%ss.list.length;
+    if(!rec[uid(ss.list[i])]){ ss.idx=i; ss.chosen=null; ss.checked=false; ss.lastOk=null; renderPaper(sid); window.scrollTo({top:0,behavior:'smooth'}); return; }
+  }
+  alert('本科客观题已经全部刷过一遍啦！');
+}
+function sweepRedo(sid){
+  const ss=sweepSession[sid]; if(!ss) return;
+  const q=ss.list[ss.idx];
+  const rec=sweepRec(sid); delete rec[uid(q)]; jset(LS_SWEEP(sid),rec);
+  ss.chosen=null; ss.checked=false; ss.lastOk=null;
+  renderPaper(sid); renderAllPanels();
+}
+function sweepReset(sid){
+  if(!confirm('重置本科通刷进度？所有题目的通刷记录会清空，套卷成绩不受影响。')) return;
+  jset(LS_SWEEP(sid),{}); enterSweep(sid); renderPaper(sid); renderAllPanels();
 }
 function updateScoreboard(sid){ const el=document.getElementById('scoreboard-'+sid); if(el) el.innerHTML=scoreAndDiagnose(sid,state[sid]); syncFloatSubmit(); }
 
@@ -742,7 +872,7 @@ function updateScoreboard(sid){ const el=document.getElementById('scoreboard-'+s
 function syncFloatSubmit(){
   const btn=document.getElementById('floatSubmit'); if(!btn) return;
   const examTab=activeSubj?document.querySelector('#'+activeSubj+' .tab[data-tab="'+activeSubj+'-exam"]'):null;
-  const onExam=(currentView==='subjects'&&activeSubj&&state[activeSubj]&&!state[activeSubj].submitted&&examTab&&examTab.classList.contains('active'));
+  const onExam=(currentView==='subjects'&&activeSubj&&state[activeSubj]&&!state[activeSubj].submitted&&examTab&&examTab.classList.contains('active')&&scopeOf(activeSubj)!=='sweep');
   btn.style.display=onExam?'flex':'none';
   if(onExam){ const p=doneCount(state[activeSubj]);
     btn.innerHTML='<b>交卷</b><span>'+p.d+'/'+p.t+'</span>'; }
@@ -798,6 +928,11 @@ function scopeOpenGuard(sid){
 }
 function switchScope(sid,scope){
   if(scope==='open'&&scopeOpenGuard(sid)) return;
+  // 通刷客观题：独立逐题模式，不动当前套卷的作答进度
+  if(scope==='sweep'){
+    if(scopeOf(sid)!=='sweep'){ enterSweep(sid); setScope(sid,'sweep'); }
+    renderPaper(sid); renderAllPanels(); window.scrollTo({top:0,behavior:'smooth'}); return;
+  }
   if(scope===scopeOf(sid)&&state[sid]&&!state[sid].submitted){ return; }
   const st=state[sid];
   const hasProgress=st&&!st.submitted&&doneCount(st).d>0;
@@ -811,6 +946,7 @@ function switchScope(sid,scope){
 // 首页「刷主观题 / 刷开放题 / 整体刷」快捷入口：切范围后直接跳到该科做题页
 function jumpScope(sid,scope){
   if(scope==='open'&&scopeOpenGuard(sid)) return;
+  if(scope==='sweep'){ enterSweep(sid); setScope(sid,'sweep'); renderPaper(sid); goExam(sid); window.scrollTo({top:0,behavior:'smooth'}); return; }
   const st=state[sid];
   const hasProgress=st&&!st.submitted&&doneCount(st).d>0;
   if(hasProgress&&!confirm('切换到「'+scopeLabel(scope)+'」会重新组卷，当前作答清空，继续吗？')) return;
@@ -1128,11 +1264,12 @@ function renderDashboard(){
   h+='</div>';
   const gateIds=GATE_SUBJ.filter(s=>subjIds().indexOf(s)>=0);
   if(gateIds.length){
-    h+='<div class="sec-title">刷题路线 · 先刷各门主观题，达标后开放开放题</div>';
+    h+='<div class="sec-title">刷题路线 · 先通刷客观题，再刷主观题，达标后开放开放题</div>';
     gateIds.forEach(sid=>{
-      const g=subjGateState(sid);
+      const g=subjGateState(sid), sw=sweepStat(sid);
       h+='<div class="route-wrap" data-gosub="'+sid+'">'+routeCardHTML(sid)+
-        '<div class="route-actions"><button class="btn btn-mini" onclick="event.stopPropagation();jumpScope(\''+sid+'\',\'subj\')">✍️ 刷主观题</button>'+
+        '<div class="route-actions"><button class="btn btn-mini" onclick="event.stopPropagation();jumpScope(\''+sid+'\',\'sweep\')">🎯 通刷客观题'+(sw.done===sw.all?' ✅':'')+'</button>'+
+        '<button class="btn btn-mini" onclick="event.stopPropagation();jumpScope(\''+sid+'\',\'subj\')">✍️ 刷主观题</button>'+
         '<button class="btn btn-mini'+(g.unlocked?'':' disabled')+'" onclick="event.stopPropagation();jumpScope(\''+sid+'\',\'open\')" '+(g.unlocked?'':'disabled')+'>📖 刷开放题'+(g.unlocked?'':' 🔒')+'</button>'+
         '<button class="btn btn-mini" onclick="event.stopPropagation();jumpScope(\''+sid+'\',\'all\')">🎲 整体刷</button></div></div>';
     });
@@ -1542,7 +1679,8 @@ function openHelp(){
     body='<b>① 每日练习</b><br>每科独立考试时间和每日目标题数（可在「设置考试 / 每日题数」里手改，留空则按剩余天数自动推荐 12/20/30/40 题），首页可查看进度、熟练度、倒计时。<br><br>'+
       '<b>② 三级难度</b><br>初次练习 L1 只用题库基础题（不含变式）；分数提高后自动混入「换汤不换药」变体题。<br><br>'+
       '<b>📌 题目来源</b><br>Spark / 神经网络约八成题目逐字取自你资料库的试卷与习题；大数据采集学科的题是按《期末复习提纲》知识点和考前自查清单编写的（原资料本身是提纲，没有现成选择题）。全部考点均来自你的资料，未引入资料外内容。<br><br>'+
-      '<b>🎯 刷题范围（每科单独选，三科通用）</b><br>做题页顶部三档：<b>整体刷</b>（整卷）／<b>只刷主观题</b>（选择+判断，机器判分）／<b>只刷开放题</b>（填空/简答/思考/综合/编程）。首页每科还有「✍️ 刷主观题 / 📖 刷开放题 / 🎲 整体刷」快捷入口，点了直接进卷。<br><b>学习路线</b>：先刷各科主观题，<b>每道题练满 2 遍且累计正确率 ≥80%</b>，才解锁「只刷开放题」；没达标时按钮带 🔒，点它会告诉你还差几道、正确率差多少。删掉做题记录后进度自动回退、重新锁定。<b>单刷某一范围时卷面满分按该部分累加（可能不足 100），等级和最高分改按「得分率」算</b>，不会被低分卷拉低等级。<br><br>'+
+      '<b>🚀 通刷客观题（建议先做）</b><br>做题页顶部新增「通刷客观题」：把这一科的<b>所有选择题 + 判断题</b>按原题逐道过一遍，一屏一题，选完立刻判分、显示正确答案和解析，然后点「下一题」。进度按科单独保存，刷新不丢，也可以「跳到未做 / 再做一次 / 重置」。这是<b>引导模式，不强制</b>：不影响套卷成绩、每日任务和卷号，随时能切回原来的三档刷题。<br><br>'+
+      '<b>🎯 刷题范围（每科单独选，三科通用）</b><br>做题页顶部四档：<b>通刷客观题</b>／<b>整体刷</b>（整卷）／<b>只刷主观题</b>（选择+判断，机器判分）／<b>只刷开放题</b>（填空/简答/思考/综合/编程）。首页每科还有「🎯 通刷客观题 / ✍️ 刷主观题 / 📖 刷开放题 / 🎲 整体刷」快捷入口，点了直接进。<br><b>学习路线</b>：先刷各科主观题，<b>每道题练满 2 遍且累计正确率 ≥80%</b>，才解锁「只刷开放题」；没达标时按钮带 🔒，点它会告诉你还差几道、正确率差多少。删掉做题记录后进度自动回退、重新锁定。<b>单刷某一范围时卷面满分按该部分累加（可能不足 100），等级和最高分改按「得分率」算</b>，不会被低分卷拉低等级。<br><br>'+
       '<b>🔀 选项乱序 + 开放题变式</b><br>选择/判断题永远只做资料库原题，但<b>选项顺序每次随机重排，正确答案字母也跟着变</b>（题干和知识点不变），防止死记字母位置。<b>开放题</b>另有一套「原题做满 3 遍才解锁换汤不换药变式」的机制：解锁后按客观题累计正确率决定变式比例（正确率越高，变式越多）。<br><br>'+
       '<b>③ 拍照判分</b><br>主观/编程题下方拍照或上传手写代码照片 → 点「AI 判分」（需先在「AI 阅卷设置」填模型接口）。也可对照答案手动自评。<br><br>'+
       '<b>④ 添加科目</b><br>右上角三条杠 →「科目管理」→ 上传 docx/pdf/txt 文档或粘贴资料，自动生成新科目练习题。<br><br>'+
@@ -1752,6 +1890,18 @@ document.addEventListener('change',e=>{
   const t=e.target;
   if(t.dataset&&t.dataset.photo){ handlePhotoPick(t.dataset.photo,t.dataset.key,t); return; }
   if(t.id==='doc-file'){ uploadDoc(t); return; }
+  if(t.name&&t.name.indexOf('sw-')===0){
+    const sid=t.name.slice(3), ss=sweepSession[sid]; if(!ss||ss.checked) return;
+    const q=ss.list[ss.idx]; if(!q) return;
+    if(t.type==='radio') ss.chosen=t.value;
+    else { const arr=ss.chosen||[]; const i=arr.indexOf(t.value); if(t.checked){ if(i<0) arr.push(t.value); } else { if(i>=0) arr.splice(i,1); } ss.chosen=arr; }
+    const opts=t.closest('.opts');
+    if(opts){ opts.querySelectorAll('.opt').forEach(l=>l.classList.remove('checked'));
+      if(t.type==='radio') t.closest('.opt').classList.add('checked');
+      else (ss.chosen||[]).forEach(v=>{ const el=opts.querySelector('input[value="'+v+'"]'); if(el) el.closest('.opt').classList.add('checked'); }); }
+    if(q.type!=='multiple') sweepSubmit(sid);
+    return;
+  }
   if(t.name&&t.name.indexOf('q-')===0){
     const m=t.name.match(/^q-([\w]+)-(\d+_\d+)$/); if(!m) return;
     const sid=m[1],key=m[2],st=state[sid]; if(!st||st.submitted) return;
@@ -1771,6 +1921,7 @@ document.addEventListener('input',e=>{
 /* ---------------- 导航（小程序式：汉堡菜单 + 直接跳转） ---------------- */
 // 交卷后进入下一套：已交卷的卷自动换成新卷；未交卷（做到一半）保留原卷不丢进度。
 function autoNextPaper(sid){
+  if(scopeOf(sid)==='sweep') return false;
   const st=state[sid];
   if(st&&st.submitted){ newPaper(sid,{mode:'level'}); renderPaper(sid); return true; }
   return false;

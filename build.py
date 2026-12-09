@@ -650,6 +650,23 @@ select{font-family:inherit}
 .scope-btn.locked.on{background:#94a3b8;color:#fff}
 .rec-scope{display:inline-block;font-size:10px;font-weight:700;color:#4f46e5;background:#eef2ff;
   border-radius:6px;padding:1px 6px;margin-left:2px}
+/* 通刷客观题：一屏一题 + 即时判分 */
+.sweep-card{margin:14px 0;padding:16px;border:1px solid var(--line);border-radius:14px;background:#fff}
+.sweep-no{display:inline-block;font-size:11px;font-weight:800;color:#4f46e5;background:#eef2ff;
+  border-radius:8px;padding:3px 9px;margin-bottom:10px}
+.sweep-actions{margin:14px 0 4px;display:flex;align-items:center;gap:10px}
+.sa-tip{font-size:11px;color:var(--sub)}
+.sweep-fb{margin-top:10px;padding:12px;border-radius:10px;font-size:13px;line-height:1.8}
+.sweep-fb.ok{background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46}
+.sweep-fb.bad{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412}
+.sf-top{font-weight:800;margin-bottom:5px}
+.sf-ex{padding:6px 0;border-top:1px dashed rgba(0,0,0,.08)}
+.sf-kp{font-size:11px;opacity:.8}
+.sweep-nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.sweep-nav .btn{flex:1;min-width:88px}
+.sweep-foot{margin:12px 0 26px;text-align:center}
+.sweep-done{margin:14px 0;padding:14px;border-radius:12px;background:linear-gradient(135deg,#ecfdf5,#f0fdf4);
+  border:1px solid #a7f3d0;color:#065f46;font-size:13px;font-weight:800;line-height:2;text-align:center}
 """
 
 # ---------- HTML 结构 ----------

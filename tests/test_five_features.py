@@ -26,7 +26,7 @@ with sync_playwright() as p:
     pg.evaluate("showView('subjects');switchSubject('s1')"); pg.wait_for_timeout(400)
     pg.click('#s1 .tab[data-tab="s1-exam"]'); pg.wait_for_timeout(400)
     pageTxt=pg.locator('#paper-s1').inner_text()
-    ck("s1试卷显示刷题范围切换", pg.locator('#paper-s1 .scope-btn').count() == 3, pageTxt[:80])
+    ck("s1试卷显示刷题范围切换", pg.locator('#paper-s1 .scope-btn').count() == 4, pageTxt[:80])
     ck("s1试卷显示学习路线卡", pg.locator('#paper-s1 .route-card').count() == 1)
 
     print("\n== 2. 交卷后自动出新卷 ==")
