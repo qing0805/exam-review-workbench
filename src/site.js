@@ -435,6 +435,11 @@ function routeCardHTML(sid){
 }
 
 /* ---------------- 组卷（按等级） ---------------- */
+// 卷号 = 已交卷套数 + 1：换一批 / 切范围 / 重做 / 刷新页面都不加号，只有真正交卷后才往上加
+function nextRoundOf(sid){
+  const log=jget(LS.log,{});
+  return stripTombstoned(sid,(log&&log[sid])||[]).length+1;
+}
 function newPaper(sid, opt){
   opt=opt||{};
   const mode=opt.mode||'level'; // level | wrong | drill
@@ -539,7 +544,7 @@ function newPaper(sid, opt){
     picked.forEach(q=>used.add(uid(q)));
     return {type:sec.type,name:sec.name,per:sec.per,questions:picked};
   });
-  state[sid]={round:(prev?prev.round:0)+1, mode, scope, level, startedAt:nowStr(), startedMs:Date.now(), activeMs:0,
+  state[sid]={round:nextRoundOf(sid), mode, scope, level, startedAt:nowStr(), startedMs:Date.now(), activeMs:0,
     sections,ans:{},selfScore:{},correct:{},submitted:false,objScore:null,
     photos:{},aiGrade:{},used:Array.from(used)};
   jset(LS.cur(sid),state[sid]);
@@ -1998,6 +2003,8 @@ function initState(){
       }));
       if(patched) jset(LS.cur(sid),st);
     }
+    // 卷号口径修正：旧版本换一批/切范围会虚增卷号，未交卷的卷在打开时按「已交卷套数+1」归位
+    if(st&&!st.submitted){ const nr=nextRoundOf(sid); if(st.round!==nr){ st.round=nr; jset(LS.cur(sid),st); } }
     // 交卷后再次打开：自动换成新卷；做到一半（未交卷）保留原卷，不丢进度
     if(st&&st.submitted) st=null;
     if(!st) st=newPaper(sid,{mode:'level'});
