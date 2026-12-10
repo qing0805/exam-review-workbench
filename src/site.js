@@ -437,8 +437,8 @@ function gateRecComputed(sid){
   const L=gateList(sid);
   const valid={}; L.subj.forEach(u=>{ valid[u]=1; }); (L.objOrig||[]).forEach(u=>{ valid[u]=1; });
   const rec={};
-  const log=jget(LS.log,{});
-  (log[sid]||[]).slice().sort((a,b)=>String((a&&a.time)||'').localeCompare(String((b&&b.time)||''))).forEach(r=>{
+  const log=effLogOf(sid);
+  log.slice().sort((a,b)=>String((a&&a.time)||'').localeCompare(String((b&&b.time)||''))).forEach(r=>{
     ((r&&r.detail)||[]).forEach(q=>{
       if(!q||!q.stem) return;
       const u=uid(q);
@@ -1322,6 +1322,50 @@ function stripTombstoned(sid,arr){
   const t=tombstones();
   return (arr||[]).filter(r=>!t[delTombKey(sid,r)]);
 }
+/* 「有效做题记录」= 剔掉已写墓碑的记录。
+   首页累计套数、学习进度、准确率、统计/报告/成就、闯关遍数、熟练度都从这里取数，
+   否则删了记录列表里看不到、首页数字却还挂着（历史脏数据里残留的墓碑记录）。 */
+function effLogOf(sid){
+  const log=jget(LS.log,{});
+  return stripTombstoned(sid,(log&&log[sid])||[]);
+}
+function effLogAll(){
+  const o={}; subjIds().forEach(sid=>{ o[sid]=effLogOf(sid); }); return o;
+}
+/* 档案历史（等级/最高分）以做题记录为唯一事实来源：
+   条数对不上就按剩余记录重建一次——修掉「记录已经删光、最高分/等级还挂着旧成绩」的历史残留。
+   做题记录还没落地（没有 fx_log 键）时不动，避免把云端尚未拉下来的数据清空。 */
+function syncDerivedOnce(){
+  const log=jget(LS.log,{});
+  const p0=getProfile();
+  const anyHist=subjIds().some(sid=>(((p0[sid]||{}).history)||[]).filter(isValidHist).length>0);
+  // 一条记录都没有、档案里却还有成绩：说明记录被删光了（logRecord 一定同时写 log 与档案），按记录清空
+  if(!Object.keys(log).length){
+    if(!anyHist) return false;
+    let c0=false;
+    subjIds().forEach(sid=>{ try{ rebuildHistoryFromLog(sid); c0=true; }catch(e){} });
+    return c0;
+  }
+  let changed=false;
+  subjIds().forEach(sid=>{
+    const expect=effLogOf(sid).filter(r=>Math.round((Number(r.total)||0)/(Number(r.full)||100)*100)>0).length;
+    const hist=((getProfile()[sid]||{}).history||[]).filter(isValidHist);
+    if(hist.length!==expect){ try{ rebuildHistoryFromLog(sid); changed=true; }catch(e){} }
+  });
+  return changed;
+}
+/* 把已写墓碑的记录从本地数组里真正删掉（墓碑本身保留，防止云端再把记录带回来）。
+   这样所有读 localStorage 的老代码天然拿到干净数据，也顺带把历史残留脏数据清掉。 */
+function compactLog(){
+  const log=jget(LS.log,{}); let changed=false;
+  Object.keys(log).forEach(sid=>{
+    if(!Array.isArray(log[sid])) return;
+    const f=stripTombstoned(sid,log[sid]);
+    if(f.length!==log[sid].length){ log[sid]=f; changed=true; }
+  });
+  if(changed) jset(LS.log,log);
+  return changed;
+}
 /* 删除记录后的「连带回退」：做题记录是唯一事实来源，
    档案历史（等级/最高分）、错题本、知识点熟练度、卷号都按剩余记录整体重建，
    删一套就全部跟着退回一套，删光就回到第 1 套。 */
@@ -1370,11 +1414,15 @@ function rebuildWrongBook(sid){
 function delRecord(sid,idx){
   const log=jget(LS.log,{});
   const arr=log[sid]||[];
-  if(idx<0||idx>=arr.length) return;
-  const rec=arr[idx];
+  // 列表页展示的是「有效记录」（已剔墓碑），索引也按它算；
+  // 直接拿它去切原始数组会错位删错记录，所以先按有效列表取对象，再按同一 key 清理。
+  const list=stripTombstoned(sid,arr);
+  if(idx<0||idx>=list.length) return;
+  const rec=list[idx];
   if(!confirm('确定删除这套记录吗？\n（'+shortName(sid)+' 第'+rec.round+'套 · '+rec.total+' 分 · '+rec.time+'）\n删除后该套成绩不再计入进度与统计，无法恢复。')) return;
-  addTombstones([delTombKey(sid,rec)]);
-  arr.splice(idx,1); log[sid]=arr; jset(LS.log,log);
+  const key=delTombKey(sid,rec);
+  addTombstones([key]);
+  log[sid]=arr.filter(r=>delTombKey(sid,r)!==key); jset(LS.log,log);
   // 等级/最高分、错题本、熟练度全部按剩余记录重算
   rebuildHistoryFromLog(sid);
   rebuildWrongBook(sid);
@@ -1398,6 +1446,7 @@ function delRecord(sid,idx){
       saveDaily(d);
     }
   }
+  try{ recalcTodaySets(); }catch(e){}
   try{ pushSync(true); }catch(e){}
   renderAllPanels();
 }
@@ -1406,8 +1455,8 @@ function updateMasteryFromState(sid,st){ updateMastery(sid,detailOf(st)); }
 // 删除记录后重算知识点熟练度（与 updateMastery 同口径：只统计已判分的题，含客观题）
 function recomputeMastery(sid){
   const p=getProfile(); const kp={};
-  const log=jget(LS.log,{});
-  (log[sid]||[]).forEach(r=>((r&&r.detail)||[]).forEach(q=>{
+  const log=effLogOf(sid);
+  log.forEach(r=>((r&&r.detail)||[]).forEach(q=>{
     if(!q || !q.graded) return;
     const k=q.kp||'综合';
     if(!kp[k]) kp[k]={right:0,total:0,streak:0};
@@ -1419,8 +1468,9 @@ function recomputeMastery(sid){
 function rebuildMasteryOnce(force){
   if(!force&&jget('fx_kp_v2',0)) return;
   const log=jget(LS.log,{});
-  const n=Object.keys(log).reduce((a,k)=>a+((log[k]||[]).length),0);
-  if(!n) return;                      // 还没有做题记录：不动 kp，避免把云端尚未落地的数据清空
+  // 有 fx_log 结构（哪怕记录已删空）就说明本地数据已落地，可以放心重算；
+  // 完全没有这个键才是「云端还没拉下来」，此时不动，避免把空态写上去。
+  if(!Object.keys(log).length) return;
   subjIds().forEach(sid=>recomputeMastery(sid));
   jset('fx_kp_v2',1);
 }
@@ -1428,8 +1478,7 @@ function rebuildMasteryOnce(force){
 function pruneWrongOnce(force){
   if(!force&&jget('fx_wrong_v1',0)) return;
   const log=jget(LS.log,{});
-  const n=Object.keys(log).reduce((a,k)=>a+((log[k]||[]).length),0);
-  if(!n) return;                      // 没有记录：不动，避免把云端尚未落地的错题清空
+  if(!Object.keys(log).length) return;   // 记录还没落地：不动，避免把云端尚未同步的错题清空
   subjIds().forEach(sid=>{ try{ rebuildWrongBook(sid); }catch(e){} });
   jset('fx_wrong_v1',1);
 }
@@ -1503,6 +1552,19 @@ function markDaily(count,sid){ const d=getDaily(),t=todayStr(); if(!d[t]) d[t]={
 function markPaperSet(sid){ const d=getDaily(),t=todayStr(); if(!d[t]) d[t]={};
   if(!d[t][sid]) d[t][sid]={done:0,goal:recommendedGoal(sid),sessions:[]};
   d[t][sid].sets=(d[t][sid].sets||0)+1; saveDaily(d); }
+// 今日「套数」= 今天还剩几套有效做题记录：删记录、另一台设备删记录、服务端合并后都按它校正，
+// 避免「记录已经删光了，今日任务还挂着 3 套」（题数不动，番茄钟完成的题也计入题数）
+function recalcTodaySets(){
+  const d=getDaily(),t=todayStr(); let changed=false;
+  const log=effLogAll();
+  subjIds().forEach(sid=>{
+    const x=(d[t]||{})[sid]; if(!x) return;      // 今天还没建过这一科，不用管
+    const n=(log[sid]||[]).filter(r=>String(r.time||'').indexOf(t)===0).length;
+    if((x.sets||0)!==n){ x.sets=n; changed=true; }
+  });
+  if(changed) saveDaily(d);
+  return changed;
+}
 function resetDailyGoal(sid){ const d=getDaily(),t=todayStr(); if(!d[t]) d[t]={};
   subjIds().forEach(s=>{ if(!d[t][s]) d[t][s]={done:0,goal:recommendedGoal(s),sessions:[]}; d[t][s].goal=recommendedGoal(s); }); saveDaily(d); }
 
@@ -1531,7 +1593,7 @@ function renderChrome(){
     mb.textContent=n>99?'99+':n; mb.style.display=n?'flex':'none'; }
 }
 function renderTabsBadge(){
-  const log=jget(LS.log,{});
+  const log=effLogAll();
   subjIds().forEach(sid=>{
     const tab=document.querySelector('.tab[data-tab="'+sid+'-exam"]');
     if(tab){ const n=(log[sid]||[]).length; tab.innerHTML='📝 模拟题'+(n?' <span class="tab-badge">'+n+'</span>':''); }
@@ -1540,7 +1602,7 @@ function renderTabsBadge(){
 function renderDashboard(){
   const box=document.getElementById('dash-box'); if(!box) return;
   refreshLevels(); const p=getProfile();
-  const log=jget(LS.log,{}); const totalSessions=subjIds().reduce((a,s)=>a+(log[s]||[]).length,0);
+  const log=effLogAll(); const totalSessions=subjIds().reduce((a,s)=>a+(log[s]||[]).length,0);
   const sum=dailySumToday(); const near=nearestExam();
   let right=0,tot=0;
   subjIds().forEach(sid=>(log[sid]||[]).forEach(r=>((r&&r.detail)||[]).forEach(q=>{ if(q.graded){ tot++; if(!q.wrong) right++; } })));
@@ -1608,7 +1670,7 @@ function renderToday(){
 }
 function renderProgress(){
   const box=document.getElementById('progress-box'); if(!box) return;
-  const log=jget(LS.log,{}); let h='<div class="prog-grid">';
+  const log=effLogAll(); let h='<div class="prog-grid">';
   subjIds().forEach(sid=>{
     const recs=log[sid]||[]; const lv=calcLevel(sid);
     const scores=recs.map(r=>{ const f=Number(r.full)||100; return Math.round((Number(r.total)||0)/f*100); });
@@ -1714,7 +1776,7 @@ function histToggleAll(btn){
    两台设备各做的卷子都留着，所以从它回算「同一题一共错过几次 / 第几套错过 /
    连续做对几次」最准，也天然兼容旧版错题本（同一题只留最后一次）和多设备同步。 */
 function wrongLogStats(){
-  const log=jget(LS.log,{}), m={};
+  const log=effLogAll(), m={};
   Object.keys(log).forEach(sid=>{
     (log[sid]||[]).slice().sort((a,b)=>String((a&&a.time)||'').localeCompare(String((b&&b.time)||''))).forEach(r=>{
       (((r&&r.detail)||[])).forEach(q=>{
@@ -1741,7 +1803,7 @@ function bankIndexOf(sid){
 /* 错题条目 = 错题本 items（有完整作答信息）+ 做题记录里被旧逻辑「做对即删除」、
    或多设备同步覆盖掉的题；再用题库补齐解析/出处。 */
 function wrongItemsOf(sid,stats){
-  const w=jget(LS.wrong,{}), log=jget(LS.log,{}), map={};
+  const w=jget(LS.wrong,{}), log=effLogAll(), map={};
   (((w[sid]||{}).items)||[]).forEach(it=>{ const id=it.id||uid({stem:it.stem}); if(id) map[id]=Object.assign({},it,{id}); });
   (log[sid]||[]).forEach(r=>(((r&&r.detail)||[])).forEach(q=>{
     if(!q||!q.graded||!q.wrong) return;
@@ -2357,8 +2419,8 @@ function buildSubjectDOM(){
    并重算该套客观分/总分、个人档案最高分、错题本与熟练度。
    幂等：仅当答案文本确实与题库不符时才改；重复执行不会产生额外改动。 */
 function rebuildWrongFromRecords(sid){
-  const log=jget(LS.log,{});
-  const recs=(log[sid]||[]).slice().sort((a,b)=>String((a&&a.time)||'').localeCompare(String((b&&b.time)||'')));
+  const log=effLogOf(sid);
+  const recs=log.slice().sort((a,b)=>String((a&&a.time)||'').localeCompare(String((b&&b.time)||'')));
   const map={}, kpSet=new Set();
   recs.forEach(rec=>{
     ((rec&&rec.detail)||[]).forEach(q=>{
@@ -2832,7 +2894,7 @@ function statsRangeData(n){
 }
 // 按科目统计正确率（来自交卷记录里已判分的题，未自评的主观题不计入）
 function subjectAccuracy(){
-  const log=jget(LS.log,{});
+  const log=effLogAll();
   return subjIds().map(sid=>{
     let right=0,total=0;
     (log[sid]||[]).forEach(r=>(r.detail||[]).forEach(q=>{
@@ -2889,7 +2951,7 @@ function setStatsRange(n){ STATS_RANGE=n; renderStats(); }
 /* ---------- 数据看板升级：正确率趋势折线 / 题型雷达 / 番茄热力图 ---------- */
 // 近 N 次得分率序列（来自交卷记录，按时间排序）
 function accuracyTrend(){
-  const log=jget(LS.log,{}); const arr=[];
+  const log=effLogAll(); const arr=[];
   subjIds().forEach(sid=>(log[sid]||[]).forEach(r=>arr.push({
     time:r.time||'', pct:Math.round((Number(r.total)||0)/(Number(r.full)||100)*100), sid:sid })));
   arr.sort((a,b)=>String(a.time).localeCompare(String(b.time)));
@@ -2917,7 +2979,7 @@ function lineChartSVG(arr){
 }
 // 题型掌握雷达：按题型统计正确率
 function typeRadarData(){
-  const log=jget(LS.log,{}); const m={};
+  const log=effLogAll(); const m={};
   const types=['single','multiple','judge','blank','short','think','comprehensive','coding'];
   types.forEach(t=>m[t]={t,right:0,total:0});
   subjIds().forEach(sid=>(log[sid]||[]).forEach(r=>(r.detail||[]).forEach(q=>{
@@ -3433,7 +3495,7 @@ function reportRange(){
 function reportLabel(){ return REPORT_RANGE.offset===0?'本周':(REPORT_RANGE.offset===1?'上周':REPORT_RANGE.offset+' 周前'); }
 function reportData(){
   const {start,end}=reportRange();
-  const log=jget(LS.log,{}); let papers=0,right=0,total=0; const pcts=[];
+  const log=effLogAll(); let papers=0,right=0,total=0; const pcts=[];
   subjIds().forEach(sid=>(log[sid]||[]).forEach(r=>{
     const dt=String(r.time||'').slice(0,10); if(dt<start||dt>end) return;
     papers++; pcts.push(Math.round((Number(r.total)||0)/(Number(r.full)||100)*100));
@@ -3496,7 +3558,7 @@ function fallbackCopy(t){ try{ const ta=document.createElement('textarea'); ta.v
 const LS_ACHV='fx_achv';
 function achvRec(){ return jget(LS_ACHV,{}); }
 function achievements(){
-  const log=jget(LS.log,{}); let papers=0,right=0,total=0,bestPct=0;
+  const log=effLogAll(); let papers=0,right=0,total=0,bestPct=0;
   subjIds().forEach(sid=>(log[sid]||[]).forEach(r=>{
     papers++; const pct=Math.round((Number(r.total)||0)/(Number(r.full)||100)*100); if(pct>bestPct) bestPct=pct;
     (r.detail||[]).forEach(q=>{ if(q.graded){ total++; if(!q.wrong) right++; } });
@@ -3865,6 +3927,10 @@ function pullSync(quiet){
       syncPullDone=true;
       // 云端数据里可能含旧版本造成的「选项乱序但答案字母错位」记录：落地后立即按文本对齐修复
       try{ if(migrateAnsFix()) changed=true; }catch(e){}
+      // 按墓碑把本地残留的记录真正删掉（另一台设备删的记录，这边拉回来后不再留影子）
+      try{ if(compactLog()){ changed=true; logDirty=true; } }catch(e){}
+      try{ if(recalcTodaySets()) changed=true; }catch(e){}
+      try{ if(syncDerivedOnce()) changed=true; }catch(e){}
       // 清理档案历史里的 0 分空卷（云端数据落地后强制清一次，不受本地标记影响）
       try{ cleanZeroHistory(true); }catch(e){}
       // 云端记录落地后重建知识点熟练度（旧版漏统计客观题，重算一次补齐）
@@ -4021,6 +4087,9 @@ initSync();
    只影响那一个面板，不会让整个页面初始化中断（同步已在上面独立启动）。 */
 function safeInit(name,fn){ try{ fn(); }catch(e){ try{ console.warn('[init] '+name,e); }catch(e2){} } }
 safeInit('refreshSUBJ',refreshSUBJ);
+safeInit('compactLog',compactLog);                // 已删除的记录（墓碑）从本地记录数组里清掉：首页套数/统计不再多算
+safeInit('recalcTodaySets',recalcTodaySets);      // 今日套数按今天的有效记录重算，删过记录也不会多算
+safeInit('syncDerived',syncDerivedOnce);          // 档案条数跟记录对不上就按记录重建（修历史残留）
 safeInit('cleanZeroHistory',cleanZeroHistory);   // 清理历史 0 分空卷，恢复被误降的等级
 safeInit('rebuildMastery',rebuildMasteryOnce);    // 旧版漏统计客观题，按记录重建知识点熟练度
 safeInit('pruneWrong',pruneWrongOnce);            // 旧版删记录没连带删错题本，按剩余记录重建一次
@@ -4062,4 +4131,5 @@ Object.assign(window, {state, getProfile, saveProfile, calcLevel, histPct, isVal
   reportRange, reportData, reportText, reportWeek, achievements, checkAchievements, achvRec,
   ymd,
   accuracyTrend, lineChartSVG, typeRadarData, radarSVG, pomoHeatmapHTML, setHeatScope, heatDays, HEAT_TABS, rebuildMasteryOnce, recomputeMastery,
-  pruneWrongOnce, wrongCount, wrongItemsOf, wrongLogStats, rebuildWrongBook, rebuildHistoryFromLog});
+  pruneWrongOnce, wrongCount, wrongItemsOf, wrongLogStats, rebuildWrongBook, rebuildHistoryFromLog,
+  effLogOf, effLogAll, compactLog, recalcTodaySets, syncDerivedOnce, delTombKey, addTombstones, stripTombstoned});
