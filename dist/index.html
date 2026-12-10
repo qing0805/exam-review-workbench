@@ -762,7 +762,20 @@ body.mock-active .paper-btns .btn-change{display:none}
 .hm-cell{width:13px;height:13px;border-radius:3px;display:inline-block;background:#eef1f6}
 .hm-cell.lv1{background:#d1fae5}.hm-cell.lv2{background:#6ee7b7}.hm-cell.lv3{background:#34d399}.hm-cell.lv4{background:#059669}
 .hm-cell.future{opacity:.25}
-.hm-legend{display:flex;align-items:center;gap:4px;font-size:10px;color:var(--sub);margin-top:4px}
+.hm-legend{display:flex;align-items:center;gap:4px;font-size:10px;color:var(--sub);margin-top:6px}
+/* 专注热力图（按天）：今天 / 近三天 / 近七天 / 其他时间 */
+.hm-tabs{display:flex;gap:6px;margin:10px 0 2px;flex-wrap:wrap}
+.hm-tabs .btn{flex:1;min-width:64px;text-align:center}
+.hm-tabs .btn.on{background:var(--app);color:#fff;border-color:var(--app)}
+.hm-days{display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:7px;margin:10px 0 8px}
+.hm-days.one{grid-template-columns:64px}
+.hm-day{display:flex;flex-direction:column;align-items:center;gap:4px}
+.hm-day .hm-lb{font-size:10px;color:var(--sub);white-space:nowrap;line-height:1}
+.hm-day.is-today .hm-lb{color:var(--app);font-weight:800}
+.hm-day .hm-cell{width:100%;height:28px;border-radius:7px}
+.hm-day .hm-min{font-size:10px;font-weight:700;color:#475467;line-height:1}
+.hm-sum{font-size:11px;color:var(--sub);margin:2px 0 0;line-height:1.7}
+.hm-sum b{color:var(--app)}
 
 /* 通刷客观题：一屏一题 + 即时判分 */
 .sweep-card{margin:14px 0;padding:16px;border:1px solid var(--line);border-radius:14px;background:#fff}
@@ -1008,13 +1021,16 @@ function refreshLevels(){
   return p;
 }
 // 熟练度：按知识点 0-100（正确率加权）
+// 口径：只要该题「已判分」就计入（客观题自动判分、主观题自评后判分）；
+// 不能用 selfScore 判断——客观题没有自评分，旧写法会把选择题/判断题全部漏掉。
 function updateMastery(sid, detail){
   const p=getProfile(); const kp=p[sid].kp||{};
   detail.forEach(q=>{
-    if(q.selfScore===undefined || q.selfScore===null || q.ungraded) return; // 未自评不计入
-    if(!kp[q.kp]) kp[q.kp]={right:0,total:0,streak:0};
-    kp[q.kp].total++;
-    if(!q.wrong) kp[q.kp].right++;
+    if(!q || !q.graded) return;              // 未交卷 / 主观题未自评 -> 不计入
+    const k=q.kp||'综合';
+    if(!kp[k]) kp[k]={right:0,total:0,streak:0};
+    kp[k].total++;
+    if(!q.wrong) kp[k].right++;
   });
   p[sid].kp=kp; saveProfile(p);
 }
@@ -2070,18 +2086,26 @@ function delRecord(sid,idx){
 }
 function delRecEv(ev,sid,idx){ if(ev) ev.stopPropagation(); delRecord(sid,idx); }
 function updateMasteryFromState(sid,st){ updateMastery(sid,detailOf(st)); }
-// 删除记录后重算知识点熟练度（与 updateMastery 同口径：只统计已自评的题）
+// 删除记录后重算知识点熟练度（与 updateMastery 同口径：只统计已判分的题，含客观题）
 function recomputeMastery(sid){
   const p=getProfile(); const kp={};
   const log=jget(LS.log,{});
   (log[sid]||[]).forEach(r=>((r&&r.detail)||[]).forEach(q=>{
-    if(!q) return;
-    if(q.selfScore===undefined||q.selfScore===null||q.ungraded) return;
+    if(!q || !q.graded) return;
     const k=q.kp||'综合';
     if(!kp[k]) kp[k]={right:0,total:0,streak:0};
     kp[k].total++; if(!q.wrong) kp[k].right++;
   }));
   p[sid].kp=kp; saveProfile(p);
+}
+// 一次性重建：旧版本漏统计客观题，导致熟练度空白。按现有做题记录重算一遍。
+function rebuildMasteryOnce(force){
+  if(!force&&jget('fx_kp_v2',0)) return;
+  const log=jget(LS.log,{});
+  const n=Object.keys(log).reduce((a,k)=>a+((log[k]||[]).length),0);
+  if(!n) return;                      // 还没有做题记录：不动 kp，避免把云端尚未落地的数据清空
+  subjIds().forEach(sid=>recomputeMastery(sid));
+  jset('fx_kp_v2',1);
 }
 /* 同一道题反复错是常态：做对一次不再直接删掉，而是累计「连续做对」，
    连对 2 次才归到「已巩固」。历史错次以 fx_log 做题记录为准（见 wrongLogStats）。 */
@@ -2893,7 +2917,7 @@ function switchSubject(sid){
 function switchTab(sid,tabId){ const sub=document.getElementById(sid); if(!sub) return; sub.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab===tabId)); sub.querySelectorAll('.panel').forEach(p=>p.classList.toggle('show',p.id===tabId)); if(tabId===sid+'-history') renderSubjectHistoryBox(sid); if(typeof syncFloatSubmit==='function') syncFloatSubmit(); }
 const VIEWS=['dash','today','subjects','progress','mastery','history','wrong','mgr','ai','help'];
 const MODAL_VIEWS={'mgr':1,'ai':1,'help':1};
-const VIEW_TITLE={dash:'学习总览',today:'每日任务',subjects:'分科练习',progress:'学习进度',mastery:'知识熟练度',history:'做题记录',wrong:'我的错题本',mgr:'科目管理',ai:'AI 阅卷设置',help:'使用说明'};
+const VIEW_TITLE={dash:'学习总览',today:'每日任务',subjects:'分科练习',progress:'学习进度',mastery:'熟练度',history:'做题记录',wrong:'我的错题本',mgr:'科目管理',ai:'AI 阅卷',help:'使用说明'};
 function showView(view){
   // 弹窗类功能（科目管理 / AI阅卷 / 使用说明）：只弹窗，不切换、也不隐藏底层页面。
   // 否则关掉弹窗后所有视图都处于隐藏状态，会留下「标题在、内容空白」的坏页面。
@@ -3588,23 +3612,39 @@ function radarSVG(data){
     data.map((d,i)=>{ const p=pt(i,R*(d.acc/100)); return '<circle cx="'+p.x.toFixed(1)+'" cy="'+p.y.toFixed(1)+'" r="2.6" fill="#6366f1"><title>'+d.label+' '+d.acc+'% ('+d.total+'题)</title></circle>'; }).join(''):'';
   return '<svg viewBox="0 0 240 240" class="radar-svg">'+rings+axes+shape+labels+'</svg>';
 }
-// 番茄热力图（GitHub 绿点风格）：近 weeks 周，按周列×7天行
-function pomoHeatmapHTML(weeks){
-  weeks=weeks||12;
-  const l=pomoLog(), cells=[]; const today=todayStr();
-  const end=new Date(today+'T00:00:00');
-  const dow=end.getDay(); // 0=周日
-  const start=new Date(end.getTime()); start.setDate(start.getDate()-dow-(weeks-1)*7);
-  for(let w=0;w<weeks;w++) for(let d=0;d<7;d++){
-    const dt=new Date(start.getTime()); dt.setDate(dt.getDate()+w*7+d);
-    const key=ymd(dt), rec=l[key]||{}, min=rec.min||0;
+/* 专注热力图：按「天」显示，四档切换 今天 / 近三天 / 近七天 / 其他时间
+   「其他时间」= 7~30 天前的历史（更早的日子），避免一上来铺满一大片格子 */
+const HEAT_TABS=[['today','今天'],['d3','近三天'],['d7','近七天'],['other','其他时间']];
+let HEAT_SCOPE=jget('fx_heat_scope','d7');
+if(['today','d3','d7','other'].indexOf(HEAT_SCOPE)<0) HEAT_SCOPE='d7';
+function setHeatScope(s){ HEAT_SCOPE=s; jset('fx_heat_scope',s); renderStats(); }
+function heatDays(scope){
+  const t=todayStr(), out=[];
+  if(scope==='today') out.push(t);
+  else if(scope==='d3') for(let i=2;i>=0;i--) out.push(dayAdd(t,-i));
+  else if(scope==='other') for(let i=30;i>=7;i--) out.push(dayAdd(t,-i));
+  else for(let i=6;i>=0;i--) out.push(dayAdd(t,-i));
+  return out;
+}
+function pomoHeatmapHTML(scope){
+  scope=(scope&&['today','d3','d7','other'].indexOf(scope)>=0)?scope:HEAT_SCOPE;
+  const l=pomoLog(), days=heatDays(scope), t=todayStr();
+  let mins=0, act=0;
+  const cells=days.map(key=>{
+    const rec=l[key]||{}, min=Number(rec.min)||0;
+    if(min>0){ act++; mins+=min; }
     let lv=0; if(min>0) lv=1; if(min>=15) lv=2; if(min>=30) lv=3; if(min>=60) lv=4;
-    const future=key>today;
-    cells.push('<span class="hm-cell lv'+lv+(future?' future':'')+'" title="'+key+' · '+min+' 分钟"></span>');
-  }
-  const legend='<div class="hm-legend">少 '+
-    [0,1,2,3,4].map(v=>'<span class="hm-cell lv'+v+'"></span>').join('')+' 多</div>';
-  return '<div class="heatmap">'+cells.join('')+'</div>'+legend;
+    const d=new Date(key+'T00:00:00');
+    const lb=key===t?'今天':((d.getMonth()+1)+'/'+d.getDate());
+    return '<div class="hm-day'+(key===t?' is-today':'')+'" title="'+key+' · '+min+' 分钟">'+
+      '<span class="hm-lb">'+lb+'</span><span class="hm-cell lv'+lv+'"></span>'+
+      '<span class="hm-min">'+(min?min+'′':'—')+'</span></div>';
+  }).join('');
+  const avg=act?Math.round(mins/act):0;
+  const rangeName=({today:'今天',d3:'近三天',d7:'近七天',other:'其他时间（7~30 天前）'})[scope]||'';
+  const sum='<div class="hm-sum">'+rangeName+' · 有记录 <b>'+act+'</b> 天 · 累计 <b>'+mins+'</b> 分钟'+(act?' · 日均 <b>'+avg+'</b> 分钟':'')+'</div>';
+  const legend='<div class="hm-legend">少 <span class="hm-cell lv0"></span><span class="hm-cell lv1"></span><span class="hm-cell lv2"></span><span class="hm-cell lv3"></span><span class="hm-cell lv4"></span> 多</div>';
+  return '<div class="hm-days'+(scope==='today'?' one':'')+'">'+cells+'</div>'+sum+legend;
 }
 
 function renderStats(){
@@ -3661,8 +3701,10 @@ function renderStats(){
     '<div class="chart-sub">按题型统计已判分题目的正确率 · 越靠外越强</div>'+
     '<div class="radar-wrap">'+radarSVG(rd)+'</div>'+
     '<div class="radar-legend">'+rd.map(x=>'<span class="rl"><i style="background:'+(x.total?(x.acc>=80?'#16a34a':(x.acc>=60?'#f59e0b':'#ef4444')):'#cbd5e1')+'"></i>'+x.label+' '+(x.total?x.acc+'%':'—')+'</span>').join('')+'</div></div>';
-  h+='<div class="chart-card"><div class="chart-title">🟩 专注热力图（近 12 周）</div>'+
-    '<div class="chart-sub">颜色越深当天学习越久 · 空格为未学习</div>'+pomoHeatmapHTML(12)+'</div>';
+  h+='<div class="chart-card"><div class="chart-title">🟩 专注热力图</div>'+
+    '<div class="chart-sub">按天记录专注时长 · 颜色越深当天学得越久</div>'+
+    '<div class="hm-tabs">'+HEAT_TABS.map(x=>'<button class="btn btn-mini'+(HEAT_SCOPE===x[0]?' on':'')+'" onclick="setHeatScope(\''+x[0]+'\')">'+x[1]+'</button>').join('')+'</div>'+
+    pomoHeatmapHTML()+'</div>';
   h+='<div class="chart-card"><div class="chart-title">💡 数据说明</div>'+
     '<div class="chart-sub" style="line-height:1.9;margin:0">认真学习时长 = 手动番茄钟完成记录 + 每套模拟卷的自动做题计时（交卷时按实际用时计入所选科目）。做题切页面、刷新都不会打断计时，单套最多计 180 分钟。数据随同一条链接跨设备同步。</div></div>';
   box.innerHTML=h;
@@ -4169,8 +4211,8 @@ function renderAchieve(){
 
 /* ---------- 视图注册 ---------- */
 VIEWS.push('words','pomo','stats','kyhome','sprint','mock','report','achieve');
-VIEW_TITLE.words='背单词'; VIEW_TITLE.pomo='番茄钟'; VIEW_TITLE.stats='学习时长统计'; VIEW_TITLE.kyhome='考研板块';
-VIEW_TITLE.sprint='每日冲刺计划'; VIEW_TITLE.mock='模拟考场'; VIEW_TITLE.report='学习报告'; VIEW_TITLE.achieve='成就徽章';
+VIEW_TITLE.words='背单词'; VIEW_TITLE.pomo='番茄钟'; VIEW_TITLE.stats='统计'; VIEW_TITLE.kyhome='考研板块';
+VIEW_TITLE.sprint='每日冲刺'; VIEW_TITLE.mock='模拟考场'; VIEW_TITLE.report='学习报告'; VIEW_TITLE.achieve='成就徽章';
 
 /* ============================================================
    顶层板块：期末复习 / 考研
@@ -4275,6 +4317,16 @@ showView=function(v){
   if(v==='pomo') renderPomo();
   if(v==='stats') renderStats();
   if(v==='kyhome') renderKyHome();
+  // 其余面板每次进入都按最新数据重绘（避免停留在初始化时的旧/空内容）
+  if(v==='progress') renderProgress();
+  if(v==='mastery') renderMastery();
+  if(v==='history') renderHistory();
+  if(v==='wrong') renderWrongPanel();
+  if(v==='today') renderToday();
+  if(v==='sprint') renderSprint();
+  if(v==='mock') renderMock();
+  if(v==='report') renderReport();
+  if(v==='achieve') renderAchieve();
   // 兜底自愈：任何情况下都不允许出现「没有任何视图显示」的空白页
   if(!document.querySelector('.view.on')){
     const home=BOARDS[currentBoard()].home;
@@ -4481,6 +4533,8 @@ function pullSync(quiet){
       try{ if(migrateAnsFix()) changed=true; }catch(e){}
       // 清理档案历史里的 0 分空卷（云端数据落地后强制清一次，不受本地标记影响）
       try{ cleanZeroHistory(true); }catch(e){}
+      // 云端记录落地后重建知识点熟练度（旧版漏统计客观题，重算一次补齐）
+      try{ rebuildMasteryOnce(true); }catch(e){}
       if(changed){
         if(quiet){
           // 前台常驻的设备：不整页刷新（不打断作答），只重绘面板 + 轻提示
@@ -4632,6 +4686,7 @@ initSync();
 function safeInit(name,fn){ try{ fn(); }catch(e){ try{ console.warn('[init] '+name,e); }catch(e2){} } }
 safeInit('refreshSUBJ',refreshSUBJ);
 safeInit('cleanZeroHistory',cleanZeroHistory);   // 清理历史 0 分空卷，恢复被误降的等级
+safeInit('rebuildMastery',rebuildMasteryOnce);    // 旧版漏统计客观题，按记录重建知识点熟练度
 safeInit('buildSubjectDOM',buildSubjectDOM);
 safeInit('initState',initState);
 safeInit('pomoInit',pomoInit);
@@ -4669,7 +4724,7 @@ Object.assign(window, {state, getProfile, saveProfile, calcLevel, histPct, isVal
   mockRun, mockResults, startMock, startMockFor, startMockDefault, mockFinish, mockAbandon, mockRestore, mockContinue, mockDrop, mockPause, mockResumeTimer, mockShowResult, mockPickSub, mockPickDur, mockTypeName, mockDelResult, mockClearResults,
   reportRange, reportData, reportText, reportWeek, achievements, checkAchievements, achvRec,
   ymd,
-  accuracyTrend, lineChartSVG, typeRadarData, radarSVG, pomoHeatmapHTML});
+  accuracyTrend, lineChartSVG, typeRadarData, radarSVG, pomoHeatmapHTML, setHeatScope, heatDays, HEAT_TABS, rebuildMasteryOnce, recomputeMastery});
 
 </script>
 <script>

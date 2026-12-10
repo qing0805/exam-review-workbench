@@ -800,7 +800,20 @@ body.mock-active .paper-btns .btn-change{display:none}
 .hm-cell{width:13px;height:13px;border-radius:3px;display:inline-block;background:#eef1f6}
 .hm-cell.lv1{background:#d1fae5}.hm-cell.lv2{background:#6ee7b7}.hm-cell.lv3{background:#34d399}.hm-cell.lv4{background:#059669}
 .hm-cell.future{opacity:.25}
-.hm-legend{display:flex;align-items:center;gap:4px;font-size:10px;color:var(--sub);margin-top:4px}
+.hm-legend{display:flex;align-items:center;gap:4px;font-size:10px;color:var(--sub);margin-top:6px}
+/* 专注热力图（按天）：今天 / 近三天 / 近七天 / 其他时间 */
+.hm-tabs{display:flex;gap:6px;margin:10px 0 2px;flex-wrap:wrap}
+.hm-tabs .btn{flex:1;min-width:64px;text-align:center}
+.hm-tabs .btn.on{background:var(--app);color:#fff;border-color:var(--app)}
+.hm-days{display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:7px;margin:10px 0 8px}
+.hm-days.one{grid-template-columns:64px}
+.hm-day{display:flex;flex-direction:column;align-items:center;gap:4px}
+.hm-day .hm-lb{font-size:10px;color:var(--sub);white-space:nowrap;line-height:1}
+.hm-day.is-today .hm-lb{color:var(--app);font-weight:800}
+.hm-day .hm-cell{width:100%;height:28px;border-radius:7px}
+.hm-day .hm-min{font-size:10px;font-weight:700;color:#475467;line-height:1}
+.hm-sum{font-size:11px;color:var(--sub);margin:2px 0 0;line-height:1.7}
+.hm-sum b{color:var(--app)}
 
 /* 通刷客观题：一屏一题 + 即时判分 */
 .sweep-card{margin:14px 0;padding:16px;border:1px solid var(--line);border-radius:14px;background:#fff}
