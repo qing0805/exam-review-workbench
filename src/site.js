@@ -1294,7 +1294,8 @@ function fullOf(st){ let f=0; (st.sections||[]).forEach(sec=>{ f+=(sec.per||0)*(
 function logRecord(sid,st,replace){
   const log=jget(LS.log,{}); if(!log[sid]) log[sid]=[];
   const full=fullOf(st)||100;
-  const rec={round:st.round,mode:st.mode,scope:st.scope||'all',time:st.submittedAt||nowStr(),obj:st.objScore||0,total:totalOf(st),full:full,detail:detailOf(st)};
+  const rec={round:st.round,mode:st.mode,scope:st.scope||'all',time:st.submittedAt||nowStr(),obj:st.objScore||0,total:totalOf(st),full:full,
+    studyMin:Number(st.studyMin)||0,detail:detailOf(st)};
   if(replace&&log[sid].length) log[sid][log[sid].length-1]=rec; else log[sid].push(rec);
   jset(LS.log,log);
   // 更新档案历史（用于等级）：单刷主观题/开放题时卷面满分不足100，用「得分率」参与等级/最高分，避免被拉低
@@ -1332,6 +1333,95 @@ function effLogOf(sid){
 function effLogAll(){
   const o={}; subjIds().forEach(sid=>{ o[sid]=effLogOf(sid); }); return o;
 }
+/* ---------------- 删记录连带扣回「学习时长」 ----------------
+   做题时长在交卷时写进专注日志（min / bySub / paperMin），删除记录时按同一条扣回，
+   统计页、专注热力图、专注速览才不会留着已经删掉那套卷花掉的时间。 */
+function deductStudyTime(sid,rec){
+  const t=String((rec&&rec.time)||'').slice(0,10);
+  if(!t) return 0;
+  const l=pomoLog(), day=l[t]; if(!day) return 0;
+  let mins=Math.max(0,Number(rec.studyMin)||0);
+  if(!mins){
+    // 老记录没存单套时长：按「当天该科做题时长 ÷ 该科当天套数」均摊估算（混有番茄时按 paperMin 占比折算）
+    const bySub=(day.bySub||{})[sid]||0;
+    if(bySub>0){
+      const cnt=Math.max(1,effLogOf(sid).filter(r=>String(r.time||'').slice(0,10)===t).length);
+      const share=(day.min&&day.paperMin)?Math.round(day.paperMin*(bySub/day.min)):bySub;
+      mins=Math.max(0,Math.min(bySub,Math.round(share/cnt)));
+    }
+  }
+  if(!mins) return 0;
+  day.min=Math.max(0,(day.min||0)-mins);
+  day.paperMin=Math.max(0,(day.paperMin||0)-mins);
+  if(day.bySub) day.bySub[sid]=Math.max(0,(day.bySub[sid]||0)-mins);
+  if(Array.isArray(day.papers)){
+    const i=day.papers.findIndex(x=>x&&x.sid===sid&&String(x.time||'')===String(rec.time||''));
+    if(i>=0) day.papers.splice(i,1);
+  }
+  savePomoLog(l);
+  return mins;
+}
+// 该天该科已经没有做题记录了：把这天这科的残留时长清零（删光也不留影子）
+function settleDayTime(sid,recTime){
+  const t=String(recTime||'').slice(0,10); if(!t) return 0;
+  if(effLogOf(sid).some(r=>String(r.time||'').slice(0,10)===t)) return 0;
+  const l=pomoLog(), day=l[t]; if(!day||!day.bySub) return 0;
+  const rest=Math.max(0,day.bySub[sid]||0); if(!rest) return 0;
+  day.bySub[sid]=0;
+  day.min=Math.max(0,(day.min||0)-rest);
+  day.paperMin=Math.max(0,(day.paperMin||0)-rest);
+  savePomoLog(l);
+  return rest;
+}
+/* 历史残留：某天该科的做题记录已经删光、当天又没有番茄，那这科的时长必然是已删记录留下的。
+   直接清零，免得「记录早删了，学习时长/热力图还挂着那天」。（有番茄的日子分不出来，不动） */
+function pruneOrphanTime(){
+  const l=pomoLog(); let changed=false;
+  Object.keys(l).forEach(t=>{
+    const day=l[t]; if(!day||!day.bySub) return;
+    if((day.count||0)>0) return;
+    let orphan=0;
+    Object.keys(day.bySub).forEach(sid=>{
+      const has=effLogOf(sid).some(r=>String(r.time||'').slice(0,10)===t);
+      if(!has && (day.bySub[sid]||0)>0){ orphan+=day.bySub[sid]; day.bySub[sid]=0; }
+    });
+    if(orphan>0){
+      day.min=Math.max(0,(day.min||0)-orphan);
+      day.paperMin=Math.max(0,(day.paperMin||0)-orphan);
+      changed=true;
+    }
+  });
+  if(changed) savePomoLog(l);
+  return changed;
+}
+
+/* 老记录补上单套时长：按当天该科的做题时长均摊回每条记录，之后删哪套都能精确扣回 */
+function backfillStudyMin(){
+  const log=jget(LS.log,{}), l=pomoLog(); let changed=false;
+  const groups={};
+  Object.keys(log).forEach(sid=>{
+    if(!Array.isArray(log[sid])) return;
+    log[sid].forEach(r=>{
+      if(!r||Number(r.studyMin)>0) return;
+      const t=String(r.time||'').slice(0,10); if(!t) return;
+      const k=t+'|'+sid; (groups[k]=groups[k]||[]).push(r);
+    });
+  });
+  Object.keys(groups).forEach(k=>{
+    const parts=k.split('|'), t=parts[0], sid=parts[1];
+    const day=l[t]; if(!day) return;
+    const bySub=(day.bySub||{})[sid]||0; if(bySub<=0) return;
+    const recs=groups[k];
+    let share=(day.min&&day.paperMin)?Math.round(day.paperMin*(bySub/day.min)):bySub;
+    share=Math.max(0,Math.min(bySub,share)); if(!share) return;
+    const per=Math.floor(share/recs.length); let rest=share-per*recs.length;
+    recs.forEach(r=>{ r.studyMin=per+(rest>0?1:0); if(rest>0) rest--; });
+    changed=true;
+  });
+  if(changed) jset(LS.log,log);
+  return changed;
+}
+
 /* 档案历史（等级/最高分）以做题记录为唯一事实来源：
    条数对不上就按剩余记录重建一次——修掉「记录已经删光、最高分/等级还挂着旧成绩」的历史残留。
    做题记录还没落地（没有 fx_log 键）时不动，避免把云端尚未拉下来的数据清空。 */
@@ -1420,6 +1510,7 @@ function delRecord(sid,idx){
   if(idx<0||idx>=list.length) return;
   const rec=list[idx];
   if(!confirm('确定删除这套记录吗？\n（'+shortName(sid)+' 第'+rec.round+'套 · '+rec.total+' 分 · '+rec.time+'）\n删除后该套成绩不再计入进度与统计，无法恢复。')) return;
+  const cutMin=deductStudyTime(sid,rec);   // 先按这套卷扣回学习时长（此时记录还在，均摊要用当天套数）
   const key=delTombKey(sid,rec);
   addTombstones([key]);
   log[sid]=arr.filter(r=>delTombKey(sid,r)!==key); jset(LS.log,log);
@@ -1446,6 +1537,7 @@ function delRecord(sid,idx){
       saveDaily(d);
     }
   }
+  try{ settleDayTime(sid,rec.time); }catch(e){}   // 这天这科已无记录：残留时长清零
   try{ recalcTodaySets(); }catch(e){}
   try{ pushSync(true); }catch(e){}
   renderAllPanels();
@@ -2725,6 +2817,8 @@ function recordPaperStudyTime(sid,st){
   l[t].min=(l[t].min||0)+mins;
   l[t].bySub[sid]=(l[t].bySub[sid]||0)+mins;
   l[t].paperMin=(l[t].paperMin||0)+mins;   // 其中来自做题的分钟数，便于统计页区分
+  if(!Array.isArray(l[t].papers)) l[t].papers=[];
+  l[t].papers.push({sid:sid,time:String(st.submittedAt||nowStr()),min:mins});  // 与做题记录一一对应，删记录时按它扣回
   savePomoLog(l);
   return mins;
 }
@@ -4088,6 +4182,8 @@ initSync();
 function safeInit(name,fn){ try{ fn(); }catch(e){ try{ console.warn('[init] '+name,e); }catch(e2){} } }
 safeInit('refreshSUBJ',refreshSUBJ);
 safeInit('compactLog',compactLog);                // 已删除的记录（墓碑）从本地记录数组里清掉：首页套数/统计不再多算
+safeInit('backfillStudyMin',backfillStudyMin);    // 老记录补单套时长：删记录时才能把学习时长一起扣掉
+safeInit('pruneOrphanTime',pruneOrphanTime);      // 记录删光后残留的学习时长清掉（那天没番茄才算）
 safeInit('recalcTodaySets',recalcTodaySets);      // 今日套数按今天的有效记录重算，删过记录也不会多算
 safeInit('syncDerived',syncDerivedOnce);          // 档案条数跟记录对不上就按记录重建（修历史残留）
 safeInit('cleanZeroHistory',cleanZeroHistory);   // 清理历史 0 分空卷，恢复被误降的等级
@@ -4132,4 +4228,5 @@ Object.assign(window, {state, getProfile, saveProfile, calcLevel, histPct, isVal
   ymd,
   accuracyTrend, lineChartSVG, typeRadarData, radarSVG, pomoHeatmapHTML, setHeatScope, heatDays, HEAT_TABS, rebuildMasteryOnce, recomputeMastery,
   pruneWrongOnce, wrongCount, wrongItemsOf, wrongLogStats, rebuildWrongBook, rebuildHistoryFromLog,
-  effLogOf, effLogAll, compactLog, recalcTodaySets, syncDerivedOnce, delTombKey, addTombstones, stripTombstoned});
+  effLogOf, effLogAll, compactLog, recalcTodaySets, syncDerivedOnce, delTombKey, addTombstones, stripTombstoned,
+  deductStudyTime, settleDayTime, backfillStudyMin, pruneOrphanTime, pomoLog, savePomoLog});
