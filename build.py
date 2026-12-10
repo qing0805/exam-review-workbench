@@ -705,6 +705,15 @@ select{font-family:inherit}
 .mock-bar{display:none;position:fixed;top:0;left:0;right:0;z-index:70;background:linear-gradient(120deg,#1e293b,#334155);color:#fff;
   box-shadow:0 4px 18px rgba(0,0,0,.25)}
 .mock-bar.urgent{background:linear-gradient(120deg,#b91c1c,#dc2626)}
+.mock-bar.paused{background:linear-gradient(120deg,#1f2937,#4b5563)}
+.mock-bar.paused .mb-time{opacity:.75}
+.mock-pending{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#fffbeb;border:1px solid #fde68a;
+  border-radius:14px;padding:12px 14px;margin-bottom:12px}
+.mp-main{flex:1;min-width:180px;display:flex;flex-direction:column;gap:3px}
+.mp-main b{font-size:13.5px;color:#92400e}
+.mp-main span{font-size:12px;color:#a16207;line-height:1.5}
+.mp-acts{display:flex;gap:8px;flex:none}
+.mp-acts .btn{padding:7px 14px;font-size:13px}
 .mb-inner{display:flex;align-items:center;gap:10px;padding:9px 14px;max-width:520px;margin:0 auto}
 .mb-label{font-size:12px;font-weight:700;opacity:.9}
 .mb-time{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;flex:1;text-align:center;letter-spacing:1px}

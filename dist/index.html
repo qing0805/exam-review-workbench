@@ -667,6 +667,15 @@ select{font-family:inherit}
 .mock-bar{display:none;position:fixed;top:0;left:0;right:0;z-index:70;background:linear-gradient(120deg,#1e293b,#334155);color:#fff;
   box-shadow:0 4px 18px rgba(0,0,0,.25)}
 .mock-bar.urgent{background:linear-gradient(120deg,#b91c1c,#dc2626)}
+.mock-bar.paused{background:linear-gradient(120deg,#1f2937,#4b5563)}
+.mock-bar.paused .mb-time{opacity:.75}
+.mock-pending{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#fffbeb;border:1px solid #fde68a;
+  border-radius:14px;padding:12px 14px;margin-bottom:12px}
+.mp-main{flex:1;min-width:180px;display:flex;flex-direction:column;gap:3px}
+.mp-main b{font-size:13.5px;color:#92400e}
+.mp-main span{font-size:12px;color:#a16207;line-height:1.5}
+.mp-acts{display:flex;gap:8px;flex:none}
+.mp-acts .btn{padding:7px 14px;font-size:13px}
 .mb-inner{display:flex;align-items:center;gap:10px;padding:9px 14px;max-width:520px;margin:0 auto}
 .mb-label{font-size:12px;font-weight:700;opacity:.9}
 .mb-time{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;flex:1;text-align:center;letter-spacing:1px}
@@ -2129,7 +2138,7 @@ function resetDailyGoal(sid){ const d=getDaily(),t=todayStr(); if(!d[t]) d[t]={}
   subjIds().forEach(s=>{ if(!d[t][s]) d[t][s]={done:0,goal:recommendedGoal(s),sessions:[]}; d[t][s].goal=recommendedGoal(s); }); saveDaily(d); }
 
 /* ---------------- 渲染各面板 ---------------- */
-function renderAllPanels(){ renderDashboard(); renderProgress(); renderMastery(); renderHistory(); renderWrongPanel(); renderToday(); renderSprint(); renderMock(); renderReport(); renderAchieve(); renderTabsBadge(); renderChrome(); subjIds().forEach(renderSubjectHistoryBox); }
+function renderAllPanels(){ renderDashboard(); renderProgress(); renderMastery(); renderHistory(); renderWrongPanel(); renderToday(); renderSprint(); renderMock(); renderReport(); renderAchieve(); renderTabsBadge(); renderChrome(); try{ renderStats(); }catch(e){} subjIds().forEach(renderSubjectHistoryBox); }
 // 顶栏考试倒计时：做题页显示当前选中科目，其余页显示最近一次考试
 function examBadgeText(){
   if(currentBoard()==='kaoyan') return '🎓 考研长期备考';
@@ -3709,22 +3718,57 @@ function renderSprint(){
 
 /* ---------- ② 模拟考场（全真计时） ---------- */
 const LS_MOCK_RUN='fx_mock_run', LS_MOCK_RESULT='fx_mock_result';
-const MOCK={active:false,sid:null,duration:0,startMs:0,deadline:0,timer:null};
+/* 计时只在「进入考场」后走动：paused=true 表示有一场未完成但已暂停（刷新/离开页面即暂停），
+   remainMs 存剩余毫秒，所以关掉页面、切到别的 App 都不会偷偷扣时间，也不会自动交白卷。 */
+const MOCK={active:false,paused:false,sid:null,duration:0,startMs:0,deadline:0,remainMs:0,round:null,timer:null};
 let MOCK_PICK={sid:null,duration:60};
-function mockRun(){ return jget(LS_MOCK_RUN,null); }
+// 注意：结束模考时写「空标记」而不是删键——云端同步会把缺失的键用旧值补齐，直接删会让旧模考复活
+function mockClearRun(){ try{ jset(LS_MOCK_RUN,{none:1}); }catch(e){} }
+function mockRun(){ const r=jget(LS_MOCK_RUN,null); return (r&&!r.none)?r:null; }
 function mockResults(){ return jget(LS_MOCK_RESULT,[]); }
+function mockPersist(){
+  if(!MOCK.active){ mockClearRun(); return; }
+  const left=MOCK.paused?MOCK.remainMs:Math.max(0,MOCK.deadline-Date.now());
+  jset(LS_MOCK_RUN,{sid:MOCK.sid,duration:MOCK.duration,startMs:MOCK.startMs,remainMs:left,round:MOCK.round,paused:!!MOCK.paused});
+}
+// 删除模拟考成绩时，一并删掉它写进「做题记录/档案」的那一条，保证正确率、等级、趋势同步回退
+function mockDropLogOf(r){
+  if(!r||!r.sid) return;
+  const log=jget(LS.log,{}); const arr=log[r.sid]||[];
+  const idx=arr.findIndex(x=>String(x.time)===String(r.time)&&Number(x.total)===Number(r.total)&&x.mode==='mock');
+  if(idx>=0){ addTombstones([delTombKey(r.sid,arr[idx])]); arr.splice(idx,1); log[r.sid]=arr; jset(LS.log,log); }
+  const p=getProfile();
+  if(p[r.sid]){
+    const hi=(p[r.sid].history||[]).findIndex(x=>String(x.time)===String(r.time)&&Number(x.score)===Number(r.total));
+    if(hi>=0) p[r.sid].history.splice(hi,1);
+    p[r.sid].best=(p[r.sid].history||[]).reduce((m,x)=>Math.max(m,histPct(x)),0);
+    saveProfile(p); refreshLevels();
+    try{ recomputeMastery(r.sid); }catch(e){}
+  }
+}
 function mockDelResult(idx){ const rs=mockResults(); if(idx<0||idx>=rs.length) return;
-  if(!confirm('删除这条模拟考成绩记录？')) return;
-  rs.splice(idx,1); jset(LS_MOCK_RESULT,rs); checkAchievements(true); renderMock(); }
-function mockClearResults(){ if(!mockResults().length) return;
-  if(!confirm('确定清空全部模拟考成绩记录？')) return;
-  jset(LS_MOCK_RESULT,[]); checkAchievements(true); renderMock(); }
+  if(!confirm('删除这条模拟考成绩记录？\n（对应的做题记录与正确率统计也会一起回退）')) return;
+  const r=rs[idx]; rs.splice(idx,1); jset(LS_MOCK_RESULT,rs);
+  try{ mockDropLogOf(r); }catch(e){}
+  try{ pushSync(true); }catch(e){}
+  checkAchievements(true); renderMock(); renderAllPanels(); }
+function mockClearResults(){ const rs=mockResults(); if(!rs.length) return;
+  if(!confirm('确定清空全部模拟考成绩记录？\n（这些场次计入的做题记录和正确率也会一起清掉）')) return;
+  rs.forEach(r=>{ try{ mockDropLogOf(r); }catch(e){} });
+  jset(LS_MOCK_RESULT,[]); checkAchievements(true); renderMock(); renderAllPanels();
+  try{ pushSync(true); }catch(e){} }
 function mockTypeName(t){ return ({single:'单选题',multiple:'多选题',judge:'判断题',blank:'填空题',short:'简答题',think:'思考题',comprehensive:'综合题',coding:'编程题'})[t]||t; }
 function mockSetupHTML(){
   const rs=mockResults(); let h='<div class="pg-head"><h2>模拟考场</h2><span class="pg-sub">全真计时 · 交卷前不看解析</span></div>';
   const curSid=MOCK_PICK.sid&&SUBJ[MOCK_PICK.sid]?MOCK_PICK.sid:(activeSubj||subjIds()[0]);
   const curDur=MOCK_PICK.duration||60;
-  h+='<div class="chart-card"><div class="chart-title">⏱️ 开始一场模拟考</div><div class="chart-sub">选科目和时长，进入后倒计时开始，到点自动交卷；题目就是普通整套卷</div>';
+  // 有一场没做完（已暂停计时）：先给继续/放弃，避免一进页面就偷偷跑表
+  if(MOCK.active){
+    const left=Math.ceil(MOCK.remainMs/1000);
+    const mm=Math.floor(left/60), ss=left%60;
+    h+='<div class="mock-pending"><div class="mp-main"><b>⏸ 上次有一场模拟考没做完</b><span>'+esc((SUBJ[MOCK.sid]||{}).short||MOCK.sid)+' · 剩余 '+mm+':'+String(ss).padStart(2,'0')+' · 离开页面时已暂停计时</span></div><div class="mp-acts"><button class="btn btn-primary" onclick="mockContinue()">▶ 继续考试</button><button class="btn btn-ghost" onclick="mockDrop()">放弃</button></div></div>';
+  }
+  h+='<div class="chart-card"><div class="chart-title">⏱️ 开始一场模拟考</div><div class="chart-sub">选科目和时长，<b>点「进入考场」才开始倒计时</b>；中途离开页面会自动暂停，回来点继续接着计时</div>';
   h+='<div class="mock-pick">'+subjIds().map(sid=>'<button class="mock-sub '+(sid===curSid?'on':'')+'" data-mocksub="'+sid+'" onclick="mockPickSub(\''+sid+'\')">'+esc((SUBJ[sid]||{}).short||sid)+'</button>').join('')+'</div>';
   h+='<div class="mock-durs">'+[30,60,90].map(m=>'<button class="btn btn-mini '+(m===curDur?'on':'')+'" data-mockdur="'+m+'" onclick="mockPickDur('+m+')">'+m+' 分钟</button>').join('')+'</div>';
   h+='<div class="mock-custom"><span>自定义时长</span><input type="number" min="5" max="180" value="'+curDur+'" onchange="mockPickDur(this.value)"> <span>分钟</span></div>';
@@ -3746,45 +3790,87 @@ function renderMock(){ const box=document.getElementById('mock-box'); if(box) bo
 function startMock(){
   const sid=MOCK_PICK.sid||subjIds()[0], dur=MOCK_PICK.duration||60;
   if(!sid){ alert('请先添加科目'); return; }
+  if(MOCK.active&&!confirm('还有一场模拟考没做完（已暂停），开始新的一场会覆盖它，确定吗？')) return;
   newPaper(sid,{mode:'mock',scope:'all'});
-  const run={sid,duration:dur,startMs:Date.now(),deadline:Date.now()+dur*60000,round:state[sid].round};
-  jset(LS_MOCK_RUN,run);
-  MOCK.active=true; MOCK.sid=sid; MOCK.duration=dur; MOCK.startMs=run.startMs; MOCK.deadline=run.deadline;
+  const now=Date.now();
+  MOCK.active=true; MOCK.paused=false; MOCK.sid=sid; MOCK.duration=dur;
+  MOCK.startMs=now; MOCK.deadline=now+dur*60000; MOCK.remainMs=dur*60000; MOCK.round=state[sid].round;
+  mockPersist();                    // 只有点「进入考场」才会写 run 并开始跑表
   goExam(sid); mockStartTimer(); window.scrollTo({top:0,behavior:'instant'});
 }
+function mockFmt(left){
+  const sec=Math.max(0,Math.ceil(left/1000));
+  return String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');
+}
+function mockRenderTime(left){
+  const el=document.getElementById('mock-time'); if(el) el.textContent=mockFmt(left);
+  const bar=document.getElementById('mock-bar'); if(bar) bar.classList.toggle('urgent',left<=5*60000&&left>0);
+}
 function mockTick(){
-  if(!MOCK.active) return;
-  const left=Math.max(0,MOCK.deadline-Date.now()), sec=Math.floor(left/1000);
-  const mm=String(Math.floor(sec/60)).padStart(2,'0'), ss=String(sec%60).padStart(2,'0');
-  const el=document.getElementById('mock-time'); if(el) el.textContent=mm+':'+ss;
-  const bar=document.getElementById('mock-bar'); if(bar) bar.classList.toggle('urgent',left<=5*60000);
+  if(!MOCK.active||MOCK.paused) return;
+  const left=Math.max(0,MOCK.deadline-Date.now());
+  MOCK.remainMs=left;
+  mockRenderTime(left);
+  mockPersist();                       // 每秒把剩余时间落盘，刷新也不会多扣
   if(left<=0) mockFinish(true);
 }
 function mockStartTimer(){
   if(MOCK.timer) clearInterval(MOCK.timer);
+  MOCK.paused=false;
   document.body.classList.add('mock-active');
   mockShowBar();
-  mockTick();                       // 进入立即显示剩余时间，不等第一次 tick
+  mockRenderTime(MOCK.remainMs);       // 进入立即显示剩余时间，不等第一次 tick
   MOCK.timer=setInterval(mockTick,1000);
+}
+function mockPause(){
+  if(!MOCK.active||MOCK.paused) return;
+  MOCK.remainMs=Math.max(0,MOCK.deadline-Date.now());
+  MOCK.paused=true;
+  if(MOCK.timer){ clearInterval(MOCK.timer); MOCK.timer=null; }
+  mockPersist();
+  mockShowBar();                       // 浮条切成「已暂停 + 继续」
+}
+function mockResumeTimer(){
+  if(!MOCK.active) return;
+  if(MOCK.remainMs<=0){ mockFinish(true); return; }
+  MOCK.paused=false;
+  MOCK.deadline=Date.now()+MOCK.remainMs;
+  mockStartTimer(); mockPersist();
 }
 function mockShowBar(){
   let bar=document.getElementById('mock-bar');
   if(!bar){ bar=document.createElement('div'); bar.id='mock-bar'; bar.className='mock-bar'; document.body.appendChild(bar); }
-  bar.innerHTML='<div class="mb-inner"><span class="mb-label">⏱️ 模拟考</span><span class="mb-time" id="mock-time">--:--</span><button class="btn btn-primary" onclick="mockFinish(false)">交卷</button><button class="btn btn-ghost" onclick="mockAbandon()">放弃</button></div>';
+  const paused=!!MOCK.paused;
+  bar.innerHTML='<div class="mb-inner"><span class="mb-label">'+(paused?'⏸ 已暂停':'⏱️ 模拟考')+'</span><span class="mb-time" id="mock-time">--:--</span>'+
+    (paused?'<button class="btn btn-primary" onclick="mockResumeTimer()">▶ 继续</button>'
+           :'<button class="btn btn-ghost" onclick="mockPause()">⏸ 暂停</button>')+
+    '<button class="btn btn-primary" onclick="mockFinish(false)">交卷</button></div>';
   bar.style.display='flex';
+  bar.classList.toggle('paused',paused);
+  mockRenderTime(paused?MOCK.remainMs:Math.max(0,MOCK.deadline-Date.now()));
 }
 function mockHideBar(){ const bar=document.getElementById('mock-bar'); if(bar) bar.style.display='none';
   if(MOCK.timer){ clearInterval(MOCK.timer); MOCK.timer=null; }
   document.body.classList.remove('mock-active'); }
-function mockAbandon(){ if(!confirm('放弃本次模拟考？当前作答将被清空。')) return;
-  MOCK.active=false; try{ localStorage.removeItem(LS_MOCK_RUN); }catch(e){}
+function mockAbandon(){ if(!confirm('放弃本次模拟考？当前作答将被清空，且不计成绩。')) return;
+  MOCK.active=false; MOCK.paused=false; MOCK.remainMs=0;
+  mockClearRun();
   mockHideBar(); showView('mock'); renderMock(); }
 function mockFinish(auto){
   if(!MOCK.active) return;
-  MOCK.active=false; mockHideBar();
+  if(!MOCK.paused) MOCK.remainMs=Math.max(0,MOCK.deadline-Date.now());
+  MOCK.active=false; MOCK.paused=false; mockHideBar();
   const sid=MOCK.sid; if(!sid||!state[sid]){ showView('mock'); return; }
+  // 未作答直接交卷（白卷）不写入记录，避免 0 分把等级/正确率拉垮
+  const blank=!Object.keys(state[sid].ans||{}).length&&!Object.keys(state[sid].selfScore||{}).length;
+  if(blank||(state[sid].submitted&&!totalOf(state[sid]))){
+    mockClearRun();
+    alert('这一场没有作答，已作废，不计入成绩和正确率。');
+    showView('mock'); renderMock(); return;
+  }
   if(!state[sid].submitted) submitPaper(sid,true);
-  const st=state[sid], usedMin=Math.max(1,Math.round((Date.now()-MOCK.startMs)/60000));
+  const st=state[sid];
+  const usedMin=Math.max(1,Math.round((MOCK.duration*60000-MOCK.remainMs)/60000));
   const full=fullOf(st)||100, total=totalOf(st), pct=Math.round(total/full*100);
   const det=detailOf(st), byType={}; let di=0;
   st.sections.forEach(sec=>sec.questions.forEach(()=>{
@@ -3795,8 +3881,10 @@ function mockFinish(auto){
   const wrongList=det.filter(d=>d.graded&&d.wrong).map(d=>({stem:d.stem,kp:d.kp,type:d.type,ans:d.ans,userAns:d.userAns,explain:d.explain}));
   const result={sid,time:nowStr(),duration:MOCK.duration,usedMin,total,full,pct,byType,wrongList,auto:!!auto};
   const rs=mockResults(); rs.push(result); jset(LS_MOCK_RESULT,rs);
-  try{ localStorage.removeItem(LS_MOCK_RUN); }catch(e){}
+  mockClearRun();
+  MOCK.remainMs=0;
   mockShowResult(rs.length-1); checkAchievements(true);
+  try{ renderAllPanels(); }catch(e){}
 }
 function mockShowResult(idx){
   const r=mockResults()[idx]; if(!r) return;
@@ -3814,13 +3902,37 @@ function mockShowResult(idx){
   h+='<div class="modal-btns"><button class="btn btn-primary" onclick="this.closest(\'.modal-mask\').remove()">完成</button></div></div></div>';
   const wrap=document.createElement('div'); wrap.innerHTML=h; document.body.appendChild(wrap.firstElementChild);
 }
-function mockResume(){
+/* 页面打开时只「恢复成暂停态」，绝不自动开考、不自动交卷：
+   用户点「继续考试」才重新计算 deadline 并开始跑表。 */
+function mockRestore(){
   const run=mockRun(); if(!run) return;
-  if(!SUBJ[run.sid]){ try{ localStorage.removeItem(LS_MOCK_RUN); }catch(e){} return; }
-  MOCK.active=true; MOCK.sid=run.sid; MOCK.duration=run.duration||60; MOCK.startMs=run.startMs; MOCK.deadline=run.deadline;
-  if(Date.now()>=run.deadline){ mockFinish(true); return; }
-  goExam(run.sid); mockStartTimer();
+  if(!SUBJ[run.sid]){ mockClearRun(); return; }
+  // 旧版只存了绝对 deadline，刷新后必然显示成「乱计时」，这类残留直接丢弃
+  if(run.remainMs==null){ mockClearRun(); return; }
+  let left=Number(run.remainMs);
+  if(!isFinite(left)||left<0) left=0;
+  MOCK.active=true; MOCK.paused=true; MOCK.sid=run.sid; MOCK.duration=Number(run.duration)||60;
+  MOCK.startMs=Number(run.startMs)||Date.now(); MOCK.round=run.round; MOCK.remainMs=left;
+  mockPersist();
 }
+function mockContinue(){
+  if(!MOCK.active) return;
+  const sid=MOCK.sid;
+  if(!state[sid]||state[sid].submitted) newPaper(sid,{mode:'mock',scope:'all'});
+  goExam(sid);
+  window.scrollTo({top:0,behavior:'instant'});
+  if(MOCK.remainMs<=0){ mockFinish(true); return; }
+  mockResumeTimer();
+}
+function mockDrop(){
+  if(!confirm('放弃上次没做完的模拟考？当前作答将被清空，且不计成绩。')) return;
+  MOCK.active=false; MOCK.paused=false; MOCK.remainMs=0;
+  mockClearRun();
+  mockHideBar(); renderMock();
+}
+// 切到别的 App / 锁屏 / 关页面：立刻暂停并落盘，回来不会白扣时间
+document.addEventListener('visibilitychange',()=>{ if(document.hidden&&MOCK.active&&!MOCK.paused){ try{ mockPause(); }catch(e){} } });
+window.addEventListener('pagehide',()=>{ if(MOCK.active){ try{ if(!MOCK.paused) MOCK.remainMs=Math.max(0,MOCK.deadline-Date.now()); mockPersist(); }catch(e){} } });
 
 /* ---------- ③ 学习报告 / 周报 ---------- */
 const REPORT_RANGE={offset:0};
@@ -4038,9 +4150,13 @@ function renderKyHome(){
 const _origShowView=showView;
 showView=function(v){
   if(MODAL_VIEWS[v]){ _origShowView(v); return; }   // 弹窗不触发板块切换，留在当前板块
+  // 离开做题页 -> 模考自动暂停（只暂停不交卷），并对非做题页收起浮条
+  if(v!=='subjects'&&MOCK.active&&!MOCK.paused) mockPause();
   const b=boardOfView(v);
   if(b && b!==currentBoard()) applyBoard(b);
   _origShowView(v);
+  if(v==='subjects'){ if(MOCK.active) mockShowBar(); }
+  else { const bar=document.getElementById('mock-bar'); if(bar&&MOCK.active) bar.style.display='none'; }
   if(v==='dash') renderDashboard();
   if(v==='words') renderWords();
   if(v==='pomo') renderPomo();
@@ -4407,7 +4523,7 @@ safeInit('buildSubjectDOM',buildSubjectDOM);
 safeInit('initState',initState);
 safeInit('pomoInit',pomoInit);
 safeInit('studyTicker',startStudyTicker);
-safeInit('mockResume',mockResume);
+safeInit('mockRestore',mockRestore);
 safeInit('applyBoard',function(){ applyBoard(currentBoard()); });
 safeInit('renderAllPanels',renderAllPanels);
 safeInit('switchSubject',function(){ switchSubject(subjIds()[0]); });
@@ -4436,7 +4552,7 @@ Object.assign(window, {state, getProfile, saveProfile, calcLevel, histPct, isVal
   copyPlainCode, syncShareUrl, b64enc, b64dec,
   useRestoreCode, exportBackup, importBackupFile,
   renderSprint, renderMock, renderReport, renderAchieve, sprintItems, examCountdowns, sprintChecks, toggleSprintCheck,
-  mockRun, mockResults, startMock, startMockFor, startMockDefault, mockFinish, mockAbandon, mockResume, mockShowResult, mockPickSub, mockPickDur, mockTypeName, mockDelResult, mockClearResults,
+  mockRun, mockResults, startMock, startMockFor, startMockDefault, mockFinish, mockAbandon, mockRestore, mockContinue, mockDrop, mockPause, mockResumeTimer, mockShowResult, mockPickSub, mockPickDur, mockTypeName, mockDelResult, mockClearResults,
   reportRange, reportData, reportText, reportWeek, achievements, checkAchievements, achvRec,
   ymd,
   accuracyTrend, lineChartSVG, typeRadarData, radarSVG, pomoHeatmapHTML});

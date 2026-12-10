@@ -90,6 +90,22 @@ with sync_playwright() as p:
     check("进入考场后 active", pg.evaluate("MOCK.active") is True)
     check("按所选时长 45 分钟开考", pg.evaluate("MOCK.duration") == 45, pg.evaluate("MOCK.duration"))
     check("倒计时浮层显示", pg.locator("#mock-bar").count() == 1)
+    # 计时只在「进入考场」之后走
+    check("进入考场后开始计时", pg.evaluate("MOCK.active && !MOCK.paused"))
+    check("剩余时间接近所选时长", pg.evaluate("MOCK.remainMs") > 44 * 60000, pg.evaluate("MOCK.remainMs"))
+    # 暂停：计时立刻冻结、写入本地 paused、浮条给「继续」
+    pg.wait_for_timeout(1100)
+    t1 = pg.evaluate("MOCK.remainMs")
+    pg.evaluate("mockPause()"); pg.wait_for_timeout(1400)
+    t2 = pg.evaluate("MOCK.remainMs")
+    check("暂停后计时不再走", abs(t1 - t2) < 1500, f"{t1} -> {t2}")
+    check("暂停状态已落盘", pg.evaluate("mockRun().paused") is True)
+    check("暂停后浮条出现「继续」", "继续" in pg.locator("#mock-bar").inner_text())
+    check("暂停后计时器已停", pg.evaluate("MOCK.timer") is None)
+    # 继续：重新按剩余时间跑表
+    pg.evaluate("mockResumeTimer()"); pg.wait_for_timeout(1200)
+    check("点继续恢复计时", pg.evaluate("!MOCK.paused && MOCK.timer!==null"))
+    check("继续后剩余时间仍在走", pg.evaluate("MOCK.remainMs") < t2 + 60000)
     check("切到做题页", pg.evaluate("currentView") == "subjects")
     check("考试进行中隐藏刷题范围条", pg.evaluate("getComputedStyle(document.querySelector('.scope-switch')).display") == "none")
     # 客观题全答对后交卷
@@ -106,18 +122,45 @@ with sync_playwright() as p:
     pg.evaluate("showView('mock')"); pg.wait_for_timeout(150)
     check("模考历史列表显示记录", pg.locator("#mock-box .mock-rec").count() == 1)
     check("成绩单每条有删除按钮", pg.locator("#mock-box .mock-del").count() == 1)
-    # 删除单条记录
-    pg.evaluate("mockDelResult(0)"); pg.wait_for_timeout(150)
+    # 删除单条记录：连带把做题记录与正确率一起回退
+    log_before = pg.evaluate("(jget(LS.log,{}).s1||[]).length")
+    pg.evaluate("mockDelResult(0)"); pg.wait_for_timeout(200)
     check("删除后记录清零", pg.evaluate("mockResults().length") == 0)
+    check("删除成绩单同时删掉对应做题记录",
+          pg.evaluate("(jget(LS.log,{}).s1||[]).length") == log_before - 1,
+          f"{log_before} -> {pg.evaluate('(jget(LS.log,{}).s1||[]).length')}")
+    acc_after = pg.evaluate("(subjectAccuracy().find(x=>x.sid==='s1')||{total:0,acc:0})")
+    tot_after = pg.evaluate("(jget(LS.log,{}).s1||[]).reduce((a,r)=>a+((r.detail||[]).filter(q=>q.graded).length),0)")
+    check("各科正确率按剩余记录即时重算", acc_after["total"] == tot_after, f'{acc_after} vs {tot_after}')
     # 造两条后再测清空
     pg.evaluate("jset(LS_MOCK_RESULT,[{sid:'s1',time:'a',pct:90,duration:60},{sid:'s1',time:'b',pct:80,duration:60}]); renderMock();")
     pg.wait_for_timeout(120)
     pg.evaluate("mockDelResult(0)"); pg.wait_for_timeout(120)
     check("删除指定索引生效", pg.evaluate("mockResults().length") == 1 and pg.evaluate("mockResults()[0].time") == "b")
-    # 到点自动交卷（模拟 deadline 已过 + 恢复）
-    pg.evaluate("()=>{const st=state.s1; newPaper('s1',{mode:'mock',scope:'all'}); const run={sid:'s1',duration:1,startMs:Date.now()-120000,deadline:Date.now()-60000,round:state.s1.round}; jset(LS_MOCK_RUN,run);}")
-    pg.evaluate("mockResume()"); pg.wait_for_timeout(400)
-    check("过期考试恢复时自动交卷", pg.evaluate("mockResults().length") == 2)
+    # 刷新/重新打开：只恢复成暂停态，不自动开考、不自动交卷、也不偷偷跑表
+    before = pg.evaluate("mockResults().length")
+    pg.evaluate("()=>{newPaper('s1',{mode:'mock',scope:'all'}); jset(LS_MOCK_RUN,{sid:'s1',duration:60,startMs:Date.now()-300000,remainMs:180000,round:state.s1.round,paused:false}); MOCK.active=false; MOCK.paused=false; if(MOCK.timer){clearInterval(MOCK.timer);MOCK.timer=null;} mockRestore();}")
+    check("刷新后恢复为「已暂停」", pg.evaluate("MOCK.active && MOCK.paused") is True)
+    check("恢复时剩余时间原样保留", pg.evaluate("MOCK.remainMs") == 180000, pg.evaluate("MOCK.remainMs"))
+    check("恢复不自动交卷", pg.evaluate("mockResults().length") == before)
+    pg.wait_for_timeout(1300)
+    check("恢复后计时不会自己走", pg.evaluate("MOCK.remainMs") == 180000, pg.evaluate("MOCK.remainMs"))
+    pg.evaluate("showView('mock')"); pg.wait_for_timeout(150)
+    check("模拟考场页出现「继续考试」入口", "继续考试" in pg.locator("#mock-box").inner_text())
+    pg.evaluate("mockContinue()"); pg.wait_for_timeout(300)
+    check("点继续才回到做题页", pg.evaluate("currentView") == "subjects")
+    check("点继续后才重新跑表", pg.evaluate("!MOCK.paused && MOCK.timer!==null"))
+    # 白卷交卷：作废，不产生成绩、不进正确率
+    n0 = pg.evaluate("mockResults().length")
+    pg.evaluate("mockFinish(false)"); pg.wait_for_timeout(300)
+    check("白卷交卷作废不记成绩", pg.evaluate("mockResults().length") == n0)
+    check("白卷后清掉进行中状态", pg.evaluate("mockRun()") is None)
+    # 旧版只存 deadline 的残留：直接丢弃，避免「没点模考却在倒计时」
+    pg.evaluate("()=>{jset(LS_MOCK_RUN,{sid:'s1',duration:60,startMs:Date.now()-60000,deadline:Date.now()+60000,round:1}); MOCK.active=false; MOCK.paused=false; mockRestore();}")
+    check("旧格式残留被丢弃", pg.evaluate("MOCK.active") is False and pg.evaluate("mockRun()") is None)
+    # 前面把模考记录删干净了，补一条普通交卷记录，供后面的报告/成就/趋势用例使用
+    pg.evaluate("()=>{newPaper('s1',{mode:'level',scope:'all'}); const st=state.s1; st.sections.forEach((sec,si)=>sec.questions.forEach((q,qi)=>{if(!q.subjective)st.ans[si+'_'+qi]=q.ans;})); submitPaper('s1',true);}")
+    pg.wait_for_timeout(350)
 
     print("\n==== 3. 学习报告 / 周报 ====")
     r = pg.evaluate("reportData()")
