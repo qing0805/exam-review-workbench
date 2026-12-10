@@ -940,18 +940,39 @@ function getProfile(){
   return p;
 }
 function saveProfile(p){ jset(LS.prof,p); }
-// 每科最近3次平均分决定等级（优先用得分率 pct，兼容旧记录只有 score 的情况）
+// 历史成绩折算成得分率（0-100）：新记录带 pct，旧记录只有 score（按满分100）
+function histPct(x){ if(!x) return 0; if(x.pct!=null) return Number(x.pct)||0; const full=Number(x.full)||100; return Math.round((Number(x.score)||0)/full*100); }
+// 有效成绩：0 分空卷（模拟考没作答就交卷等）不计入等级，避免一次空考把等级打回 L1
+function isValidHist(x){
+  if(!x) return false;
+  return histPct(x)>0;
+}
+// 每科最近3次【有效】成绩的平均分决定等级；空卷不参与
 function calcLevel(sid){
-  const p=getProfile(); const h=p[sid].history||[];
-  if(!h.length) return 1;
-  const recent=h.slice(-3);
-  const avg=recent.reduce((s,x)=>s+(x.pct!=null?Number(x.pct):(x.full?Math.round(Number(x.score)/x.full*100):Number(x.score))),0)/recent.length;
+  const p=getProfile(); const valid=(p[sid].history||[]).filter(isValidHist);
+  if(!valid.length) return 1;
+  const recent=valid.slice(-3);
+  const avg=recent.reduce((s,x)=>s+histPct(x),0)/recent.length;
   if(avg>=85) return 3;
   if(avg>=70) return 2;
   return 1;
 }
-// 历史成绩折算成得分率（0-100）：新记录带 pct，旧记录只有 score（按满分100）
-function histPct(x){ if(!x) return 0; if(x.pct!=null) return Number(x.pct)||0; const full=Number(x.full)||100; return Math.round((Number(x.score)||0)/full*100); }
+// 一次性迁移：清掉历史里的 0 分空卷记录，重算 best / level。
+// 用 fx_prof_clean 标记只跑一次；清完随同一链接云同步，双端一致。
+function cleanZeroHistory(force){
+  if(!force&&jget('fx_prof_clean',0)) return;
+  const p=getProfile(); let changed=false;
+  subjIds().forEach(sid=>{
+    const h=p[sid].history||[]; const kept=h.filter(isValidHist);
+    if(kept.length!==h.length){ p[sid].history=kept; changed=true; }
+  });
+  if(changed){
+    subjIds().forEach(sid=>{ p[sid].best=(p[sid].history||[]).reduce((m,x)=>Math.max(m,histPct(x)),0); });
+    saveProfile(p);
+    refreshLevels();
+  }
+  jset('fx_prof_clean',1);
+}
 function refreshLevels(){
   const p=getProfile(); let changed=false;
   subjIds().forEach(sid=>{ const lv=calcLevel(sid); if(p[sid].level!==lv){ p[sid].level=lv; changed=true; } });
@@ -1968,8 +1989,10 @@ function logRecord(sid,st,replace){
   // 更新档案历史（用于等级）：单刷主观题/开放题时卷面满分不足100，用「得分率」参与等级/最高分，避免被拉低
   const p=getProfile(); const pct=Math.round(rec.total/full*100);
   const best=Math.max(p[sid].best||0,pct);
-  if(replace&&p[sid].history.length) p[sid].history[p[sid].history.length-1]={score:rec.total,full:full,pct:pct,time:rec.time};
-  else p[sid].history.push({score:rec.total,full:full,pct:pct,time:rec.time});
+  if(pct>0){   // 0 分空卷不写入等级档案，避免一次空考把等级打回 L1
+    if(replace&&p[sid].history.length) p[sid].history[p[sid].history.length-1]={score:rec.total,full:full,pct:pct,time:rec.time};
+    else p[sid].history.push({score:rec.total,full:full,pct:pct,time:rec.time});
+  }
   p[sid].best=best; saveProfile(p); refreshLevels();
 }
 
@@ -4072,7 +4095,7 @@ function b64dec(s){
   return new TextDecoder().decode(bytes);
 }
 const SYNC_SKIP=/^fx_sync_/;   // 只跳过同步元数据；未交卷的卷子也上云，做到一半另一台能接着看
-const SYNC_CORE=/^fx_(log|wrong|profile|config|daily|exams|board|mastery|origin_|pomo_|words_|level|sprint|mock|achv)/;
+const SYNC_CORE=/^fx_(log|wrong|profile|config|daily|exams|board|mastery|origin_|pomo_|words_|level|sprint|mock|achv|prof_clean)/;
 function curSlim(v){
   // 卷子精简：去掉拍照原图（体积大）；已交卷的只留完成标记，避免另一台又冒出旧卷子
   try{
@@ -4227,6 +4250,8 @@ function pullSync(quiet){
       syncPullDone=true;
       // 云端数据里可能含旧版本造成的「选项乱序但答案字母错位」记录：落地后立即按文本对齐修复
       try{ if(migrateAnsFix()) changed=true; }catch(e){}
+      // 清理档案历史里的 0 分空卷（云端数据落地后强制清一次，不受本地标记影响）
+      try{ cleanZeroHistory(true); }catch(e){}
       if(changed){
         if(quiet){
           // 前台常驻的设备：不整页刷新（不打断作答），只重绘面板 + 轻提示
@@ -4377,6 +4402,7 @@ initSync();
    只影响那一个面板，不会让整个页面初始化中断（同步已在上面独立启动）。 */
 function safeInit(name,fn){ try{ fn(); }catch(e){ try{ console.warn('[init] '+name,e); }catch(e2){} } }
 safeInit('refreshSUBJ',refreshSUBJ);
+safeInit('cleanZeroHistory',cleanZeroHistory);   // 清理历史 0 分空卷，恢复被误降的等级
 safeInit('buildSubjectDOM',buildSubjectDOM);
 safeInit('initState',initState);
 safeInit('pomoInit',pomoInit);
@@ -4389,7 +4415,7 @@ safeInit('showView',function(){ showView(BOARDS[currentBoard()].home); });
 
 
 // 暴露到 window 便于脚本调用/调试
-Object.assign(window, {state, getProfile, saveProfile, calcLevel, newPaper, renderPaper, submitPaper,
+Object.assign(window, {state, getProfile, saveProfile, calcLevel, histPct, isValidHist, cleanZeroHistory, newPaper, renderPaper, submitPaper,
   logRecord, syncWrong, updateMasteryFromState, ungradedCount, evalQ, getDaily, saveDaily,
   daysLeft, recommendedGoal, saveConfig, getConfig, showView, switchSubject, switchTab,
   renderAllPanels, saveDaily, uid, goExam, goReview, startPaper, openMenu, closeMenu, toggleMenu,
