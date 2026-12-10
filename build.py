@@ -691,6 +691,8 @@ select{font-family:inherit}
 .mock-durs{display:flex;gap:8px}
 .mock-durs .btn{flex:1}
 .mock-durs .btn.on{background:var(--app);color:#fff}
+.mock-custom{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px;color:var(--sub)}
+.mock-custom input{width:80px;border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:14px;font-family:inherit;background:#fff}
 .mock-rec{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);
   border-radius:12px;padding:12px 14px;margin-bottom:8px;font-size:13px}
 .mock-rec-main{flex:1;display:flex;align-items:center;justify-content:space-between;cursor:pointer;min-width:0}

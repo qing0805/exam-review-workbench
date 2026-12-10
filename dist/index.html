@@ -653,6 +653,8 @@ select{font-family:inherit}
 .mock-durs{display:flex;gap:8px}
 .mock-durs .btn{flex:1}
 .mock-durs .btn.on{background:var(--app);color:#fff}
+.mock-custom{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px;color:var(--sub)}
+.mock-custom input{width:80px;border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:14px;font-family:inherit;background:#fff}
 .mock-rec{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);
   border-radius:12px;padding:12px 14px;margin-bottom:8px;font-size:13px}
 .mock-rec-main{flex:1;display:flex;align-items:center;justify-content:space-between;cursor:pointer;min-width:0}
@@ -2874,7 +2876,7 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('[data-board]');
   if(b){ switchBoard(b.dataset.board); return; }
   const v=e.target.closest('[data-view]');
-  if(v){ if(v.dataset.view==='mock'){ startMockDefault(); return; } showView(v.dataset.view); return; }
+  if(v){ showView(v.dataset.view); return; }
   const g=e.target.closest('[data-gosub]');
   if(g){ goExam(g.dataset.gosub); return; }
 });
@@ -3697,19 +3699,25 @@ function mockClearResults(){ if(!mockResults().length) return;
 function mockTypeName(t){ return ({single:'单选题',multiple:'多选题',judge:'判断题',blank:'填空题',short:'简答题',think:'思考题',comprehensive:'综合题',coding:'编程题'})[t]||t; }
 function mockSetupHTML(){
   const rs=mockResults(); let h='<div class="pg-head"><h2>模拟考场</h2><span class="pg-sub">全真计时 · 交卷前不看解析</span></div>';
-  h+='<div class="chart-card"><div class="chart-title">⏱️ 一场模拟考 = 一套完整试卷</div><div class="chart-sub">点下面的科目即开考：当前科目、60 分钟限时，题目和普通整套卷一样，到点自动交卷</div>';
-  h+='<div class="mock-pick">'+subjIds().map(sid=>'<button class="mock-sub" onclick="startMockFor(\''+sid+'\')">▶ '+esc((SUBJ[sid]||{}).short||sid)+'</button>').join('')+'</div>';
-  h+='<div class="mock-note">💡 想换时长？进入考场后可随时交卷；边考边计时，和真实考试一样。</div></div>';
+  const curSid=MOCK_PICK.sid&&SUBJ[MOCK_PICK.sid]?MOCK_PICK.sid:(activeSubj||subjIds()[0]);
+  const curDur=MOCK_PICK.duration||60;
+  h+='<div class="chart-card"><div class="chart-title">⏱️ 开始一场模拟考</div><div class="chart-sub">选科目和时长，进入后倒计时开始，到点自动交卷；题目就是普通整套卷</div>';
+  h+='<div class="mock-pick">'+subjIds().map(sid=>'<button class="mock-sub '+(sid===curSid?'on':'')+'" data-mocksub="'+sid+'" onclick="mockPickSub(\''+sid+'\')">'+esc((SUBJ[sid]||{}).short||sid)+'</button>').join('')+'</div>';
+  h+='<div class="mock-durs">'+[30,60,90].map(m=>'<button class="btn btn-mini '+(m===curDur?'on':'')+'" data-mockdur="'+m+'" onclick="mockPickDur('+m+')">'+m+' 分钟</button>').join('')+'</div>';
+  h+='<div class="mock-custom"><span>自定义时长</span><input type="number" min="5" max="180" value="'+curDur+'" onchange="mockPickDur(this.value)"> <span>分钟</span></div>';
+  h+='<button class="btn btn-primary" style="width:100%;margin-top:14px" onclick="startMock()">▶ 进入考场</button></div>';
   h+='<div class="sec-title">📜 历史成绩单</div>';
   if(!rs.length) h+='<div class="chart-empty">还没有模拟考记录<br>完成一场后这里会显示成绩单</div>';
   else h+=rs.slice().reverse().map((r,i)=>{ const idx=rs.length-1-i;
     return '<div class="mock-rec"><div class="mock-rec-main" onclick="mockShowResult('+idx+')"><div><b>'+esc((SUBJ[r.sid]||{}).short||r.sid)+'</b> · '+esc(r.time)+'</div><div class="mock-rec-score">'+r.pct+'% <small>/ '+r.duration+'分钟</small></div></div><button class="mock-del" onclick="mockDelResult('+idx+')" title="删除这条记录">🗑</button></div>';
   }).join('')+'<button class="btn btn-mini btn-ghost" style="margin-top:8px" onclick="mockClearResults()">清空全部记录</button>';
-  h+='<div class="chart-card" style="margin-top:14px"><div class="chart-title">📏 考场规则</div><div class="chart-sub" style="line-height:1.9;margin:0">① 点科目即进入一套完整试卷，顶部显示倒计时，到点自动交卷；② 交卷前答案解析保持锁定，切回复习大纲可能看到原题答案，请自觉遵守；③ 成绩单含各题型得分、用时、正确率和错题清单，可单独删除或清空。</div></div>';
+  h+='<div class="chart-card" style="margin-top:14px"><div class="chart-title">📏 考场规则</div><div class="chart-sub" style="line-height:1.9;margin:0">① 选好科目和时长进入考场，顶部显示倒计时，到点自动交卷；② 交卷前答案解析保持锁定，切回复习大纲可能看到原题答案，请自觉遵守；③ 中途退出视为放弃，可重新开始；④ 成绩单含各题型得分、用时、正确率和错题清单，可单独删除或清空。</div></div>';
   return h;
 }
-// 点入口直接开考：当前科目、60 分钟，不再经过选科目/选时长设置页
-function startMockFor(sid){ MOCK_PICK.sid=sid; MOCK_PICK.duration=60; startMock(); }
+function mockPickSub(sid){ MOCK_PICK.sid=sid; document.querySelectorAll('[data-mocksub]').forEach(b=>b.classList.toggle('on',b.dataset.mocksub===sid)); }
+function mockPickDur(m){ m=Math.max(5,Math.min(180,parseInt(m)||60)); MOCK_PICK.duration=m;
+  document.querySelectorAll('[data-mockdur]').forEach(b=>b.classList.toggle('on',+b.dataset.mockdur===m)); }
+function startMockFor(sid){ MOCK_PICK.sid=sid; MOCK_PICK.duration=MOCK_PICK.duration||60; startMock(); }
 function startMockDefault(){ const sid=activeSubj||subjIds()[0]; if(!sid){ alert('请先添加科目'); return; } startMockFor(sid); }
 function renderMock(){ const box=document.getElementById('mock-box'); if(box) box.innerHTML=mockSetupHTML(); }
 function startMock(){
@@ -4402,7 +4410,7 @@ Object.assign(window, {state, getProfile, saveProfile, calcLevel, newPaper, rend
   copyPlainCode, syncShareUrl, b64enc, b64dec,
   useRestoreCode, exportBackup, importBackupFile,
   renderSprint, renderMock, renderReport, renderAchieve, sprintItems, examCountdowns, sprintChecks, toggleSprintCheck,
-  mockRun, mockResults, startMock, startMockFor, startMockDefault, mockFinish, mockAbandon, mockResume, mockShowResult, mockTypeName, mockDelResult, mockClearResults,
+  mockRun, mockResults, startMock, startMockFor, startMockDefault, mockFinish, mockAbandon, mockResume, mockShowResult, mockPickSub, mockPickDur, mockTypeName, mockDelResult, mockClearResults,
   reportRange, reportData, reportText, reportWeek, achievements, checkAchievements, achvRec,
   ymd,
   accuracyTrend, lineChartSVG, typeRadarData, radarSVG, pomoHeatmapHTML});
