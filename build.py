@@ -679,6 +679,25 @@ select{font-family:inherit}
 .sp-main span{font-size:11px;color:var(--sub)}
 .sp-goal{font-size:12px;font-weight:800;white-space:nowrap;padding:3px 9px;border-radius:8px;background:var(--c1l);color:var(--c1)}
 .sp-goal.sp-c2{background:#fff4ed;color:#ea580c}.sp-goal.sp-c3{background:#f5f0ff;color:#7c3aed}
+.sp-goal.sp-c4{background:#ecfdf5;color:#059669}
+.sp-sec{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sp-sec .btn{padding:5px 10px;font-size:11.5px;border-radius:9px;flex:none}
+.sp-edit{flex:none;border:none;background:#eef2ff;color:#4f46e5;width:28px;height:28px;border-radius:9px;
+  font-size:13px;cursor:pointer;line-height:1;margin-left:2px}
+.sp-edit:active{transform:scale(.9)}
+.sp-item.custom{background:#faf7ff;border-style:dashed}
+.sp-foot{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.sp-foot .btn{font-size:11.5px;padding:6px 12px}
+.sp-modal{max-width:420px}
+.sp-ed-name{font-size:13px;font-weight:700;color:#1f2733;background:#f5f7fb;border-radius:10px;
+  padding:9px 12px;margin-bottom:12px;line-height:1.5}
+.modal .sp-ed-row{display:flex;align-items:center;gap:9px;margin-bottom:10px;font-size:13px}
+.modal .sp-ed-row>span{flex:none;color:var(--sub);font-size:12px;min-width:56px;font-weight:600}
+.modal .sp-ed-row input{display:block;width:auto;flex:1;min-width:0;border:1px solid var(--line);
+  border-radius:10px;padding:8px 10px;font-size:14px;background:#fff;margin-top:0}
+.modal .sp-ed-row>b{flex:none;font-size:12px;color:var(--sub);font-weight:600;margin:0}
+.sp-unit-in{width:52px!important;flex:none!important;text-align:center;padding:6px 4px!important}
+.sp-ed-tip{font-size:11.5px;color:var(--sub);line-height:1.6;margin:2px 0 12px}
 /* 复习提醒 */
 .remind-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
 .remind-row:last-of-type{border-bottom:none}

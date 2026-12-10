@@ -641,6 +641,25 @@ select{font-family:inherit}
 .sp-main span{font-size:11px;color:var(--sub)}
 .sp-goal{font-size:12px;font-weight:800;white-space:nowrap;padding:3px 9px;border-radius:8px;background:var(--c1l);color:var(--c1)}
 .sp-goal.sp-c2{background:#fff4ed;color:#ea580c}.sp-goal.sp-c3{background:#f5f0ff;color:#7c3aed}
+.sp-goal.sp-c4{background:#ecfdf5;color:#059669}
+.sp-sec{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sp-sec .btn{padding:5px 10px;font-size:11.5px;border-radius:9px;flex:none}
+.sp-edit{flex:none;border:none;background:#eef2ff;color:#4f46e5;width:28px;height:28px;border-radius:9px;
+  font-size:13px;cursor:pointer;line-height:1;margin-left:2px}
+.sp-edit:active{transform:scale(.9)}
+.sp-item.custom{background:#faf7ff;border-style:dashed}
+.sp-foot{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.sp-foot .btn{font-size:11.5px;padding:6px 12px}
+.sp-modal{max-width:420px}
+.sp-ed-name{font-size:13px;font-weight:700;color:#1f2733;background:#f5f7fb;border-radius:10px;
+  padding:9px 12px;margin-bottom:12px;line-height:1.5}
+.modal .sp-ed-row{display:flex;align-items:center;gap:9px;margin-bottom:10px;font-size:13px}
+.modal .sp-ed-row>span{flex:none;color:var(--sub);font-size:12px;min-width:56px;font-weight:600}
+.modal .sp-ed-row input{display:block;width:auto;flex:1;min-width:0;border:1px solid var(--line);
+  border-radius:10px;padding:8px 10px;font-size:14px;background:#fff;margin-top:0}
+.modal .sp-ed-row>b{flex:none;font-size:12px;color:var(--sub);font-weight:600;margin:0}
+.sp-unit-in{width:52px!important;flex:none!important;text-align:center;padding:6px 4px!important}
+.sp-ed-tip{font-size:11.5px;color:var(--sub);line-height:1.6;margin:2px 0 12px}
 /* 复习提醒 */
 .remind-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
 .remind-row:last-of-type{border-bottom:none}
@@ -3655,10 +3674,33 @@ function renderStats(){
    全部数据以 fx_ 前缀存本地并随同一链接云同步
    ============================================================ */
 
-/* ---------- ① 考试倒计时 + 每日冲刺计划 ---------- */
-const LS_SPRINT='fx_sprint_check';
-function sprintChecks(){ return jget(LS_SPRINT,{}); }
-function toggleSprintCheck(key){ const c=sprintChecks(); c[key]=!c[key]; jset(LS_SPRINT,c); renderSprint(); }
+/* ---------- ① 考试倒计时 + 每日冲刺计划（可编辑） ---------- */
+const LS_SPRINT='fx_sprint_check', LS_SPRINT_EDIT='fx_sprint_edit';
+// 勾选按天存：昨天的手动勾选不会带到今天
+function sprintChecks(){
+  const v=jget(LS_SPRINT,null), t=todayStr();
+  if(v&&v.date===t&&v.map&&typeof v.map==='object') return v.map;
+  return {};
+}
+function setSprintChecks(map){ jset(LS_SPRINT,{date:todayStr(),map:map||{}}); }
+/* 清单编辑：{date, goal:{key:n}, hidden:{key:1}, custom:[{id,text,goal,unit,done}]}
+   目标量与「今天不做」按天重置；自定义任务跨天保留（勾选每天清零）。 */
+function sprintEdit(){
+  const t=todayStr(), e=jget(LS_SPRINT_EDIT,null);
+  if(e&&e.date===t&&e.goal&&e.hidden&&Array.isArray(e.custom)) return e;
+  const fresh={date:t,goal:{},hidden:{},custom:((e&&e.custom)||[]).map(c=>({id:c.id,text:c.text,unit:c.unit,goal:c.goal,done:false}))};
+  try{ jset(LS_SPRINT_EDIT,fresh); }catch(err){}
+  return fresh;
+}
+function saveSprintEdit(e){ e.date=todayStr(); jset(LS_SPRINT_EDIT,e); renderSprint(); }
+function spClose(){ document.querySelectorAll('.modal-mask').forEach(m=>m.remove()); }
+function toggleSprintCheck(key){
+  if(key.indexOf('custom|')===0){
+    const ed=sprintEdit(); const c=(ed.custom||[]).find(x=>x.id===key.slice(7));
+    if(c){ c.done=!c.done; saveSprintEdit(ed); } return;
+  }
+  const c=sprintChecks(); c[key]=!c[key]; setSprintChecks(c); renderSprint();
+}
 function examCountdowns(){
   const out=[];
   subjIds().forEach(sid=>{ const c=getExamCfg(sid); if(!c.examDate) return;
@@ -3690,7 +3732,15 @@ function sprintItems(){
         detail:left?('今日 '+sg+' 套，还差 '+left+' 套'):('今日 '+sg+' 套已完成'),
         goal:left,unit:'套',done:left===0}); }
   });
-  return items;
+  // 套用用户编辑：隐藏的剔除、目标量以编辑值为准、自定义任务追加到末尾
+  const ed=sprintEdit();
+  const list=items.filter(x=>!ed.hidden[x.key]);
+  list.forEach(x=>{ const g=ed.goal[x.key];
+    if(g!=null&&g!==''&&isFinite(Number(g))){ x.goal=Math.max(0,Math.round(Number(g))); x.edited=true; } });
+  (ed.custom||[]).forEach(c=>list.push({key:'custom|'+c.id,cid:c.id,custom:true,sid:null,color:'c4',
+    text:c.text,detail:'自定义任务 · 每天保留',
+    goal:Number(c.goal)||0,unit:c.unit||'项',done:!!c.done}));
+  return list;
 }
 function renderSprint(){
   const box=document.getElementById('sprint-box'); if(!box) return;
@@ -3705,15 +3755,78 @@ function renderSprint(){
   }).join('')+'</div>';
   const doneN=items.filter(x=>x.done||checks[x.key]).length;
   const pct=items.length?Math.round(doneN/items.length*100):0;
-  h+='<div class="sec-title">📋 今日冲刺清单</div>';
-  h+='<div class="sprint-prog"><div class="sp-top"><b>今日完成 '+doneN+' / '+items.length+' 项</b><span>'+pct+'%</span></div><div class="tg-bar"><i style="width:'+pct+'%"></i></div><div class="sp-hint">任务完成后自动划掉，无需手动勾选 · 任务量按剩余天数自动分摊</div></div>';
+  const ed=sprintEdit(), hiddenN=Object.keys(ed.hidden||{}).length;
+  h+='<div class="sec-title sp-sec"><span>📋 今日冲刺清单</span><button class="btn btn-mini" onclick="spAddTask()">＋ 添加任务</button></div>';
+  h+='<div class="sprint-prog"><div class="sp-top"><b>今日完成 '+doneN+' / '+items.length+' 项</b><span>'+pct+'%</span></div><div class="tg-bar"><i style="width:'+pct+'%"></i></div><div class="sp-hint">点右侧「改」可改目标量、今天不做、删掉这条；也能添加自己的任务 · 做完自动划掉</div></div>';
   if(!items.length) h+='<div class="sweep-done">🎉 当前没有待攻克任务，保持节奏！<br><button class="btn btn-primary" onclick="goExam(\''+subjIds()[0]+'\')">▶ 去做一套卷</button></div>';
   else h+='<div class="sprint-list">'+items.map(x=>{
     const on=x.done||!!checks[x.key];
-    return '<div class="sp-item '+(on?'done':'')+'" onclick="toggleSprintCheck(\''+x.key+'\')"><div class="sp-check '+(on?'on':'')+'">'+(on?'✓':'')+'</div><div class="sp-main"><b>'+esc((SUBJ[x.sid]||{}).short||x.sid)+' · '+esc(x.text)+'</b><span>'+esc(x.detail)+'</span></div><div class="sp-goal sp-'+x.color+'">'+(on?'✓':x.goal+' '+x.unit)+'</div></div>';
+    const title=x.custom?x.text:((SUBJ[x.sid]||{}).short||x.sid)+' · '+x.text;
+    return '<div class="sp-item '+(on?'done':'')+(x.custom?' custom':'')+'" onclick="toggleSprintCheck(\''+x.key+'\')"><div class="sp-check '+(on?'on':'')+'">'+(on?'✓':'')+'</div><div class="sp-main"><b>'+esc(title)+'</b><span>'+esc(x.detail)+'</span></div><div class="sp-goal sp-'+x.color+'">'+((x.goal||0)>0?(x.goal+' '+x.unit):(on?'✓':'—'))+'</div><button class="sp-edit" onclick="event.stopPropagation();spEditItem(\''+x.key+'\')" title="编辑这条任务">改</button></div>';
   }).join('')+'</div>';
+  if(hiddenN||(ed.custom||[]).length) h+='<div class="sp-foot">'+
+    (hiddenN?'<button class="btn btn-mini btn-ghost" onclick="spRestoreHidden()">↺ 恢复今天不做的 '+hiddenN+' 项</button>':'')+
+    '<button class="btn btn-mini btn-ghost" onclick="spResetToday()">重置今天</button></div>';
   h+='<div class="today-actions" style="margin-top:14px"><button class="btn btn-ghost" onclick="openExamCfg()">⚙ 设置考试日期</button><button class="btn btn-ghost" onclick="showView(\'mock\')">📜 模拟考成绩单</button></div>';
   box.innerHTML=h;
+}
+
+/* ---- 冲刺清单编辑：改目标量 / 今天不做 / 自定义任务 / 重置今天 ---- */
+function spFindItem(key){ return sprintItems().find(x=>x.key===key); }
+function spEditItem(key){
+  const it=spFindItem(key); if(!it) return;
+  const name=it.custom?it.text:((SUBJ[it.sid]||{}).short||it.sid)+' · '+it.text;
+  let h='<div class="modal-mask" onclick="if(event.target===this)this.remove()"><div class="modal sp-modal"><h3>编辑任务</h3>';
+  h+='<div class="sp-ed-name">'+esc(name)+'</div>';
+  h+='<label class="sp-ed-row"><span>今日目标</span><input id="sp-ed-goal" type="number" min="0" max="999" value="'+(it.goal||0)+'"><b>'+esc(it.unit)+'</b></label>';
+  if(it.custom) h+='<label class="sp-ed-row"><span>任务内容</span><input id="sp-ed-text" type="text" maxlength="40" value="'+esc(it.text)+'"></label>';
+  h+='<div class="sp-ed-tip">目标量只安排今天的计划；设成 0 等于今天不安排这条</div>';
+  h+='<div class="modal-btns">'+(it.custom
+    ?'<button class="btn btn-ghost" onclick="spDelCustom(\''+it.cid+'\')">删除任务</button>'
+    :'<button class="btn btn-ghost" onclick="spHideItem(\''+key+'\')">今天不做</button>')+
+    '<button class="btn btn-primary" onclick="spSaveItem(\''+key+'\')">保存</button></div></div></div>';
+  const wrap=document.createElement('div'); wrap.innerHTML=h; document.body.appendChild(wrap.firstElementChild);
+}
+function spSaveItem(key){
+  const gEl=document.getElementById('sp-ed-goal'), tEl=document.getElementById('sp-ed-text');
+  const g=Math.max(0,Math.min(999,Math.round(Number(gEl?gEl.value:0)||0)));
+  const ed=sprintEdit();
+  if(key.indexOf('custom|')===0){
+    const c=(ed.custom||[]).find(x=>x.id===key.slice(7));
+    if(c){ c.goal=g; if(tEl&&tEl.value.trim()) c.text=tEl.value.trim().slice(0,40); if(g===0) c.done=false; }
+  } else ed.goal[key]=g;
+  spClose(); saveSprintEdit(ed);
+}
+function spHideItem(key){ const ed=sprintEdit(); ed.hidden[key]=1; spClose(); saveSprintEdit(ed); }
+function spRestoreHidden(){ const ed=sprintEdit(); ed.hidden={}; saveSprintEdit(ed); }
+function spDelCustom(id){
+  if(!confirm('删除这个自定义任务？')) return;
+  const ed=sprintEdit(); ed.custom=(ed.custom||[]).filter(x=>x.id!==id);
+  spClose(); saveSprintEdit(ed);
+}
+function spAddTask(){
+  let h='<div class="modal-mask" onclick="if(event.target===this)this.remove()"><div class="modal sp-modal"><h3>＋ 添加任务</h3>';
+  h+='<label class="sp-ed-row"><span>任务内容</span><input id="sp-new-text" type="text" maxlength="40" placeholder="例如：背单词 30 个"></label>';
+  h+='<label class="sp-ed-row"><span>今日目标</span><input id="sp-new-goal" type="number" min="1" max="999" value="1"><b><input id="sp-new-unit" class="sp-unit-in" type="text" maxlength="4" value="项"></b></label>';
+  h+='<div class="sp-ed-tip">自定义任务会跨天保留，勾选状态每天清零</div>';
+  h+='<div class="modal-btns"><button class="btn btn-ghost" onclick="spClose()">取消</button><button class="btn btn-primary" onclick="spSaveNew()">添加</button></div></div></div>';
+  const wrap=document.createElement('div'); wrap.innerHTML=h; document.body.appendChild(wrap.firstElementChild);
+}
+function spSaveNew(){
+  const tEl=document.getElementById('sp-new-text'), gEl=document.getElementById('sp-new-goal'), uEl=document.getElementById('sp-new-unit');
+  const t=(tEl?tEl.value:'').trim();
+  if(!t){ alert('先写一下任务内容'); return; }
+  const g=Math.max(1,Math.min(999,Math.round(Number(gEl?gEl.value:1)||1)));
+  const u=((uEl?uEl.value:'项')||'项').trim().slice(0,4)||'项';
+  const ed=sprintEdit(); ed.custom=ed.custom||[];
+  ed.custom.push({id:'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),
+    text:t.slice(0,40),goal:g,unit:u,done:false});
+  spClose(); saveSprintEdit(ed);
+}
+function spResetToday(){
+  if(!confirm('重置今天的冲刺清单？\n勾选状态、目标量、今天不做的设置都会恢复（自定义任务保留）')) return;
+  const ed=sprintEdit(); ed.goal={}; ed.hidden={}; (ed.custom||[]).forEach(c=>c.done=false);
+  setSprintChecks({}); saveSprintEdit(ed);
 }
 
 /* ---------- ② 模拟考场（全真计时） ---------- */
@@ -4551,7 +4664,8 @@ Object.assign(window, {state, getProfile, saveProfile, calcLevel, histPct, isVal
   syncUid, syncCollect, pushSync, pullSync, syncStatusText, openBackup, copyRestoreCode,
   copyPlainCode, syncShareUrl, b64enc, b64dec,
   useRestoreCode, exportBackup, importBackupFile,
-  renderSprint, renderMock, renderReport, renderAchieve, sprintItems, examCountdowns, sprintChecks, toggleSprintCheck,
+  renderSprint, renderMock, renderReport, renderAchieve, sprintItems, examCountdowns, sprintChecks, setSprintChecks, toggleSprintCheck,
+  sprintEdit, saveSprintEdit, spEditItem, spSaveItem, spHideItem, spRestoreHidden, spDelCustom, spAddTask, spSaveNew, spResetToday,
   mockRun, mockResults, startMock, startMockFor, startMockDefault, mockFinish, mockAbandon, mockRestore, mockContinue, mockDrop, mockPause, mockResumeTimer, mockShowResult, mockPickSub, mockPickDur, mockTypeName, mockDelResult, mockClearResults,
   reportRange, reportData, reportText, reportWeek, achievements, checkAchievements, achvRec,
   ymd,
