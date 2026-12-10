@@ -80,9 +80,11 @@ with sync_playwright() as pw:
         st.ans[si+'_'+qi]=q.ans; st.correct[si+'_'+qi]=true;
         if(q.subjective) st.selfScore[si+'_'+qi]=sec.per;
       });});
-      const u=uid(st.sections[0].questions[0]);
       submitPaper('s2');
-      return {u:u, r:(gateRec('s2')[u]||null), total:Object.keys(gateRec('s2')).length};
+      // 交卷后从闯关记录里取一道「刚好被记了 1 遍」的题来验证（避免卷面随机出变式时选不到池内题）
+      const rec=gateRec('s2'), ks=Object.keys(rec);
+      const u=ks.find(function(k){ return rec[k].n===1 && rec[k].ok===true; })||ks[0]||null;
+      return {u:u, r:(u?rec[u]:null), total:ks.length};
     }""")
     check("交卷后闯关遍数+1（从记录重算）",
           rec["r"] is not None and rec["r"]["n"] == 1 and rec["r"]["right"] == 1 and rec["r"]["ok"] is True, rec)

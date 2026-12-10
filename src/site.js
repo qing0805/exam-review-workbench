@@ -525,7 +525,7 @@ function routeCardHTML(sid){
   const nm=(SUBJ[sid]&&SUBJ[sid].short)||sid;
   const status=g.unlocked?'<span style="color:#16a34a">✅ 开放题已解锁</span>'
     :'<span style="color:#b45309">🔒 开放题未解锁</span>';
-  const subTxt='主观题（选择/判断）练满 '+OPEN_NEED+' 遍：'+g.done+' / '+g.all+' 道';
+  const subTxt='主观题（就是选择/判断题）每道做满 '+OPEN_NEED+' 遍：'+g.done+' / '+g.all+' 道';
   const accTxt='累计正确率 '+Math.round(g.acc*100)+'%（需 ≥'+Math.round(OPEN_ACC*100)+'%）';
   const barColor=g.unlocked?'#16a34a':(g.roundsDone&&!g.accOK?'#f59e0b':'#2563eb');
   const rfTxt=rf.all
@@ -806,7 +806,7 @@ function renderPaper(sid){
         : '<span class="lv-badge" style="background:'+TIERS[lv].color+'">L'+lv+' '+TIERS[lv].name+'</span>');
   let tip;
   if(scope==='subj'){
-    tip='✍️ 只刷主观题（选择/判断）· 原题复考、选项乱序 · 练满 '+OPEN_NEED+' 遍且正确率≥'+Math.round(OPEN_ACC*100)+'% 解锁开放题';
+    tip='✍️ 只刷主观题（选择/判断）· 原题复考、选项乱序 · 每道做满 '+OPEN_NEED+' 遍且累计正确率≥'+Math.round(OPEN_ACC*100)+'% 解锁开放题';
   }else if(scope==='open'){
     tip='📖 只刷开放题（填空/简答/思考/综合/编程）· 主观题已达标解锁';
   }else{
@@ -900,7 +900,7 @@ function sweepHTML(sid){
   h+=sweepModeTabs(sid);
   if(reinf){
     h+='<div class="paper-toolbar"><div><div class="paper-title">🔁 错题巩固 · '+esc((SUBJ[sid]&&SUBJ[sid].short)||sid)+'</div>'+
-      '<div class="paper-tip">只练通刷时做错的题 · 连对 '+REINF_NEED+' 次才攻克 · 一轮刷完接着下一轮，只留没攻克的 · 中途答错归零</div></div>'+
+      '<div class="paper-tip">只练通刷时做错的题 · 连对 '+REINF_NEED+' 次才攻克 · 一轮刷完接着下一轮，只留没攻克的 · 答对自动跳，答错停留</div></div>'+
       '<div class="paper-btns"><button class="btn btn-ghost" onclick="switchSweepMode(\''+sid+'\',\'all\')">← 全部通刷</button>'+
       '<button class="btn btn-change" onclick="switchScope(\''+sid+'\',\'all\')">回到套卷考</button></div></div>';
     h+='<div class="route-card"><div class="route-top"><b>📊 本科巩固进度</b><span id="sweep-top-'+sid+'">已攻克 '+rf.mastered+' / '+rf.all+' 道</span></div>'+
@@ -909,7 +909,7 @@ function sweepHTML(sid){
       '<div class="gc-tip">连对 '+REINF_NEED+' 次才移出；中途答错归零。记录刷新保留，不计入套卷成绩、每日任务和卷号。</div></div>';
   }else{
     h+='<div class="paper-toolbar"><div><div class="paper-title">🎯 通刷客观题 · '+esc((SUBJ[sid]&&SUBJ[sid].short)||sid)+'</div>'+
-      '<div class="paper-tip">选择/判断题逐题过一遍 · 选完立即判分看解析 · 不强制，随时可切回套卷考</div></div>'+
+      '<div class="paper-tip">选择/判断题逐题过一遍 · 选完立即判分 · 答对自动跳下一题，答错停留看解析</div></div>'+
       '<div class="paper-btns"><button class="btn btn-change" onclick="switchScope(\''+sid+'\',\'all\')">← 回到套卷考</button></div></div>';
     h+='<div class="route-card"><div class="route-top"><b>📊 本科通刷进度</b><span id="sweep-top-'+sid+'">'+st.done+' / '+st.all+' 道</span></div>'+
       '<div class="gc-bar"><i id="sweep-bar-'+sid+'" style="width:'+st.pct+'%"></i></div>'+
@@ -1002,6 +1002,18 @@ function sweepSubmit(sid){
   }
   const allDone=ss.mode==='reinf'?reinfStat(sid).pending===0:sweepStat(sid).done===sweepStat(sid).all;
   if(allDone){ renderPaper(sid); window.scrollTo({top:0,behavior:'smooth'}); }
+  // 答对就自动跳下一题；答错停在原地看解析，点「下一题」才走。轮末/通关不自动跳
+  if(ok&&!allDone&&ss.idx<ss.list.length-1){
+    const at=ss.idx, tk=(ss.tk=(ss.tk||0)+1);
+    clearTimeout(ss.autoT);
+    ss.autoT=setTimeout(function(){
+      const cur=sweepSession[sid];
+      if(!cur||cur!==ss||!cur.checked||cur.idx!==at||cur.tk!==tk) return;   // 已手动切题/重做则放弃
+      if(cur.idx+1>=cur.list.length) return;
+      cur.idx=cur.idx+1; sweepRestore(sid); renderPaper(sid); sweepFocusCard(sid);
+    },800);
+    if(fb) fb.insertAdjacentHTML('beforeend','<div class="sf-auto">→ 答对了，自动进入下一题 · 想细看解析可点「上一题」回来</div>');
+  }
   // 判分后不滚动页面：题目卡片停在原位，反馈直接展开在选项下方（避免“选完就跳”）
   renderAllPanels();
 }
@@ -1033,6 +1045,7 @@ function sweepFocusCard(sid){
 }
 function sweepGo(sid,dir){
   const ss=sweepSession[sid]; if(!ss||!ss.list.length) return;
+  ss.tk=(ss.tk||0)+1; clearTimeout(ss.autoT);      // 手动切题 → 取消上一次「答对自动跳」
   // 巩固刷到本轮最后一题再点下一题：直接把没攻克的题组成下一轮，接着刷
   if(dir>0&&ss.idx>=ss.list.length-1&&ss.mode==='reinf'&&reinfNextRound(sid)){
     renderPaper(sid); sweepFocusCard(sid); renderAllPanels(); return;
@@ -1043,6 +1056,7 @@ function sweepGo(sid,dir){
 }
 function sweepNextUndone(sid){
   const ss=sweepSession[sid]; if(!ss) return;
+  ss.tk=(ss.tk||0)+1; clearTimeout(ss.autoT);
   const reinf=ss.mode==='reinf';
   const rec=reinf?reinfRec(sid):sweepRec(sid);
   for(let k=1;k<=ss.list.length;k++){
@@ -1056,6 +1070,7 @@ function sweepNextUndone(sid){
 }
 function sweepRedo(sid){
   const ss=sweepSession[sid]; if(!ss) return;
+  ss.tk=(ss.tk||0)+1; clearTimeout(ss.autoT);
   const q=ss.list[ss.idx], k=uid(q);
   if(ss.mode==='reinf'){
     const rr=reinfRec(sid); delete rr[k]; jset(LS_REINF(sid),rr);
@@ -1130,9 +1145,9 @@ function scopeOpenGuard(sid){
   const g=subjGateState(sid);
   if(g.unlocked) return false;
   let why=[];
-  if(!g.roundsDone) why.push('还有 '+(g.all-g.done)+' 道主观题没练满 '+OPEN_NEED+' 遍');
+  if(!g.roundsDone) why.push('还有 '+(g.all-g.done)+' 道选择/判断题没做满 '+OPEN_NEED+' 遍');
   if(!g.accOK) why.push('主观题累计正确率 '+Math.round(g.acc*100)+'% 未达 '+Math.round(OPEN_ACC*100)+'%');
-  alert('开放题还没解锁，先把主观题（选择/判断）吃透：\n· '+why.join('\n· ')+'\n\n当前进度：练满 '+g.done+'/'+g.all+' 道 · 正确率 '+Math.round(g.acc*100)+'%');
+  alert('开放题还没解锁，先把主观题（选择/判断，机器判分）吃透：\n· '+why.join('\n· ')+'\n\n当前进度：做满 '+OPEN_NEED+' 遍的 '+g.done+'/'+g.all+' 道 · 累计正确率 '+Math.round(g.acc*100)+'%');
   return true;
 }
 function switchScope(sid,scope){
@@ -1169,7 +1184,7 @@ function jumpScope(sid,scope){
   goExam(sid);
   window.scrollTo({top:0,behavior:'smooth'});
 }
-function wrongDrill(sid){ if(gateGuard(sid)) return; const w=jget(LS.wrong,{}); const wd=w[sid]; if(!wd||!(wd.items||[]).length){ alert('错题本为空——先做一套并交卷。'); return; } if(!confirm('围绕你的错题知识点抽取变式题（换汤不换药）组卷？')) return; newPaper(sid,{mode:'wrong'}); goExam(sid); window.scrollTo({top:0,behavior:'smooth'}); }
+function wrongDrill(sid){ if(gateGuard(sid)) return; if(!wrongItemsOf(sid,wrongLogStats()).length){ alert('错题本为空——先做一套并交卷。'); return; } if(!confirm('围绕你的错题知识点抽取变式题（换汤不换药）组卷？')) return; newPaper(sid,{mode:'wrong'}); goExam(sid); window.scrollTo({top:0,behavior:'smooth'}); }
 function drillKps(sid,kpsStr){ if(gateGuard(sid)) return; const kps=kpsStr.split('|'); if(!confirm('针对这 '+kps.length+' 个薄弱点变式再考？')) return; newPaper(sid,{mode:'drill',kps}); goExam(sid); window.scrollTo({top:0,behavior:'smooth'}); }
 function redoPaper(sid){ if(!confirm('重做本卷？题干不变，单选/多选的选项顺序和答案字母会重新打乱，作答清空。')) return; const st=state[sid];
   st.sections.forEach(sec=>{ if(sec.type==='single'||sec.type==='multiple') sec.questions=sec.questions.map(q=>shuffleChoices(q,sec.type)); });
@@ -1409,6 +1424,15 @@ function rebuildMasteryOnce(force){
   subjIds().forEach(sid=>recomputeMastery(sid));
   jset('fx_kp_v2',1);
 }
+// 一次性清理：旧版本删记录时没连带删错题本，按现有记录重建一次，残留错题一并清掉
+function pruneWrongOnce(force){
+  if(!force&&jget('fx_wrong_v1',0)) return;
+  const log=jget(LS.log,{});
+  const n=Object.keys(log).reduce((a,k)=>a+((log[k]||[]).length),0);
+  if(!n) return;                      // 没有记录：不动，避免把云端尚未落地的错题清空
+  subjIds().forEach(sid=>{ try{ rebuildWrongBook(sid); }catch(e){} });
+  jset('fx_wrong_v1',1);
+}
 /* 同一道题反复错是常态：做对一次不再直接删掉，而是累计「连续做对」，
    连对 2 次才归到「已巩固」。历史错次以 fx_log 做题记录为准（见 wrongLogStats）。 */
 function syncWrong(sid,st){
@@ -1502,8 +1526,8 @@ function examBadgeText(){
 }
 function renderChrome(){
   const tb=document.getElementById('tb-exam'); if(tb) tb.textContent=examBadgeText();
-  const mb=document.getElementById('mb-wrong'); if(mb){ const w=jget(LS.wrong,{});
-    const n=subjIds().reduce((a,s)=>a+((w[s]||{}).items||[]).length,0);
+  const mb=document.getElementById('mb-wrong'); if(mb){
+    const n=wrongCount();
     mb.textContent=n>99?'99+':n; mb.style.display=n?'flex':'none'; }
 }
 function renderTabsBadge(){
@@ -1726,7 +1750,7 @@ function wrongItemsOf(sid,stats){
       checklist:q.checklist||[],type:q.type,userAns:q.userAns,time:r.time||'',round:r.round};
   }));
   const idx=bankIndexOf(sid);
-  return Object.values(map).map(it=>{
+  return Object.values(map).filter(it=>stats[sid+'|'+it.id]).map(it=>{   // 记录里已没有的错题不再显示
     const st=stats[sid+'|'+it.id]||{times:0,streak:0,rounds:[]}, bq=idx[it.id]||{};
     const streak=Number(st.streak)||0;
     return Object.assign({},it,{
@@ -1738,6 +1762,12 @@ function wrongItemsOf(sid,stats){
       ans:(it.ans||bq.ans||''),explain:(it.explain||bq.explain||'')
     });
   });
+}
+// 错题本真实条数（只算还能在剩余做题记录里找到作答的题），角标与空态判断都用它
+function wrongCount(){
+  const stats=wrongLogStats(); let n=0;
+  subjIds().forEach(sid=>{ n+=wrongItemsOf(sid,stats).length; });
+  return n;
 }
 function wrongMemo(it){
   const clean=s=>String(s==null?'':s).replace(/<[^>]+>/g,'').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').trim();
@@ -1954,7 +1984,7 @@ function openHelp(){
       '<b>② 三级难度</b><br>初次练习 L1 只用题库基础题（不含变式）；分数提高后自动混入「换汤不换药」变体题。<br><br>'+
       '<b>📌 题目来源</b><br>Spark / 神经网络约八成题目逐字取自你资料库的试卷与习题；大数据采集学科的题是按《期末复习提纲》知识点和考前自查清单编写的（原资料本身是提纲，没有现成选择题）。全部考点均来自你的资料，未引入资料外内容。<br><br>'+
       '<b>🚀 通刷客观题 + 错题巩固（建议先做）</b><br>做题页顶部「通刷客观题」：把这一科的<b>所有选择题 + 判断题</b>按原题逐道过一遍，一屏一题，选完立刻判分、显示正确答案和解析。「全部通刷 / 错题巩固」两个子标签可切换：<b>错题巩固</b>自动把通刷里做错的题单独拿出来再练，<b>连续答对 2 次才攻克移出，中途答错次数归零</b>，直到全部连对 2 次。进度按科单独保存、刷新不丢，可「跳到未攻克 / 再做一次 / 重置」。这是<b>引导模式，不强制</b>：不影响套卷成绩、每日任务和卷号，随时能切回套卷考。首页每科也有「🔁 巩固错题」快捷入口。<br><br>'+
-      '<b>🎯 刷题范围（每科单独选，三科通用）</b><br>做题页顶部四档：<b>通刷客观题</b>／<b>整体刷</b>（整卷）／<b>只刷主观题</b>（选择+判断，机器判分）／<b>只刷开放题</b>（填空/简答/思考/综合/编程）。首页每科还有「🎯 通刷客观题 / ✍️ 刷主观题 / 📖 刷开放题 / 🎲 整体刷」快捷入口，点了直接进。<br><b>学习路线</b>：先刷各科主观题，<b>每道题练满 2 遍且累计正确率 ≥80%</b>，才解锁「只刷开放题」；没达标时按钮带 🔒，点它会告诉你还差几道、正确率差多少。删掉做题记录后进度自动回退、重新锁定。<b>单刷某一范围时卷面满分按该部分累加（可能不足 100），等级和最高分改按「得分率」算</b>，不会被低分卷拉低等级。<br><br>'+
+      '<b>🎯 刷题范围（每科单独选，三科通用）</b><br>做题页顶部四档：<b>通刷客观题</b>／<b>整体刷</b>（整卷）／<b>只刷主观题</b>（选择+判断，机器判分）／<b>只刷开放题</b>（填空/简答/思考/综合/编程）。首页每科还有「🎯 通刷客观题 / ✍️ 刷主观题 / 📖 刷开放题 / 🎲 整体刷」快捷入口，点了直接进。<br><b>学习路线</b>：先刷各科主观题（这里指选择/判断题，机器判分），<b>同一道题至少做 2 遍（累计作答 2 次）且累计正确率 ≥80%</b>，才解锁「只刷开放题」；没达标时按钮带 🔒，点它会告诉你还差几道、正确率差多少。删掉做题记录后进度自动回退、重新锁定。<b>单刷某一范围时卷面满分按该部分累加（可能不足 100），等级和最高分改按「得分率」算</b>，不会被低分卷拉低等级。<br><br>'+
       '<b>🔀 选项乱序 + 开放题变式</b><br>选择/判断题永远只做资料库原题，但<b>选项顺序每次随机重排，正确答案字母也跟着变</b>（题干和知识点不变），防止死记字母位置。<b>开放题</b>另有一套「原题做满 3 遍才解锁换汤不换药变式」的机制：解锁后按客观题累计正确率决定变式比例（正确率越高，变式越多）。<br><br>'+
       '<b>⑥ 六大拓展功能</b><br>'+
       '<b>🚀 每日冲刺计划</b>：菜单进入，按各科考试剩余天数自动分摊出今日任务清单（通刷 / 巩固 / 主观题 / 套卷），点一下勾选完成，进度实时；顶部列出所有考试倒计时。<br>'+
@@ -3993,6 +4023,7 @@ function safeInit(name,fn){ try{ fn(); }catch(e){ try{ console.warn('[init] '+na
 safeInit('refreshSUBJ',refreshSUBJ);
 safeInit('cleanZeroHistory',cleanZeroHistory);   // 清理历史 0 分空卷，恢复被误降的等级
 safeInit('rebuildMastery',rebuildMasteryOnce);    // 旧版漏统计客观题，按记录重建知识点熟练度
+safeInit('pruneWrong',pruneWrongOnce);            // 旧版删记录没连带删错题本，按剩余记录重建一次
 safeInit('buildSubjectDOM',buildSubjectDOM);
 safeInit('initState',initState);
 safeInit('pomoInit',pomoInit);
@@ -4030,4 +4061,5 @@ Object.assign(window, {state, getProfile, saveProfile, calcLevel, histPct, isVal
   mockRun, mockResults, startMock, startMockFor, startMockDefault, mockFinish, mockAbandon, mockRestore, mockContinue, mockDrop, mockPause, mockResumeTimer, mockShowResult, mockPickSub, mockPickDur, mockTypeName, mockDelResult, mockClearResults,
   reportRange, reportData, reportText, reportWeek, achievements, checkAchievements, achvRec,
   ymd,
-  accuracyTrend, lineChartSVG, typeRadarData, radarSVG, pomoHeatmapHTML, setHeatScope, heatDays, HEAT_TABS, rebuildMasteryOnce, recomputeMastery});
+  accuracyTrend, lineChartSVG, typeRadarData, radarSVG, pomoHeatmapHTML, setHeatScope, heatDays, HEAT_TABS, rebuildMasteryOnce, recomputeMastery,
+  pruneWrongOnce, wrongCount, wrongItemsOf, wrongLogStats, rebuildWrongBook, rebuildHistoryFromLog});
