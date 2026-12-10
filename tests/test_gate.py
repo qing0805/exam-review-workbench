@@ -56,7 +56,7 @@ with sync_playwright() as pw:
     check("s2 主观题闯关池/客观题复考池 > 0", r["subjPool"] > 0 and r["objPool"] > 0,
           (r["subjPool"], r["objPool"]))
     check("初始未解锁", not r["s2"]["unlocked"])
-    check("首页显示三科学习路线卡", r["dashCard"] == 3 and r["dashBtn"] >= 12, (r["dashCard"], r["dashBtn"]))
+    check("首页显示三科学习路线卡", r["dashCard"] == 3 and r["dashBtn"] >= 15, (r["dashCard"], r["dashBtn"]))
     objVar = sum(1 for t in OBJ for v in r["byType"].get(t, []) if v)
     chkObj = [v for t in OBJ for v in r["byType"].get(t, [])]
     check("未解锁：客观题 0 道变式", len(chkObj) > 0 and objVar == 0, "客观%d题" % len(chkObj))

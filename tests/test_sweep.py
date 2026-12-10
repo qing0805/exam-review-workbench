@@ -39,7 +39,7 @@ with sync_playwright() as p:
     print("\n== 1. 入口 ==")
     btns = pg.locator("#paper-s2 .scope-btn").all_inner_texts()
     ck("试卷页四档含通刷客观题", len(btns) == 4 and "通刷客观题" in btns[0], btns)
-    ck("首页每科有通刷入口", pg.locator('#dash-box .route-actions .btn-mini').count() == 12,
+    ck("首页每科有通刷入口", pg.locator('#dash-box .route-actions .btn-mini').count() == 15,
        pg.locator('#dash-box .route-actions .btn-mini').count())
     ck("首页路线卡显示通刷进度", "客观题通刷" in pg.locator("#dash-box .route-card").first.inner_text())
 

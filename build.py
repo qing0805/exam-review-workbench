@@ -667,6 +667,15 @@ select{font-family:inherit}
 .sweep-foot{margin:12px 0 26px;text-align:center}
 .sweep-done{margin:14px 0;padding:14px;border-radius:12px;background:linear-gradient(135deg,#ecfdf5,#f0fdf4);
   border:1px solid #a7f3d0;color:#065f46;font-size:13px;font-weight:800;line-height:2;text-align:center}
+/* 通刷内部子标签：全部通刷 / 错题巩固 */
+.sw-mode-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 2px;padding:6px 8px;
+  background:#f8fafc;border:1px solid var(--line);border-radius:11px}
+.sw-mode-btn{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:8px;
+  padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer}
+.sw-mode-btn:active{transform:scale(.97)}
+.sw-mode-btn.on{background:linear-gradient(135deg,#0891b2,#0e7490);color:#fff;border-color:transparent}
+.sw-mode-hint{margin-left:auto;font-size:11px;color:var(--sub)}
+.sf-streak{margin-top:8px;padding-top:7px;border-top:1px dashed rgba(0,0,0,.08);font-size:12px;font-weight:800;color:#0e7490}
 """
 
 # ---------- HTML 结构 ----------

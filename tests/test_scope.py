@@ -76,13 +76,14 @@ with sync_playwright() as pw:
       gate: subjGateState('s2'),
       dashRoute: document.querySelectorAll('#dash-box .route-card').length,
       dashBtn: document.querySelectorAll('#dash-box .route-actions .btn-mini').length,
-      lockedBtn: document.querySelectorAll('#dash-box .route-actions .btn-mini[disabled]').length
+      lockedBtn: document.querySelectorAll('#dash-box .route-actions .btn-mini[disabled]').length,
+      lockedOpen: [...document.querySelectorAll('#dash-box .route-actions .btn-mini[disabled]')].filter(b=>b.textContent.indexOf('刷开放题')>=0).length
     })""")
     check("默认整体刷", r["scope"] == "all", r["scope"])
     check("整体卷含主观题+开放题", "single" in r["types"] and "short" in r["types"], r["types"])
     check("整体卷满分 100", r["full"] == 100, r["full"])
-    check("首页三科路线卡 + 每科四个入口", r["dashRoute"] == 3 and r["dashBtn"] == 12, (r["dashRoute"], r["dashBtn"]))
-    check("未解锁时首页开放题入口置灰", r["lockedBtn"] == 3, r["lockedBtn"])
+    check("首页三科路线卡 + 每科五个入口", r["dashRoute"] == 3 and r["dashBtn"] == 15, (r["dashRoute"], r["dashBtn"]))
+    check("未解锁时首页开放题入口置灰", r["lockedOpen"] == 3, r)
 
     p.evaluate("goExam('s2')")
     p.wait_for_timeout(600)
