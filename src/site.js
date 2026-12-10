@@ -1307,6 +1307,51 @@ function stripTombstoned(sid,arr){
   const t=tombstones();
   return (arr||[]).filter(r=>!t[delTombKey(sid,r)]);
 }
+/* 删除记录后的「连带回退」：做题记录是唯一事实来源，
+   档案历史（等级/最高分）、错题本、知识点熟练度、卷号都按剩余记录整体重建，
+   删一套就全部跟着退回一套，删光就回到第 1 套。 */
+// ① 档案历史 + 最高分：按剩余记录按时间重排，0 分空卷不进等级档案
+function rebuildHistoryFromLog(sid){
+  const p=getProfile();
+  const recs=stripTombstoned(sid,(jget(LS.log,{})[sid]||[])).slice()
+    .sort((a,b)=>String((a&&a.time)||'').localeCompare(String((b&&b.time)||'')));
+  const hist=[]; let best=0;
+  recs.forEach(r=>{
+    const full=Number(r.full)||100, total=Number(r.total)||0, pct=Math.round(total/full*100);
+    if(pct<=0) return;                              // 空卷 0 分不写档案（与 logRecord 同口径）
+    hist.push({score:total,full:full,pct:pct,time:r.time||''});
+    if(pct>best) best=pct;
+  });
+  p[sid]=p[sid]||{level:1,best:0,history:[],kp:{}};
+  p[sid].history=hist; p[sid].best=best;
+  saveProfile(p); refreshLevels();
+}
+// ② 错题本：按剩余记录重放「答错收录 / 答对累计连对」，
+//    记录里已经找不到的错题整条移除（连对次数、反复错、已巩固状态一起重算）
+function rebuildWrongBook(sid){
+  const recs=stripTombstoned(sid,(jget(LS.log,{})[sid]||[])).slice()
+    .sort((a,b)=>String((a&&a.time)||'').localeCompare(String((b&&b.time)||'')));
+  const map={}, kpSet=new Set();
+  recs.forEach(r=>{
+    (((r&&r.detail)||[])).forEach(q=>{
+      if(!q||!q.graded) return;
+      const id=uid({stem:q.stem}); if(!id) return;
+      const old=map[id], t=r.time||'';
+      if(q.wrong){
+        map[id]=Object.assign({},old||{},{id,stem:q.stem,ans:q.ans,explain:q.explain,kp:q.kp,src:q.src,
+          checklist:q.checklist,type:q.type,userAns:q.userAns,time:t,round:r.round,
+          times:(Number(old&&old.times)||0)+1,streak:0,cleared:false,lastWrong:t});
+        if(q.kp) kpSet.add(q.kp);
+      }else if(old){                                // 做对不删，累计连对，连对 2 次算已巩固
+        old.streak=(Number(old.streak)||0)+1; old.lastRight=t; old.cleared=old.streak>=2;
+      }
+    });
+  });
+  const w=jget(LS.wrong,{});
+  if(!Object.keys(map).length) delete w[sid];
+  else w[sid]={kps:Array.from(kpSet),items:Object.values(map)};
+  jset(LS.wrong,w);
+}
 function delRecord(sid,idx){
   const log=jget(LS.log,{});
   const arr=log[sid]||[];
@@ -1315,13 +1360,18 @@ function delRecord(sid,idx){
   if(!confirm('确定删除这套记录吗？\n（'+shortName(sid)+' 第'+rec.round+'套 · '+rec.total+' 分 · '+rec.time+'）\n删除后该套成绩不再计入进度与统计，无法恢复。')) return;
   addTombstones([delTombKey(sid,rec)]);
   arr.splice(idx,1); log[sid]=arr; jset(LS.log,log);
-  // 同步删除档案历史里的对应成绩，等级/最高分随之重算
-  const p=getProfile();
-  const hi=p[sid].history.findIndex(x=>x.time===rec.time&&Number(x.score)===Number(rec.total));
-  if(hi>=0) p[sid].history.splice(hi,1);
-  p[sid].best=p[sid].history.reduce((m,x)=>Math.max(m,histPct(x)),0);
-  saveProfile(p); refreshLevels();
-  recomputeMastery(sid);   // 熟练度同步重算（按剩余记录）
+  // 等级/最高分、错题本、熟练度全部按剩余记录重算
+  rebuildHistoryFromLog(sid);
+  rebuildWrongBook(sid);
+  recomputeMastery(sid);
+  // 卷号回退：下一套 = 剩余套数 + 1（删一套退回一套，删光回到第 1 套）
+  try{
+    const nr=nextRoundOf(sid), cur=state[sid];
+    if(cur){
+      if(cur.submitted){ newPaper(sid,{mode:'level'}); renderPaper(sid); }  // 已交卷：直接换回落后的新卷
+      else if(cur.round!==nr){ cur.round=nr; jset(LS.cur(sid),cur); renderPaper(sid); }
+    }
+  }catch(e){}
   // 闯关进度 gateRec 已改为从做题记录实时重算，随删除自动回退
   // 删除的是今天的卷：回退今日任务进度（题数与套数）
   if(String(rec.time||'').indexOf(todayStr())===0){
@@ -3722,6 +3772,7 @@ function pullSync(quiet){
     // 云端记录比本机多（另一台设备刚交卷 / 服务端合并了两边记录）时，即便时间戳不新也要拉回
     if(Number(j.ts)>syncLocalTs()||(cloudHas&&!localHas)||cloudN>localN){
       let changed=false;
+      let logDirty=false;      // 云端记录变化（含被墓碑剔除）→ 落地后按剩余记录重建错题本/等级档案
       try{
         const keepAI=localStorage.getItem(LS.ai);
         // 删除同步：先合并云端墓碑，再把云端的做题记录按墓碑剔除，避免已删记录被另一台设备同步回来
@@ -3757,6 +3808,7 @@ function pullSync(quiet){
                 });
                 v=JSON.stringify(o);
                 if(touched&&typeof window!=='undefined'){ /* 已按墓碑剔除 */ }
+                if(localStorage.getItem('fx_log')!==v) logDirty=true;
               }catch(e){}
             }
             // 本机已开始作答的卷子不被另一台覆盖（不打断答题）；还没答的空白卷子可以直接换成另一台那套
@@ -3787,6 +3839,8 @@ function pullSync(quiet){
       try{ cleanZeroHistory(true); }catch(e){}
       // 云端记录落地后重建知识点熟练度（旧版漏统计客观题，重算一次补齐）
       try{ rebuildMasteryOnce(true); }catch(e){}
+      // 记录有增删（含被墓碑剔除）→ 错题本、等级档案/最高分按剩余记录整体重建
+      if(logDirty){ try{ subjIds().forEach(sid=>{ rebuildWrongBook(sid); rebuildHistoryFromLog(sid); }); changed=true; }catch(e){} }
       if(changed){
         if(quiet){
           // 前台常驻的设备：不整页刷新（不打断作答），只重绘面板 + 轻提示
