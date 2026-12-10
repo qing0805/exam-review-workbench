@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
-"""验证六大拓展功能：
-  ① 考试倒计时 + 每日冲刺计划  ② 模拟考场（全真计时）
+"""验证拓展功能（调整后）：
+  ① 考试倒计时 + 每日冲刺计划（完成任务自动划掉）
+  ② 模拟考场（点入口直接开考、成绩单可删除）
   ③ 学习报告 / 周报            ④ 成就系统 + 连续打卡
-  ⑤ 复习提醒（本地通知配置）    ⑥ 数据看板升级（趋势折线/题型雷达/番茄热力图）
+  ⑤ 数据看板升级（趋势折线/题型雷达/番茄热力图）
+  注：复习提醒功能已按需求移除。
 """
 from playwright.sync_api import sync_playwright
 import os
@@ -60,18 +62,25 @@ with sync_playwright() as p:
     check("冲刺清单有任务项", len(items) >= 1, len(items))
     check("任务项结构完整", all("key" in x and "goal" in x and "unit" in x for x in items))
     check("冲刺清单 DOM 渲染", pg.locator("#sprint-box .sp-item").count() == len(items))
-    # 勾选反馈
+    check("任务项带自动完成判定 done 字段", all("done" in x for x in items))
+    # 手动勾选兜底
     k = items[0]["key"]
     pg.evaluate(f"toggleSprintCheck('{k}')"); pg.wait_for_timeout(120)
     check("勾选后写入本地", pg.evaluate(f"sprintChecks()['{k}']") is True)
-    pg.evaluate(f"toggleSprintCheck('{k}')"); pg.wait_for_timeout(120)
-    check("再次点击取消勾选", pg.evaluate(f"sprintChecks()['{k}']") is not True)
+    # 完成自动划掉：造一条通刷记录使通刷项 done=true
+    pg.evaluate("()=>{const pool=sweepPool('s1'); const rec={}; pool.forEach(q=>rec[uid(q)]={ok:true}); jset(LS_SWEEP('s1'),rec); renderSprint();}")
+    pg.wait_for_timeout(150)
+    auto = pg.evaluate("sprintItems().find(x=>x.key==='s1|sweep')")
+    check("通刷完成后自动判定 done", auto is not None and auto["done"] is True, auto)
+    check("自动完成项在 DOM 划掉", pg.locator("#sprint-box .sp-item.done").count() >= 1)
 
-    print("\n==== 2. 模拟考场（全真计时） ====")
+    print("\n==== 2. 模拟考场（点入口直接开考） ====")
     check("初始无模考结果", pg.evaluate("mockResults().length") == 0)
-    pg.evaluate("MOCK_PICK={sid:'s1',duration:30}; startMock();")
+    check("已提供直接开考函数", pg.evaluate("typeof startMockDefault==='function'"))
+    pg.evaluate("startMockFor('s1');")   # 点科目入口：默认 60 分钟直接开考
     pg.wait_for_timeout(400)
     check("进入考场后 active", pg.evaluate("MOCK.active") is True)
+    check("直接开考默认 60 分钟", pg.evaluate("MOCK.duration") == 60, pg.evaluate("MOCK.duration"))
     check("倒计时浮层显示", pg.locator("#mock-bar").count() == 1)
     check("切到做题页", pg.evaluate("currentView") == "subjects")
     check("考试进行中隐藏刷题范围条", pg.evaluate("getComputedStyle(document.querySelector('.scope-switch')).display") == "none")
@@ -85,9 +94,18 @@ with sync_playwright() as p:
           all(x in mr for x in ["sid", "duration", "usedMin", "total", "full", "pct", "byType", "wrongList"]), list(mr.keys()))
     check("交卷后 active 关闭", pg.evaluate("MOCK.active") is False)
     check("浮层隐藏", pg.evaluate("getComputedStyle(document.getElementById('mock-bar')).display") == "none")
-    # 历史成绩单列表
+    # 历史成绩单列表（从冲刺页「模拟考成绩单」入口进入）
     pg.evaluate("showView('mock')"); pg.wait_for_timeout(150)
     check("模考历史列表显示记录", pg.locator("#mock-box .mock-rec").count() == 1)
+    check("成绩单每条有删除按钮", pg.locator("#mock-box .mock-del").count() == 1)
+    # 删除单条记录
+    pg.evaluate("mockDelResult(0)"); pg.wait_for_timeout(150)
+    check("删除后记录清零", pg.evaluate("mockResults().length") == 0)
+    # 造两条后再测清空
+    pg.evaluate("jset(LS_MOCK_RESULT,[{sid:'s1',time:'a',pct:90,duration:60},{sid:'s1',time:'b',pct:80,duration:60}]); renderMock();")
+    pg.wait_for_timeout(120)
+    pg.evaluate("mockDelResult(0)"); pg.wait_for_timeout(120)
+    check("删除指定索引生效", pg.evaluate("mockResults().length") == 1 and pg.evaluate("mockResults()[0].time") == "b")
     # 到点自动交卷（模拟 deadline 已过 + 恢复）
     pg.evaluate("()=>{const st=state.s1; newPaper('s1',{mode:'mock',scope:'all'}); const run={sid:'s1',duration:1,startMs:Date.now()-120000,deadline:Date.now()-60000,round:state.s1.round}; jset(LS_MOCK_RUN,run);}")
     pg.evaluate("mockResume()"); pg.wait_for_timeout(400)
@@ -118,13 +136,11 @@ with sync_playwright() as p:
     fresh = pg.evaluate("checkAchievements(true)")
     check("检测新解锁返回列表或已记录", isinstance(fresh, list))
 
-    print("\n==== 5. 复习提醒配置 ====")
-    cfg = pg.evaluate("remindCfg()")
-    check("提醒配置默认存在", "enabled" in cfg and "time" in cfg, cfg)
-    pg.evaluate("setRemindTime('21:30')"); pg.wait_for_timeout(80)
-    check("提醒时间可设置", pg.evaluate("remindCfg().time") == "21:30")
-    check("提醒设置项渲染在冲刺页", pg.locator("#sprint-box .remind-row").count() >= 2)
-    check("时间输入框存在", pg.locator("#sprint-box input[type=time]").count() == 1)
+    print("\n==== 5. 复习提醒已移除 ====")
+    pg.evaluate("showView('sprint')"); pg.wait_for_timeout(150)
+    check("冲刺页无提醒设置项", pg.locator("#sprint-box .remind-row").count() == 0)
+    check("冲刺页无时间输入框", pg.locator("#sprint-box input[type=time]").count() == 0)
+    check("提醒相关函数已移除", pg.evaluate("typeof initRemind") == "undefined")
 
     print("\n==== 6. 数据看板升级 ====")
     # 造几条判分记录用于趋势图
@@ -145,11 +161,11 @@ with sync_playwright() as p:
 
     print("\n==== 7. 云同步纳入新键 ====")
     collect = pg.evaluate("syncCollect(false,true)")
-    for k in ["fx_sprint_check", "fx_mock_result", "fx_achv", "fx_remind"]:
+    for k in ["fx_sprint_check", "fx_mock_result", "fx_achv"]:
         check(f"降级同步包含 {k}", k in collect, list(collect.keys()))
     # core 正则需覆盖新键
     check("SYNC_CORE 覆盖新键",
-          all(pg.evaluate(f"SYNC_CORE.test('{k}')") for k in ["fx_sprint_check", "fx_mock_result", "fx_achv", "fx_remind"]))
+          all(pg.evaluate(f"SYNC_CORE.test('{k}')") for k in ["fx_sprint_check", "fx_mock_result", "fx_achv"]))
 
     print("\n==== 8. 无 JS 异常 ====")
     check("无页面级 JS 异常", len(js_errs) == 0, js_errs[:5])

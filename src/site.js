@@ -2085,7 +2085,7 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('[data-board]');
   if(b){ switchBoard(b.dataset.board); return; }
   const v=e.target.closest('[data-view]');
-  if(v){ showView(v.dataset.view); return; }
+  if(v){ if(v.dataset.view==='mock'){ startMockDefault(); return; } showView(v.dataset.view); return; }
   const g=e.target.closest('[data-gosub]');
   if(g){ goExam(g.dataset.gosub); return; }
 });
@@ -2828,7 +2828,7 @@ function renderStats(){
 
 
 /* ============================================================
-   拓展模块：① 冲刺计划 ② 模拟考场 ③ 学习报告 ④ 成就 ⑤ 复习提醒
+   拓展模块：① 冲刺计划 ② 模拟考场 ③ 学习报告 ④ 成就
    全部数据以 fx_ 前缀存本地并随同一链接云同步
    ============================================================ */
 
@@ -2843,19 +2843,29 @@ function examCountdowns(){
   return out.sort((a,b)=>(a.days===null?999:a.days)-(b.days===null?999:b.days));
 }
 function sprintItems(){
+  // 每项按真实做题数据判定完成（done），完成即自动划掉，无需手动勾选；
+  // 已完成的项仍保留在清单里，给用户「今天做了多少」的正反馈。
   const items=[];
   subjIds().forEach(sid=>{
     const div=Math.max(1, daysLeft(sid)===null?7:Math.max(1,daysLeft(sid)));
     const sw=sweepStat(sid);
-    if(sw.all&&sw.done<sw.all){ const rem=sw.all-sw.done;
-      items.push({key:sid+'|sweep',sid,color:'c1',text:'通刷客观题',detail:'还剩 '+rem+' 道',goal:Math.min(rem,Math.ceil(rem/div)),unit:'道'}); }
+    if(sw.all){ const rem=Math.max(0,sw.all-sw.done);
+      items.push({key:sid+'|sweep',sid,color:'c1',text:'通刷客观题',
+        detail:rem?('还剩 '+rem+' 道'):('已完成 '+sw.done+'/'+sw.all+' 道'),
+        goal:rem?Math.min(rem,Math.ceil(rem/div)):0,unit:'道',done:rem===0}); }
     const rf=reinfStat(sid);
-    if(rf.pending>0){ items.push({key:sid+'|reinf',sid,color:'c2',text:'巩固错题',detail:'待攻克 '+rf.pending+' 道',goal:Math.min(rf.pending,Math.ceil(rf.pending/div)),unit:'道'}); }
+    if(rf.all){ items.push({key:sid+'|reinf',sid,color:'c2',text:'巩固错题',
+        detail:rf.pending?('待攻克 '+rf.pending+' 道'):('全部攻克 '+rf.all+' 道'),
+        goal:rf.pending?Math.min(rf.pending,Math.ceil(rf.pending/div)):0,unit:'道',done:rf.pending===0}); }
     const g=subjGateState(sid);
-    if(g.all&&g.done<g.all){ const rem=g.all-g.done;
-      items.push({key:sid+'|subj',sid,color:'c3',text:'主观题练满',detail:'练满 '+g.done+'/'+g.all+' 道',goal:Math.min(rem,Math.ceil(rem/div)),unit:'道'}); }
+    if(g.all){ const rem=Math.max(0,g.all-g.done);
+      items.push({key:sid+'|subj',sid,color:'c3',text:'主观题练满',
+        detail:rem?('练满 '+g.done+'/'+g.all+' 道'):('已练满 '+g.all+' 道'),
+        goal:rem?Math.min(rem,Math.ceil(rem/div)):0,unit:'道',done:rem===0}); }
     if(setsModeOf(sid)!=='off'){ const dt=dailyOf(sid), sg=setsGoalOf(sid), left=Math.max(0,sg-(dt.sets||0));
-      if(left>0) items.push({key:sid+'|sets',sid,color:'c1',text:'完成套卷',detail:'今日 '+sg+' 套',goal:left,unit:'套'}); }
+      items.push({key:sid+'|sets',sid,color:'c1',text:'完成套卷',
+        detail:left?('今日 '+sg+' 套，还差 '+left+' 套'):('今日 '+sg+' 套已完成'),
+        goal:left,unit:'套',done:left===0}); }
   });
   return items;
 }
@@ -2870,54 +2880,17 @@ function renderSprint(){
     const num=x.days===null?'—':(x.days<0?'已考':x.days===0?'今天':x.days);
     return '<div class="cd-card '+tone+'" data-gosub="'+x.sid+'" style="cursor:pointer"><div class="cd-ic">⏳</div><div class="cd-body"><b>'+esc(x.name)+'</b><span>'+esc(x.date||'')+'</span></div><div class="cd-days">'+num+(x.days===null||x.days<0?'':'<small>天</small>')+'</div></div>';
   }).join('')+'</div>';
-  const doneN=items.filter(x=>checks[x.key]).length;
+  const doneN=items.filter(x=>x.done||checks[x.key]).length;
   const pct=items.length?Math.round(doneN/items.length*100):0;
   h+='<div class="sec-title">📋 今日冲刺清单</div>';
-  h+='<div class="sprint-prog"><div class="sp-top"><b>今日完成 '+doneN+' / '+items.length+' 项</b><span>'+pct+'%</span></div><div class="tg-bar"><i style="width:'+pct+'%"></i></div><div class="sp-hint">任务量按各科考试剩余天数自动分摊，越临近考试每天越多</div></div>';
+  h+='<div class="sprint-prog"><div class="sp-top"><b>今日完成 '+doneN+' / '+items.length+' 项</b><span>'+pct+'%</span></div><div class="tg-bar"><i style="width:'+pct+'%"></i></div><div class="sp-hint">任务完成后自动划掉，无需手动勾选 · 任务量按剩余天数自动分摊</div></div>';
   if(!items.length) h+='<div class="sweep-done">🎉 当前没有待攻克任务，保持节奏！<br><button class="btn btn-primary" onclick="goExam(\''+subjIds()[0]+'\')">▶ 去做一套卷</button></div>';
   else h+='<div class="sprint-list">'+items.map(x=>{
-    const on=!!checks[x.key];
-    return '<div class="sp-item '+(on?'done':'')+'" onclick="toggleSprintCheck(\''+x.key+'\')"><div class="sp-check '+(on?'on':'')+'">'+(on?'✓':'')+'</div><div class="sp-main"><b>'+esc((SUBJ[x.sid]||{}).short||x.sid)+' · '+esc(x.text)+'</b><span>'+esc(x.detail)+'</span></div><div class="sp-goal sp-'+x.color+'">'+x.goal+' '+x.unit+'</div></div>';
+    const on=x.done||!!checks[x.key];
+    return '<div class="sp-item '+(on?'done':'')+'" onclick="toggleSprintCheck(\''+x.key+'\')"><div class="sp-check '+(on?'on':'')+'">'+(on?'✓':'')+'</div><div class="sp-main"><b>'+esc((SUBJ[x.sid]||{}).short||x.sid)+' · '+esc(x.text)+'</b><span>'+esc(x.detail)+'</span></div><div class="sp-goal sp-'+x.color+'">'+(on?'✓':x.goal+' '+x.unit)+'</div></div>';
   }).join('')+'</div>';
-  h+='<div class="today-actions" style="margin-top:14px"><button class="btn btn-ghost" onclick="openExamCfg()">⚙ 设置考试日期</button></div>';
-  h+=remindSettingsHTML();
+  h+='<div class="today-actions" style="margin-top:14px"><button class="btn btn-ghost" onclick="openExamCfg()">⚙ 设置考试日期</button><button class="btn btn-ghost" onclick="showView(\'mock\')">📜 模拟考成绩单</button></div>';
   box.innerHTML=h;
-}
-
-/* ---------- ⑤ 复习提醒（本地通知） ---------- */
-const LS_REMIND='fx_remind';
-function remindCfg(){ return jget(LS_REMIND,{enabled:false,time:'20:00',lastDate:''}); }
-function saveRemindCfg(c){ jset(LS_REMIND,c); }
-function remindSettingsHTML(){
-  const c=remindCfg();
-  return '<div class="sec-title">🔔 复习提醒</div><div class="card"><div class="remind-row"><div><b>每天定时提醒</b><div class="hint">'+(c.enabled?('已开启 · '+c.time):'未开启')+' · 需允许通知，并保持 App 打开</div></div><button class="btn btn-mini" onclick="toggleRemind()">'+(c.enabled?'关闭':'开启')+'</button></div>'+
-    '<div class="remind-row"><span>提醒时间</span><input type="time" value="'+esc(c.time)+'" onchange="setRemindTime(this.value)"></div>'+
-    '<button class="btn btn-ghost" style="width:100%;margin-top:8px" onclick="testRemind()">🔔 测试提醒</button></div>';
-}
-function toggleRemind(){
-  const c=remindCfg();
-  if(c.enabled){ c.enabled=false; saveRemindCfg(c); renderSprint(); return; }
-  if(!('Notification' in window)){ alert('当前浏览器不支持通知，可把本页添加到桌面后再试'); return; }
-  Notification.requestPermission().then(pp=>{ if(pp==='granted'){ c.enabled=true; saveRemindCfg(c); renderSprint(); alert('提醒已开启：每天 '+c.time+' 提醒你刷题（需保持 App 打开或添加到桌面）'); }
-    else alert('需要允许通知权限才能提醒'); });
-}
-function setRemindTime(v){ const c=remindCfg(); c.time=v; saveRemindCfg(c); }
-function sendRemind(){ try{ new Notification('📚 该刷题啦',{body:'清的期末复习工作台：今天的任务完成了吗？',tag:'fx-remind',icon:'./static/icon-192.png'}); }
-  catch(e){ try{ alert('📚 该刷题啦，今天的任务完成了吗？'); }catch(e2){} } }
-function testRemind(){ if(!('Notification' in window)){ alert('当前浏览器不支持通知'); return; }
-  Notification.requestPermission().then(pp=>{ if(pp==='granted') sendRemind(); else alert('请先允许通知权限'); }); }
-let remindTimer=null;
-function initRemind(){
-  if(remindTimer) clearInterval(remindTimer);
-  remindTimer=setInterval(()=>{
-    try{
-      const c=remindCfg(); if(!c.enabled) return;
-      const d=new Date(), t=todayStr(), hhmm=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
-      if(hhmm>=c.time && c.lastDate!==t && 'Notification' in window && Notification.permission==='granted'){
-        c.lastDate=t; saveRemindCfg(c); sendRemind();
-      }
-    }catch(e){}
-  },30000);
 }
 
 /* ---------- ② 模拟考场（全真计时） ---------- */
@@ -2926,21 +2899,29 @@ const MOCK={active:false,sid:null,duration:0,startMs:0,deadline:0,timer:null};
 let MOCK_PICK={sid:null,duration:60};
 function mockRun(){ return jget(LS_MOCK_RUN,null); }
 function mockResults(){ return jget(LS_MOCK_RESULT,[]); }
+function mockDelResult(idx){ const rs=mockResults(); if(idx<0||idx>=rs.length) return;
+  if(!confirm('删除这条模拟考成绩记录？')) return;
+  rs.splice(idx,1); jset(LS_MOCK_RESULT,rs); checkAchievements(true); renderMock(); }
+function mockClearResults(){ if(!mockResults().length) return;
+  if(!confirm('确定清空全部模拟考成绩记录？')) return;
+  jset(LS_MOCK_RESULT,[]); checkAchievements(true); renderMock(); }
 function mockTypeName(t){ return ({single:'单选题',multiple:'多选题',judge:'判断题',blank:'填空题',short:'简答题',think:'思考题',comprehensive:'综合题',coding:'编程题'})[t]||t; }
 function mockSetupHTML(){
   const rs=mockResults(); let h='<div class="pg-head"><h2>模拟考场</h2><span class="pg-sub">全真计时 · 交卷前不看解析</span></div>';
-  h+='<div class="chart-card"><div class="chart-title">⏱️ 开始一场模拟考</div><div class="chart-sub">选科目和时长，进入后倒计时开始，到点自动交卷</div>';
-  h+='<div class="mock-pick">'+subjIds().map((sid,i)=>'<button class="mock-sub '+((MOCK_PICK.sid||subjIds()[0])===sid?'on':'')+'" data-mocksub="'+sid+'" onclick="mockPickSub(\''+sid+'\')">'+esc((SUBJ[sid]||{}).short||sid)+'</button>').join('')+'</div>';
-  h+='<div class="mock-durs">'+[30,60,90].map(m=>'<button class="btn btn-mini '+(m===(MOCK_PICK.duration||60)?'on':'')+'" onclick="mockPickDur('+m+')">'+m+' 分钟</button>').join('')+'</div>';
-  h+='<button class="btn btn-primary" style="width:100%;margin-top:14px" onclick="startMock()">▶ 进入考场</button></div>';
+  h+='<div class="chart-card"><div class="chart-title">⏱️ 一场模拟考 = 一套完整试卷</div><div class="chart-sub">点下面的科目即开考：当前科目、60 分钟限时，题目和普通整套卷一样，到点自动交卷</div>';
+  h+='<div class="mock-pick">'+subjIds().map(sid=>'<button class="mock-sub" onclick="startMockFor(\''+sid+'\')">▶ '+esc((SUBJ[sid]||{}).short||sid)+'</button>').join('')+'</div>';
+  h+='<div class="mock-note">💡 想换时长？进入考场后可随时交卷；边考边计时，和真实考试一样。</div></div>';
   h+='<div class="sec-title">📜 历史成绩单</div>';
   if(!rs.length) h+='<div class="chart-empty">还没有模拟考记录<br>完成一场后这里会显示成绩单</div>';
-  else h+=rs.slice().reverse().map((r,i)=>'<div class="mock-rec" onclick="mockShowResult('+(rs.length-1-i)+')"><div><b>'+esc((SUBJ[r.sid]||{}).short||r.sid)+'</b> · '+esc(r.time)+'</div><div class="mock-rec-score">'+r.pct+'% <small>/ '+r.duration+'分钟</small></div></div>').join('');
-  h+='<div class="chart-card" style="margin-top:14px"><div class="chart-title">📏 考场规则</div><div class="chart-sub" style="line-height:1.9;margin:0">① 进入考场后顶部显示倒计时，到点自动交卷；② 交卷前答案解析保持锁定，切回复习大纲可能看到原题答案，请自觉遵守；③ 中途退出视为放弃，可重新开始；④ 成绩单含各题型得分、用时、正确率和错题清单。</div></div>';
+  else h+=rs.slice().reverse().map((r,i)=>{ const idx=rs.length-1-i;
+    return '<div class="mock-rec"><div class="mock-rec-main" onclick="mockShowResult('+idx+')"><div><b>'+esc((SUBJ[r.sid]||{}).short||r.sid)+'</b> · '+esc(r.time)+'</div><div class="mock-rec-score">'+r.pct+'% <small>/ '+r.duration+'分钟</small></div></div><button class="mock-del" onclick="mockDelResult('+idx+')" title="删除这条记录">🗑</button></div>';
+  }).join('')+'<button class="btn btn-mini btn-ghost" style="margin-top:8px" onclick="mockClearResults()">清空全部记录</button>';
+  h+='<div class="chart-card" style="margin-top:14px"><div class="chart-title">📏 考场规则</div><div class="chart-sub" style="line-height:1.9;margin:0">① 点科目即进入一套完整试卷，顶部显示倒计时，到点自动交卷；② 交卷前答案解析保持锁定，切回复习大纲可能看到原题答案，请自觉遵守；③ 成绩单含各题型得分、用时、正确率和错题清单，可单独删除或清空。</div></div>';
   return h;
 }
-function mockPickSub(sid){ MOCK_PICK.sid=sid; document.querySelectorAll('[data-mocksub]').forEach(b=>b.classList.toggle('on',b.dataset.mocksub===sid)); }
-function mockPickDur(m){ MOCK_PICK.duration=m; document.querySelectorAll('.mock-durs .btn').forEach(b=>b.classList.toggle('on',+b.textContent.indexOf(m)>=0)); }
+// 点入口直接开考：当前科目、60 分钟，不再经过选科目/选时长设置页
+function startMockFor(sid){ MOCK_PICK.sid=sid; MOCK_PICK.duration=60; startMock(); }
+function startMockDefault(){ const sid=activeSubj||subjIds()[0]; if(!sid){ alert('请先添加科目'); return; } startMockFor(sid); }
 function renderMock(){ const box=document.getElementById('mock-box'); if(box) box.innerHTML=mockSetupHTML(); }
 function startMock(){
   const sid=MOCK_PICK.sid||subjIds()[0], dur=MOCK_PICK.duration||60;
@@ -3294,7 +3275,7 @@ function b64dec(s){
   return new TextDecoder().decode(bytes);
 }
 const SYNC_SKIP=/^fx_sync_/;   // 只跳过同步元数据；未交卷的卷子也上云，做到一半另一台能接着看
-const SYNC_CORE=/^fx_(log|wrong|profile|config|daily|exams|board|mastery|origin_|pomo_|words_|level|sprint|mock|achv|remind)/;
+const SYNC_CORE=/^fx_(log|wrong|profile|config|daily|exams|board|mastery|origin_|pomo_|words_|level|sprint|mock|achv)/;
 function curSlim(v){
   // 卷子精简：去掉拍照原图（体积大）；已交卷的只留完成标记，避免另一台又冒出旧卷子
   try{
@@ -3603,7 +3584,6 @@ safeInit('buildSubjectDOM',buildSubjectDOM);
 safeInit('initState',initState);
 safeInit('pomoInit',pomoInit);
 safeInit('studyTicker',startStudyTicker);
-safeInit('remind',initRemind);
 safeInit('mockResume',mockResume);
 safeInit('applyBoard',function(){ applyBoard(currentBoard()); });
 safeInit('renderAllPanels',renderAllPanels);
@@ -3633,7 +3613,7 @@ Object.assign(window, {state, getProfile, saveProfile, calcLevel, newPaper, rend
   copyPlainCode, syncShareUrl, b64enc, b64dec,
   useRestoreCode, exportBackup, importBackupFile,
   renderSprint, renderMock, renderReport, renderAchieve, sprintItems, examCountdowns, sprintChecks, toggleSprintCheck,
-  mockRun, mockResults, startMock, mockFinish, mockAbandon, mockResume, mockShowResult, mockPickSub, mockPickDur, mockTypeName,
+  mockRun, mockResults, startMock, startMockFor, startMockDefault, mockFinish, mockAbandon, mockResume, mockShowResult, mockTypeName, mockDelResult, mockClearResults,
   reportRange, reportData, reportText, reportWeek, achievements, checkAchievements, achvRec,
-  remindCfg, saveRemindCfg, toggleRemind, setRemindTime, testRemind, initRemind, sendRemind, ymd,
+  ymd,
   accuracyTrend, lineChartSVG, typeRadarData, radarSVG, pomoHeatmapHTML});

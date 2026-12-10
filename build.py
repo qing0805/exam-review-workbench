@@ -691,10 +691,15 @@ select{font-family:inherit}
 .mock-durs{display:flex;gap:8px}
 .mock-durs .btn{flex:1}
 .mock-durs .btn.on{background:var(--app);color:#fff}
-.mock-rec{display:flex;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--line);
-  border-radius:12px;padding:12px 14px;margin-bottom:8px;cursor:pointer;font-size:13px}
-.mock-rec-score{font-size:18px;font-weight:800;color:var(--app)}
+.mock-rec{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);
+  border-radius:12px;padding:12px 14px;margin-bottom:8px;font-size:13px}
+.mock-rec-main{flex:1;display:flex;align-items:center;justify-content:space-between;cursor:pointer;min-width:0}
+.mock-rec-score{font-size:18px;font-weight:800;color:var(--app);white-space:nowrap}
 .mock-rec-score small{font-size:11px;color:var(--sub);font-weight:600}
+.mock-del{border:none;background:#fff1f2;color:#e11d48;border-radius:9px;width:34px;height:34px;flex:none;
+  font-size:15px;cursor:pointer;line-height:1}
+.mock-del:active{transform:scale(.9)}
+.mock-note{font-size:12px;color:var(--sub);line-height:1.7;margin-top:4px}
 .mock-bar{display:none;position:fixed;top:0;left:0;right:0;z-index:70;background:linear-gradient(120deg,#1e293b,#334155);color:#fff;
   box-shadow:0 4px 18px rgba(0,0,0,.25)}
 .mock-bar.urgent{background:linear-gradient(120deg,#b91c1c,#dc2626)}
