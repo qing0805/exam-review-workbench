@@ -852,6 +852,8 @@ body.mock-active .paper-btns .btn-change{display:none}
 .sw-mode-hint{flex:0 0 100%;margin-left:0;text-align:right;font-size:11px;color:var(--sub);
   line-height:1.5;min-height:17px}   /* 独占一行：数字变了也不会把页面顶动 */
 .sf-streak{margin-top:8px;padding-top:7px;border-top:1px dashed rgba(0,0,0,.08);font-size:12px;font-weight:800;color:#0e7490}
+.sf-round{margin-top:6px;font-size:12px;line-height:1.55;color:#92400e;background:#fffbeb;
+  border:1px solid #fde68a;border-radius:8px;padding:7px 9px}
 """
 
 # ---------- HTML 结构 ----------
