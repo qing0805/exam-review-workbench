@@ -650,6 +650,123 @@ select{font-family:inherit}
 .scope-btn.locked.on{background:#94a3b8;color:#fff}
 .rec-scope{display:inline-block;font-size:10px;font-weight:700;color:#4f46e5;background:#eef2ff;
   border-radius:6px;padding:1px 6px;margin-left:2px}
+/* ===== 拓展功能样式：冲刺 / 模考 / 报告 / 成就 / 看板 ===== */
+/* 冲刺计划 */
+.cd-list{display:flex;flex-direction:column;gap:9px;margin-bottom:6px}
+.cd-card{display:flex;align-items:center;gap:11px;background:var(--card);border:1px solid var(--line);
+  border-left:4px solid #6366f1;border-radius:13px;padding:12px 14px;box-shadow:var(--shadow)}
+.cd-card.hot{border-left-color:#ef4444}.cd-card.warn{border-left-color:#f59e0b}
+.cd-card.done{border-left-color:#94a3b8;opacity:.7}.cd-card.ok{border-left-color:#10b981}
+.cd-ic{font-size:20px}.cd-body{flex:1;min-width:0}.cd-body b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cd-body span{font-size:11px;color:var(--sub)}
+.cd-days{font-size:20px;font-weight:800;color:var(--app);white-space:nowrap}
+.cd-days small{font-size:11px;font-weight:600}
+.cd-card.hot .cd-days{color:#ef4444}.cd-card.warn .cd-days{color:#f59e0b}
+.sprint-prog{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:12px}
+.sp-top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}
+.sp-top b{font-size:14px}.sp-top span{font-size:18px;font-weight:800;color:var(--app)}
+.sp-hint{font-size:11px;color:var(--sub);margin-top:8px}
+.sprint-list{display:flex;flex-direction:column;gap:8px}
+.sp-item{display:flex;align-items:center;gap:11px;background:var(--card);border:1px solid var(--line);
+  border-radius:12px;padding:11px 13px;cursor:pointer;transition:.15s}
+.sp-item:active{transform:scale(.99)}
+.sp-item.done{opacity:.55;background:#f8fafc}
+.sp-item.done .sp-main b{text-decoration:line-through}
+.sp-check{width:22px;height:22px;flex:none;border:2px solid #cbd5e1;border-radius:7px;display:flex;
+  align-items:center;justify-content:center;font-size:14px;font-weight:800;color:#fff}
+.sp-check.on{background:#16a34a;border-color:#16a34a}
+.sp-main{flex:1;min-width:0}.sp-main b{display:block;font-size:13px}
+.sp-main span{font-size:11px;color:var(--sub)}
+.sp-goal{font-size:12px;font-weight:800;white-space:nowrap;padding:3px 9px;border-radius:8px;background:var(--c1l);color:var(--c1)}
+.sp-goal.sp-c2{background:#fff4ed;color:#ea580c}.sp-goal.sp-c3{background:#f5f0ff;color:#7c3aed}
+/* 复习提醒 */
+.remind-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.remind-row:last-of-type{border-bottom:none}
+.remind-row b{font-size:13px}.remind-row .hint{font-size:11px;color:var(--sub);margin-top:3px}
+.remind-row input[type=time]{border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:14px;font-family:inherit;background:#fff}
+/* 模拟考场 */
+.mock-pick{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.mock-sub{border:1px solid var(--line);background:#f8fafc;border-radius:10px;padding:9px 14px;font-size:13px;font-weight:700;cursor:pointer}
+.mock-sub.on{background:var(--app);color:#fff;border-color:var(--app)}
+.mock-durs{display:flex;gap:8px}
+.mock-durs .btn{flex:1}
+.mock-durs .btn.on{background:var(--app);color:#fff}
+.mock-rec{display:flex;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--line);
+  border-radius:12px;padding:12px 14px;margin-bottom:8px;cursor:pointer;font-size:13px}
+.mock-rec-score{font-size:18px;font-weight:800;color:var(--app)}
+.mock-rec-score small{font-size:11px;color:var(--sub);font-weight:600}
+.mock-bar{display:none;position:fixed;top:0;left:0;right:0;z-index:70;background:linear-gradient(120deg,#1e293b,#334155);color:#fff;
+  box-shadow:0 4px 18px rgba(0,0,0,.25)}
+.mock-bar.urgent{background:linear-gradient(120deg,#b91c1c,#dc2626)}
+.mb-inner{display:flex;align-items:center;gap:10px;padding:9px 14px;max-width:520px;margin:0 auto}
+.mb-label{font-size:12px;font-weight:700;opacity:.9}
+.mb-time{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;flex:1;text-align:center;letter-spacing:1px}
+.mb-inner .btn{padding:7px 14px;font-size:13px;flex:none}
+.mb-inner .btn-primary{background:#fff;color:#1e293b}
+.mb-inner .btn-ghost{background:rgba(255,255,255,.18);color:#fff}
+body.mock-active #paper- .scope-switch,body.mock-active .scope-switch{display:none}
+body.mock-active .paper-btns .btn-change{display:none}
+.mock-result-hero{display:flex;align-items:center;justify-content:space-between;background:linear-gradient(135deg,#eef2ff,#f5f0ff);
+  border-radius:14px;padding:14px 16px;margin-bottom:12px}
+.mock-result-hero b{display:block;font-size:15px}
+.mock-result-hero span{font-size:11px;color:var(--sub)}
+.mr-pct{font-size:30px;font-weight:800;color:var(--app);text-align:right}
+.mr-pct small{display:block;font-size:10px;color:var(--sub);font-weight:600}
+.mock-types{display:flex;flex-direction:column;gap:8px}
+.mock-type{display:flex;align-items:center;gap:10px;font-size:12px}
+.mock-type>div:first-child{flex:1}
+.mock-type b{font-size:13px}.mock-type span{font-size:11px;color:var(--sub);margin-left:6px}
+.mock-type>a{text-decoration:none}
+.mock-wrong{border-bottom:1px solid var(--line);padding:8px 0;font-size:12px}
+.mock-wrong:last-child{border-bottom:none}
+.mock-wrong b{display:block;line-height:1.5}
+.mock-wrong div{font-size:11px;color:var(--sub);margin-top:3px;line-height:1.6}
+/* 学习报告 */
+.report-sheet{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:var(--shadow)}
+.rs-head{border-bottom:2px solid var(--app);padding-bottom:12px;margin-bottom:14px}
+.rs-head b{display:block;font-size:16px}
+.rs-head span{font-size:11px;color:var(--sub)}
+.report-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-bottom:16px}
+@media(max-width:460px){.report-grid{grid-template-columns:repeat(2,1fr)}}
+.rg-cell{background:#f8fafc;border-radius:11px;padding:11px 8px;text-align:center}
+.rg-ic{font-size:18px;display:block}
+.rg-cell b{display:block;font-size:16px;color:var(--app);margin:3px 0}
+.rg-cell span:last-child{font-size:10px;color:var(--sub)}
+.rs-sec{margin:13px 0}
+.rs-sec b{font-size:13px;color:#344054}
+.rs-sec p{font-size:12px;color:#475467;line-height:1.8;margin:5px 0 0}
+.rs-foot{border-top:1px solid var(--line);margin-top:16px;padding-top:11px;font-size:10px;color:var(--sub);text-align:center}
+/* 成就徽章 */
+.achv-hero{display:flex;align-items:center;gap:14px;background:linear-gradient(135deg,#fff7ed,#fef3c7);
+  border:1px solid #fed7aa;border-radius:16px;padding:16px;margin-bottom:14px}
+.ah-flame{font-size:34px}
+.achv-hero b{display:block;font-size:16px;color:#9a3412}
+.achv-hero span{font-size:12px;color:#b45309}
+.achv-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+@media(max-width:460px){.achv-grid{grid-template-columns:repeat(2,1fr)}}
+.achv-item{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:15px 10px;
+  text-align:center;box-shadow:var(--shadow);transition:.18s}
+.achv-item.got{border-color:#fcd34d;background:linear-gradient(160deg,#fffbeb,#fff)}
+.achv-item.lock{opacity:.5;filter:grayscale(.6)}
+.ai-ic{font-size:30px;line-height:1;margin-bottom:8px}
+.achv-item b{display:block;font-size:13px;margin-bottom:4px}
+.achv-item>span{display:block;font-size:10px;color:var(--sub);line-height:1.5;min-height:28px}
+.ai-date,.ai-prog{font-size:10px;margin-top:7px;padding-top:6px;border-top:1px dashed var(--line)}
+.ai-date{color:#b45309;font-weight:700}.ai-prog{color:var(--sub)}
+/* 看板升级 */
+.trend-wrap{width:100%}.trend-svg{width:100%;height:auto;display:block}
+.trend-foot{font-size:11px;color:var(--sub);text-align:center;margin-top:6px}
+.trend-foot b{color:var(--app);font-size:13px}
+.radar-wrap{display:flex;justify-content:center}.radar-svg{width:220px;height:220px}
+.radar-legend{display:flex;flex-wrap:wrap;gap:7px 12px;justify-content:center;margin-top:6px}
+.rl{font-size:10px;color:var(--sub);display:inline-flex;align-items:center;gap:4px}
+.rl i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.heatmap{display:flex;flex-wrap:wrap;gap:3px;margin:8px 0}
+.hm-cell{width:13px;height:13px;border-radius:3px;display:inline-block;background:#eef1f6}
+.hm-cell.lv1{background:#d1fae5}.hm-cell.lv2{background:#6ee7b7}.hm-cell.lv3{background:#34d399}.hm-cell.lv4{background:#059669}
+.hm-cell.future{opacity:.25}
+.hm-legend{display:flex;align-items:center;gap:4px;font-size:10px;color:var(--sub);margin-top:4px}
+
 /* 通刷客观题：一屏一题 + 即时判分 */
 .sweep-card{margin:14px 0;padding:16px;border:1px solid var(--line);border-radius:14px;background:#fff}
 .sweep-no{display:inline-block;font-size:11px;font-weight:800;color:#4f46e5;background:#eef2ff;
@@ -754,6 +871,10 @@ body += '<div class="view" id="view-words"><div id="words-box"></div></div>'
 body += '<div class="view" id="view-pomo"><div id="pomo-box"></div></div>'
 body += '<div class="view" id="view-stats"><div id="stats-box"></div></div>'
 body += '<div class="view" id="view-kyhome"><div id="kyhome-box"></div></div>'
+body += '<div class="view" id="view-sprint"><div id="sprint-box"></div></div>'
+body += '<div class="view" id="view-mock"><div id="mock-box"></div></div>'
+body += '<div class="view" id="view-report"><div id="report-box"></div></div>'
+body += '<div class="view" id="view-achieve"><div id="achieve-box"></div></div>'
 body += '<button id="floatSubmit" class="floatSubmit" onclick="floatSubmitClick()" style="display:none"><b>交卷</b><span>0/0</span></button>'
 body += '<button class="toTop" onclick="window.scrollTo({top:0,behavior:\'smooth\'})">↑</button>'
 body += tab_html

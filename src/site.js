@@ -984,7 +984,7 @@ function floatSubmitClick(){
 function submitPaper(sid){
   const st=state[sid]; if(st.submitted) return;
   const p=doneCount(st);
-  if(p.d<p.t&&!confirm('还有 '+(p.t-p.d)+' 题未作答，确定交卷吗？')) return;
+  if(arguments.length<2&&p.d<p.t&&!confirm('还有 '+(p.t-p.d)+' 题未作答，确定交卷吗？')) return;
   let score=0; st.correct={};
   st.sections.forEach((sec,si)=>sec.questions.forEach((q,qi)=>{
     const key=si+'_'+qi;
@@ -1005,6 +1005,7 @@ function submitPaper(sid){
   logRecord(sid,st); syncWrong(sid,st); updateMasteryFromState(sid,st);
   markDaily(p.d, sid); markPaperSet(sid);  // 交卷自动计入今日任务（题数 + 套数）
   renderPaper(sid); renderAllPanels(); window.scrollTo({top:0,behavior:'smooth'});
+  try{ checkAchievements(); }catch(e){}
   try{ pushSync(true); }catch(e){}   // 交卷立刻上传，电脑/手机另一台马上能看到
 }
 function changePaper(sid){ if(!confirm('换一批新题？当前作答清空。')) return; newPaper(sid,{mode:'level'}); renderPaper(sid); window.scrollTo({top:0,behavior:'smooth'}); }
@@ -1314,7 +1315,7 @@ function resetDailyGoal(sid){ const d=getDaily(),t=todayStr(); if(!d[t]) d[t]={}
   subjIds().forEach(s=>{ if(!d[t][s]) d[t][s]={done:0,goal:recommendedGoal(s),sessions:[]}; d[t][s].goal=recommendedGoal(s); }); saveDaily(d); }
 
 /* ---------------- 渲染各面板 ---------------- */
-function renderAllPanels(){ renderDashboard(); renderProgress(); renderMastery(); renderHistory(); renderWrongPanel(); renderToday(); renderTabsBadge(); renderChrome(); subjIds().forEach(renderSubjectHistoryBox); }
+function renderAllPanels(){ renderDashboard(); renderProgress(); renderMastery(); renderHistory(); renderWrongPanel(); renderToday(); renderSprint(); renderMock(); renderReport(); renderAchieve(); renderTabsBadge(); renderChrome(); subjIds().forEach(renderSubjectHistoryBox); }
 // 顶栏考试倒计时：做题页显示当前选中科目，其余页显示最近一次考试
 function examBadgeText(){
   if(currentBoard()==='kaoyan') return '🎓 考研长期备考';
@@ -1787,10 +1788,17 @@ function openHelp(){
       '<b>🚀 通刷客观题 + 错题巩固（建议先做）</b><br>做题页顶部「通刷客观题」：把这一科的<b>所有选择题 + 判断题</b>按原题逐道过一遍，一屏一题，选完立刻判分、显示正确答案和解析。「全部通刷 / 错题巩固」两个子标签可切换：<b>错题巩固</b>自动把通刷里做错的题单独拿出来再练，<b>连续答对 2 次才攻克移出，中途答错次数归零</b>，直到全部连对 2 次。进度按科单独保存、刷新不丢，可「跳到未攻克 / 再做一次 / 重置」。这是<b>引导模式，不强制</b>：不影响套卷成绩、每日任务和卷号，随时能切回套卷考。首页每科也有「🔁 巩固错题」快捷入口。<br><br>'+
       '<b>🎯 刷题范围（每科单独选，三科通用）</b><br>做题页顶部四档：<b>通刷客观题</b>／<b>整体刷</b>（整卷）／<b>只刷主观题</b>（选择+判断，机器判分）／<b>只刷开放题</b>（填空/简答/思考/综合/编程）。首页每科还有「🎯 通刷客观题 / ✍️ 刷主观题 / 📖 刷开放题 / 🎲 整体刷」快捷入口，点了直接进。<br><b>学习路线</b>：先刷各科主观题，<b>每道题练满 2 遍且累计正确率 ≥80%</b>，才解锁「只刷开放题」；没达标时按钮带 🔒，点它会告诉你还差几道、正确率差多少。删掉做题记录后进度自动回退、重新锁定。<b>单刷某一范围时卷面满分按该部分累加（可能不足 100），等级和最高分改按「得分率」算</b>，不会被低分卷拉低等级。<br><br>'+
       '<b>🔀 选项乱序 + 开放题变式</b><br>选择/判断题永远只做资料库原题，但<b>选项顺序每次随机重排，正确答案字母也跟着变</b>（题干和知识点不变），防止死记字母位置。<b>开放题</b>另有一套「原题做满 3 遍才解锁换汤不换药变式」的机制：解锁后按客观题累计正确率决定变式比例（正确率越高，变式越多）。<br><br>'+
+      '<b>⑥ 六大拓展功能</b><br>'+
+      '<b>🚀 每日冲刺计划</b>：菜单进入，按各科考试剩余天数自动分摊出今日任务清单（通刷 / 巩固 / 主观题 / 套卷），点一下勾选完成，进度实时；顶部列出所有考试倒计时。<br>'+
+      '<b>⏱️ 模拟考场</b>：选科目 + 时长（30/60/90 分钟）进入全真计时，交卷前答案解析保持锁定，到点自动交卷；考后出成绩单（各题型得分、用时、正确率、错题清单）。<br>'+
+      '<b>📋 学习报告</b>：按周汇总做题数、正确率、专注时长、攻克错题、薄弱知识点和下周建议，可复制文字版分享。<br>'+
+      '<b>🏆 成就徽章</b>：首次通关、连对 10 题、连续学习 7 天、单科正确率 90% 等 12 枚徽章，达成自动解锁；首页看连续打卡天数。<br>'+
+      '<b>🔔 复习提醒</b>：在冲刺计划页设定每天提醒时间并允许通知，到点弹本地提醒（需保持 App 打开或已添加到桌面）。<br>'+
+      '<b>📊 看板升级</b>：统计页新增正确率趋势折线、各题型掌握雷达图、番茄钟热力图（近 12 周绿点）。<br><br>'+
       '<b>③ 拍照判分</b><br>主观/编程题下方拍照或上传手写代码照片 → 点「AI 判分」（需先在「AI 阅卷设置」填模型接口）。也可对照答案手动自评。<br><br>'+
       '<b>④ 添加科目</b><br>右上角三条杠 →「科目管理」→ 上传 docx/pdf/txt 文档或粘贴资料，自动生成新科目练习题。<br><br>'+
       '<b>⑤ 放到手机桌面</b><br>用手机浏览器打开本页 → 菜单「添加到主屏幕」/「安装应用」，即可像 App 一样从桌面「清的期末复习工作台」打开。<br><br>'+
-      '<b>数据说明</b><br>做题记录、错题、熟练度保存在本机浏览器，不跨设备同步。';
+      '<b>数据说明</b><br>做题记录、错题、熟练度、冲刺清单、模考成绩、成就等保存在本机浏览器，通过同一分享链接跨设备同步。';
   }
   box.innerHTML='<div class="modal-mask" onclick="if(event.target===this)closeCfg()"><div class="modal wide"><h3>📖 使用说明 · '+(ky?'考研板块':'期末复习板块')+'</h3>'+
     '<div style="font-size:13px;line-height:1.9">'+body+'</div>'+
@@ -2061,6 +2069,10 @@ function showView(view){
   document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
   VIEWS.forEach(v=>{ const el=document.getElementById('view-'+v); if(el) el.classList.toggle('on',v===view); });
   const t=document.getElementById('page-title'); if(t) t.textContent=VIEW_TITLE[view]||'期末冲刺';
+  if(view==='sprint') renderSprint();
+  if(view==='mock') renderMock();
+  if(view==='report') renderReport();
+  if(view==='achieve') renderAchieve();
   renderChrome();
   closeMenu();
   window.scrollTo({top:0,behavior:'instant'});
@@ -2676,6 +2688,83 @@ function miniBarsHTML(n){
   return '<div class="mini-bars">'+b+'</div><div class="mini-labels">'+lb+'</div>';
 }
 function setStatsRange(n){ STATS_RANGE=n; renderStats(); }
+/* ---------- 数据看板升级：正确率趋势折线 / 题型雷达 / 番茄热力图 ---------- */
+// 近 N 次得分率序列（来自交卷记录，按时间排序）
+function accuracyTrend(){
+  const log=jget(LS.log,{}); const arr=[];
+  subjIds().forEach(sid=>(log[sid]||[]).forEach(r=>arr.push({
+    time:r.time||'', pct:Math.round((Number(r.total)||0)/(Number(r.full)||100)*100), sid:sid })));
+  arr.sort((a,b)=>String(a.time).localeCompare(String(b.time)));
+  return arr.slice(-12);
+}
+// 折线图（SVG）：x=最近 N 次，y=得分率
+function lineChartSVG(arr){
+  const W=320,H=150,PL=30,PR=10,PT=14,PB=26;
+  if(!arr.length) return '';
+  const n=arr.length, iw=W-PL-PR, ih=H-PT-PB;
+  const pts=arr.map((x,i)=>({x:PL+(n===1?iw/2:iw*i/(n-1)), y:PT+ih-(x.pct/100)*ih, v:x.pct, t:x.time}));
+  let grid='';
+  [0,25,50,75,100].forEach(g=>{ const y=PT+ih-(g/100)*ih;
+    grid+='<line x1="'+PL+'" y1="'+y+'" x2="'+(W-PR)+'" y2="'+y+'" stroke="#eef1f6" stroke-width="1"/>'+
+      '<text x="'+(PL-6)+'" y="'+(y+3)+'" text-anchor="end" font-size="9" fill="#98a2b3">'+g+'</text>'; });
+  const path=pts.map((p,i)=>(i?'L':'M')+p.x.toFixed(1)+' '+p.y.toFixed(1)).join(' ');
+  const area=path+' L '+pts[pts.length-1].x.toFixed(1)+' '+(PT+ih)+' L '+pts[0].x.toFixed(1)+' '+(PT+ih)+' Z';
+  let dots='';
+  pts.forEach((p,i)=>{ const col=p.v>=85?'#16a34a':(p.v>=70?'#2563eb':'#f59e0b');
+    dots+='<circle cx="'+p.x.toFixed(1)+'" cy="'+p.y.toFixed(1)+'" r="3.5" fill="'+col+'"><title>'+esc(p.t.slice(5,16))+' · '+p.v+'%</title></circle>'; });
+  const fill='<defs><linearGradient id="ag" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6366f1" stop-opacity=".28"/><stop offset="1" stop-color="#6366f1" stop-opacity="0"/></linearGradient></defs>';
+  return fill+'<svg viewBox="0 0 '+W+' '+H+'" class="trend-svg">'+grid+
+    '<path d="'+area+'" fill="url(#ag)"></path>'+
+    '<path d="'+path+'" fill="none" stroke="#6366f1" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"></path>'+dots+'</svg>';
+}
+// 题型掌握雷达：按题型统计正确率
+function typeRadarData(){
+  const log=jget(LS.log,{}); const m={};
+  const types=['single','multiple','judge','blank','short','think','comprehensive','coding'];
+  types.forEach(t=>m[t]={t,right:0,total:0});
+  subjIds().forEach(sid=>(log[sid]||[]).forEach(r=>(r.detail||[]).forEach(q=>{
+    if(!m[q.type]||!q.graded) return; m[q.type].total++; if(!q.wrong) m[q.type].right++;
+  })));
+  return types.map(t=>({t,label:({single:'单选',multiple:'多选',judge:'判断',blank:'填空',short:'简答',think:'思考',comprehensive:'综合',coding:'编程'})[t],
+    acc:m[t].total?Math.round(m[t].right/m[t].total*100):0,total:m[t].total}));
+}
+// 雷达图（SVG）
+function radarSVG(data){
+  const has=data.some(x=>x.total>0);
+  const C=120,R=88,N=data.length;
+  const pt=(i,r)=>{ const a=-Math.PI/2+2*Math.PI*i/N; return {x:C+r*Math.cos(a),y:C+r*Math.sin(a)}; };
+  let rings='';
+  [0.25,0.5,0.75,1].forEach(f=>{ const p=data.map((_,i)=>pt(i,R*f));
+    rings+='<polygon points="'+p.map(v=>v.x.toFixed(1)+','+v.y.toFixed(1)).join(' ')+'" fill="none" stroke="#eef1f6" stroke-width="1"/>'; });
+  let axes='',labels='';
+  data.forEach((d,i)=>{ const e=pt(i,R); const o=pt(i,R+16);
+    axes+='<line x1="'+C+'" y1="'+C+'" x2="'+e.x.toFixed(1)+'" y2="'+e.y.toFixed(1)+'" stroke="#eef1f6" stroke-width="1"/>';
+    const anchor=o.x<C-6?'end':(o.x>C+6?'start':'middle');
+    labels+='<text x="'+o.x.toFixed(1)+'" y="'+(o.y+3).toFixed(1)+'" text-anchor="'+anchor+'" font-size="10" fill="#667085">'+d.label+'</text>'; });
+  const poly=has?data.map((d,i)=>{ const p=pt(i,R*(d.acc/100)); return p.x.toFixed(1)+','+p.y.toFixed(1); }).join(' '):'';
+  const shape=has?'<polygon points="'+poly+'" fill="rgba(99,102,241,.22)" stroke="#6366f1" stroke-width="2"/>'+
+    data.map((d,i)=>{ const p=pt(i,R*(d.acc/100)); return '<circle cx="'+p.x.toFixed(1)+'" cy="'+p.y.toFixed(1)+'" r="2.6" fill="#6366f1"><title>'+d.label+' '+d.acc+'% ('+d.total+'题)</title></circle>'; }).join(''):'';
+  return '<svg viewBox="0 0 240 240" class="radar-svg">'+rings+axes+shape+labels+'</svg>';
+}
+// 番茄热力图（GitHub 绿点风格）：近 weeks 周，按周列×7天行
+function pomoHeatmapHTML(weeks){
+  weeks=weeks||12;
+  const l=pomoLog(), cells=[]; const today=todayStr();
+  const end=new Date(today+'T00:00:00');
+  const dow=end.getDay(); // 0=周日
+  const start=new Date(end.getTime()); start.setDate(start.getDate()-dow-(weeks-1)*7);
+  for(let w=0;w<weeks;w++) for(let d=0;d<7;d++){
+    const dt=new Date(start.getTime()); dt.setDate(dt.getDate()+w*7+d);
+    const key=ymd(dt), rec=l[key]||{}, min=rec.min||0;
+    let lv=0; if(min>0) lv=1; if(min>=15) lv=2; if(min>=30) lv=3; if(min>=60) lv=4;
+    const future=key>today;
+    cells.push('<span class="hm-cell lv'+lv+(future?' future':'')+'" title="'+key+' · '+min+' 分钟"></span>');
+  }
+  const legend='<div class="hm-legend">少 '+
+    [0,1,2,3,4].map(v=>'<span class="hm-cell lv'+v+'"></span>').join('')+' 多</div>';
+  return '<div class="heatmap">'+cells.join('')+'</div>'+legend;
+}
+
 function renderStats(){
   const box=document.getElementById('stats-box'); if(!box) return;
   const arr=statsRangeData(STATS_RANGE);
@@ -2716,14 +2805,346 @@ function renderStats(){
   h+='</div>';
   h+='<div class="chart-card"><div class="chart-title">📊 每日专注时长</div>'+
     '<div class="chart-sub">单位：分钟 · 橙色为今天 · 柱子越高学得越久</div>'+barsHTML(arr)+'</div>';
+  // --- 看板升级：正确率趋势 + 题型雷达 + 番茄热力图 ---
+  const trend=accuracyTrend();
+  h+='<div class="chart-card"><div class="chart-title">📈 正确率趋势（最近 '+trend.length+' 次）</div>'+
+    '<div class="chart-sub">每次交卷的得分率 · 鼠标/长按圆点看日期</div>';
+  if(!trend.length) h+='<div class="chart-empty">交卷后这里会画出正确率走势 📈</div>';
+  else { const avg=Math.round(trend.reduce((a,x)=>a+x.pct,0)/trend.length);
+    h+='<div class="trend-wrap">'+lineChartSVG(trend)+'</div>'+
+      '<div class="trend-foot">近 '+trend.length+' 次平均 <b>'+avg+'%</b> · 最高 '+Math.max.apply(null,trend.map(x=>x.pct))+'% · 最低 '+Math.min.apply(null,trend.map(x=>x.pct))+'%</div>'; }
+  h+='</div>';
+  const rd=typeRadarData();
+  h+='<div class="chart-card"><div class="chart-title">🕸️ 各题型掌握度</div>'+
+    '<div class="chart-sub">按题型统计已判分题目的正确率 · 越靠外越强</div>'+
+    '<div class="radar-wrap">'+radarSVG(rd)+'</div>'+
+    '<div class="radar-legend">'+rd.map(x=>'<span class="rl"><i style="background:'+(x.total?(x.acc>=80?'#16a34a':(x.acc>=60?'#f59e0b':'#ef4444')):'#cbd5e1')+'"></i>'+x.label+' '+(x.total?x.acc+'%':'—')+'</span>').join('')+'</div></div>';
+  h+='<div class="chart-card"><div class="chart-title">🟩 专注热力图（近 12 周）</div>'+
+    '<div class="chart-sub">颜色越深当天学习越久 · 空格为未学习</div>'+pomoHeatmapHTML(12)+'</div>';
   h+='<div class="chart-card"><div class="chart-title">💡 数据说明</div>'+
     '<div class="chart-sub" style="line-height:1.9;margin:0">认真学习时长 = 手动番茄钟完成记录 + 每套模拟卷的自动做题计时（交卷时按实际用时计入所选科目）。做题切页面、刷新都不会打断计时，单套最多计 180 分钟。数据随同一条链接跨设备同步。</div></div>';
   box.innerHTML=h;
 }
 
+
+/* ============================================================
+   拓展模块：① 冲刺计划 ② 模拟考场 ③ 学习报告 ④ 成就 ⑤ 复习提醒
+   全部数据以 fx_ 前缀存本地并随同一链接云同步
+   ============================================================ */
+
+/* ---------- ① 考试倒计时 + 每日冲刺计划 ---------- */
+const LS_SPRINT='fx_sprint_check';
+function sprintChecks(){ return jget(LS_SPRINT,{}); }
+function toggleSprintCheck(key){ const c=sprintChecks(); c[key]=!c[key]; jset(LS_SPRINT,c); renderSprint(); }
+function examCountdowns(){
+  const out=[];
+  subjIds().forEach(sid=>{ const c=getExamCfg(sid); if(!c.examDate) return;
+    out.push({sid,name:c.name||((SUBJ[sid]||{}).short||sid),date:c.examDate,days:daysLeft(sid)}); });
+  return out.sort((a,b)=>(a.days===null?999:a.days)-(b.days===null?999:b.days));
+}
+function sprintItems(){
+  const items=[];
+  subjIds().forEach(sid=>{
+    const div=Math.max(1, daysLeft(sid)===null?7:Math.max(1,daysLeft(sid)));
+    const sw=sweepStat(sid);
+    if(sw.all&&sw.done<sw.all){ const rem=sw.all-sw.done;
+      items.push({key:sid+'|sweep',sid,color:'c1',text:'通刷客观题',detail:'还剩 '+rem+' 道',goal:Math.min(rem,Math.ceil(rem/div)),unit:'道'}); }
+    const rf=reinfStat(sid);
+    if(rf.pending>0){ items.push({key:sid+'|reinf',sid,color:'c2',text:'巩固错题',detail:'待攻克 '+rf.pending+' 道',goal:Math.min(rf.pending,Math.ceil(rf.pending/div)),unit:'道'}); }
+    const g=subjGateState(sid);
+    if(g.all&&g.done<g.all){ const rem=g.all-g.done;
+      items.push({key:sid+'|subj',sid,color:'c3',text:'主观题练满',detail:'练满 '+g.done+'/'+g.all+' 道',goal:Math.min(rem,Math.ceil(rem/div)),unit:'道'}); }
+    if(setsModeOf(sid)!=='off'){ const dt=dailyOf(sid), sg=setsGoalOf(sid), left=Math.max(0,sg-(dt.sets||0));
+      if(left>0) items.push({key:sid+'|sets',sid,color:'c1',text:'完成套卷',detail:'今日 '+sg+' 套',goal:left,unit:'套'}); }
+  });
+  return items;
+}
+function renderSprint(){
+  const box=document.getElementById('sprint-box'); if(!box) return;
+  const cds=examCountdowns(), items=sprintItems(), checks=sprintChecks(), t=todayStr();
+  let h='<div class="pg-head"><h2>每日冲刺计划</h2><span class="pg-sub">按剩余天数自动安排 · '+t+'</span></div>';
+  h+='<div class="sec-title">🎯 考试倒计时</div>';
+  if(!cds.length) h+='<div class="chart-empty">还没设考试日期<br>去「每日任务 → 设置考试」添加吧</div>';
+  else h+='<div class="cd-list">'+cds.map(x=>{
+    const tone=x.days===null?'ok':(x.days<0?'done':(x.days<=3?'hot':(x.days<=7?'warn':'ok')));
+    const num=x.days===null?'—':(x.days<0?'已考':x.days===0?'今天':x.days);
+    return '<div class="cd-card '+tone+'" data-gosub="'+x.sid+'" style="cursor:pointer"><div class="cd-ic">⏳</div><div class="cd-body"><b>'+esc(x.name)+'</b><span>'+esc(x.date||'')+'</span></div><div class="cd-days">'+num+(x.days===null||x.days<0?'':'<small>天</small>')+'</div></div>';
+  }).join('')+'</div>';
+  const doneN=items.filter(x=>checks[x.key]).length;
+  const pct=items.length?Math.round(doneN/items.length*100):0;
+  h+='<div class="sec-title">📋 今日冲刺清单</div>';
+  h+='<div class="sprint-prog"><div class="sp-top"><b>今日完成 '+doneN+' / '+items.length+' 项</b><span>'+pct+'%</span></div><div class="tg-bar"><i style="width:'+pct+'%"></i></div><div class="sp-hint">任务量按各科考试剩余天数自动分摊，越临近考试每天越多</div></div>';
+  if(!items.length) h+='<div class="sweep-done">🎉 当前没有待攻克任务，保持节奏！<br><button class="btn btn-primary" onclick="goExam(\''+subjIds()[0]+'\')">▶ 去做一套卷</button></div>';
+  else h+='<div class="sprint-list">'+items.map(x=>{
+    const on=!!checks[x.key];
+    return '<div class="sp-item '+(on?'done':'')+'" onclick="toggleSprintCheck(\''+x.key+'\')"><div class="sp-check '+(on?'on':'')+'">'+(on?'✓':'')+'</div><div class="sp-main"><b>'+esc((SUBJ[x.sid]||{}).short||x.sid)+' · '+esc(x.text)+'</b><span>'+esc(x.detail)+'</span></div><div class="sp-goal sp-'+x.color+'">'+x.goal+' '+x.unit+'</div></div>';
+  }).join('')+'</div>';
+  h+='<div class="today-actions" style="margin-top:14px"><button class="btn btn-ghost" onclick="openExamCfg()">⚙ 设置考试日期</button></div>';
+  h+=remindSettingsHTML();
+  box.innerHTML=h;
+}
+
+/* ---------- ⑤ 复习提醒（本地通知） ---------- */
+const LS_REMIND='fx_remind';
+function remindCfg(){ return jget(LS_REMIND,{enabled:false,time:'20:00',lastDate:''}); }
+function saveRemindCfg(c){ jset(LS_REMIND,c); }
+function remindSettingsHTML(){
+  const c=remindCfg();
+  return '<div class="sec-title">🔔 复习提醒</div><div class="card"><div class="remind-row"><div><b>每天定时提醒</b><div class="hint">'+(c.enabled?('已开启 · '+c.time):'未开启')+' · 需允许通知，并保持 App 打开</div></div><button class="btn btn-mini" onclick="toggleRemind()">'+(c.enabled?'关闭':'开启')+'</button></div>'+
+    '<div class="remind-row"><span>提醒时间</span><input type="time" value="'+esc(c.time)+'" onchange="setRemindTime(this.value)"></div>'+
+    '<button class="btn btn-ghost" style="width:100%;margin-top:8px" onclick="testRemind()">🔔 测试提醒</button></div>';
+}
+function toggleRemind(){
+  const c=remindCfg();
+  if(c.enabled){ c.enabled=false; saveRemindCfg(c); renderSprint(); return; }
+  if(!('Notification' in window)){ alert('当前浏览器不支持通知，可把本页添加到桌面后再试'); return; }
+  Notification.requestPermission().then(pp=>{ if(pp==='granted'){ c.enabled=true; saveRemindCfg(c); renderSprint(); alert('提醒已开启：每天 '+c.time+' 提醒你刷题（需保持 App 打开或添加到桌面）'); }
+    else alert('需要允许通知权限才能提醒'); });
+}
+function setRemindTime(v){ const c=remindCfg(); c.time=v; saveRemindCfg(c); }
+function sendRemind(){ try{ new Notification('📚 该刷题啦',{body:'清的期末复习工作台：今天的任务完成了吗？',tag:'fx-remind',icon:'./static/icon-192.png'}); }
+  catch(e){ try{ alert('📚 该刷题啦，今天的任务完成了吗？'); }catch(e2){} } }
+function testRemind(){ if(!('Notification' in window)){ alert('当前浏览器不支持通知'); return; }
+  Notification.requestPermission().then(pp=>{ if(pp==='granted') sendRemind(); else alert('请先允许通知权限'); }); }
+let remindTimer=null;
+function initRemind(){
+  if(remindTimer) clearInterval(remindTimer);
+  remindTimer=setInterval(()=>{
+    try{
+      const c=remindCfg(); if(!c.enabled) return;
+      const d=new Date(), t=todayStr(), hhmm=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+      if(hhmm>=c.time && c.lastDate!==t && 'Notification' in window && Notification.permission==='granted'){
+        c.lastDate=t; saveRemindCfg(c); sendRemind();
+      }
+    }catch(e){}
+  },30000);
+}
+
+/* ---------- ② 模拟考场（全真计时） ---------- */
+const LS_MOCK_RUN='fx_mock_run', LS_MOCK_RESULT='fx_mock_result';
+const MOCK={active:false,sid:null,duration:0,startMs:0,deadline:0,timer:null};
+let MOCK_PICK={sid:null,duration:60};
+function mockRun(){ return jget(LS_MOCK_RUN,null); }
+function mockResults(){ return jget(LS_MOCK_RESULT,[]); }
+function mockTypeName(t){ return ({single:'单选题',multiple:'多选题',judge:'判断题',blank:'填空题',short:'简答题',think:'思考题',comprehensive:'综合题',coding:'编程题'})[t]||t; }
+function mockSetupHTML(){
+  const rs=mockResults(); let h='<div class="pg-head"><h2>模拟考场</h2><span class="pg-sub">全真计时 · 交卷前不看解析</span></div>';
+  h+='<div class="chart-card"><div class="chart-title">⏱️ 开始一场模拟考</div><div class="chart-sub">选科目和时长，进入后倒计时开始，到点自动交卷</div>';
+  h+='<div class="mock-pick">'+subjIds().map((sid,i)=>'<button class="mock-sub '+((MOCK_PICK.sid||subjIds()[0])===sid?'on':'')+'" data-mocksub="'+sid+'" onclick="mockPickSub(\''+sid+'\')">'+esc((SUBJ[sid]||{}).short||sid)+'</button>').join('')+'</div>';
+  h+='<div class="mock-durs">'+[30,60,90].map(m=>'<button class="btn btn-mini '+(m===(MOCK_PICK.duration||60)?'on':'')+'" onclick="mockPickDur('+m+')">'+m+' 分钟</button>').join('')+'</div>';
+  h+='<button class="btn btn-primary" style="width:100%;margin-top:14px" onclick="startMock()">▶ 进入考场</button></div>';
+  h+='<div class="sec-title">📜 历史成绩单</div>';
+  if(!rs.length) h+='<div class="chart-empty">还没有模拟考记录<br>完成一场后这里会显示成绩单</div>';
+  else h+=rs.slice().reverse().map((r,i)=>'<div class="mock-rec" onclick="mockShowResult('+(rs.length-1-i)+')"><div><b>'+esc((SUBJ[r.sid]||{}).short||r.sid)+'</b> · '+esc(r.time)+'</div><div class="mock-rec-score">'+r.pct+'% <small>/ '+r.duration+'分钟</small></div></div>').join('');
+  h+='<div class="chart-card" style="margin-top:14px"><div class="chart-title">📏 考场规则</div><div class="chart-sub" style="line-height:1.9;margin:0">① 进入考场后顶部显示倒计时，到点自动交卷；② 交卷前答案解析保持锁定，切回复习大纲可能看到原题答案，请自觉遵守；③ 中途退出视为放弃，可重新开始；④ 成绩单含各题型得分、用时、正确率和错题清单。</div></div>';
+  return h;
+}
+function mockPickSub(sid){ MOCK_PICK.sid=sid; document.querySelectorAll('[data-mocksub]').forEach(b=>b.classList.toggle('on',b.dataset.mocksub===sid)); }
+function mockPickDur(m){ MOCK_PICK.duration=m; document.querySelectorAll('.mock-durs .btn').forEach(b=>b.classList.toggle('on',+b.textContent.indexOf(m)>=0)); }
+function renderMock(){ const box=document.getElementById('mock-box'); if(box) box.innerHTML=mockSetupHTML(); }
+function startMock(){
+  const sid=MOCK_PICK.sid||subjIds()[0], dur=MOCK_PICK.duration||60;
+  if(!sid){ alert('请先添加科目'); return; }
+  newPaper(sid,{mode:'mock',scope:'all'});
+  const run={sid,duration:dur,startMs:Date.now(),deadline:Date.now()+dur*60000,round:state[sid].round};
+  jset(LS_MOCK_RUN,run);
+  MOCK.active=true; MOCK.sid=sid; MOCK.duration=dur; MOCK.startMs=run.startMs; MOCK.deadline=run.deadline;
+  goExam(sid); mockStartTimer(); window.scrollTo({top:0,behavior:'instant'});
+}
+function mockTick(){
+  if(!MOCK.active) return;
+  const left=Math.max(0,MOCK.deadline-Date.now()), sec=Math.floor(left/1000);
+  const mm=String(Math.floor(sec/60)).padStart(2,'0'), ss=String(sec%60).padStart(2,'0');
+  const el=document.getElementById('mock-time'); if(el) el.textContent=mm+':'+ss;
+  const bar=document.getElementById('mock-bar'); if(bar) bar.classList.toggle('urgent',left<=5*60000);
+  if(left<=0) mockFinish(true);
+}
+function mockStartTimer(){
+  if(MOCK.timer) clearInterval(MOCK.timer);
+  document.body.classList.add('mock-active');
+  mockShowBar();
+  mockTick();                       // 进入立即显示剩余时间，不等第一次 tick
+  MOCK.timer=setInterval(mockTick,1000);
+}
+function mockShowBar(){
+  let bar=document.getElementById('mock-bar');
+  if(!bar){ bar=document.createElement('div'); bar.id='mock-bar'; bar.className='mock-bar'; document.body.appendChild(bar); }
+  bar.innerHTML='<div class="mb-inner"><span class="mb-label">⏱️ 模拟考</span><span class="mb-time" id="mock-time">--:--</span><button class="btn btn-primary" onclick="mockFinish(false)">交卷</button><button class="btn btn-ghost" onclick="mockAbandon()">放弃</button></div>';
+  bar.style.display='flex';
+}
+function mockHideBar(){ const bar=document.getElementById('mock-bar'); if(bar) bar.style.display='none';
+  if(MOCK.timer){ clearInterval(MOCK.timer); MOCK.timer=null; }
+  document.body.classList.remove('mock-active'); }
+function mockAbandon(){ if(!confirm('放弃本次模拟考？当前作答将被清空。')) return;
+  MOCK.active=false; try{ localStorage.removeItem(LS_MOCK_RUN); }catch(e){}
+  mockHideBar(); showView('mock'); renderMock(); }
+function mockFinish(auto){
+  if(!MOCK.active) return;
+  MOCK.active=false; mockHideBar();
+  const sid=MOCK.sid; if(!sid||!state[sid]){ showView('mock'); return; }
+  if(!state[sid].submitted) submitPaper(sid,true);
+  const st=state[sid], usedMin=Math.max(1,Math.round((Date.now()-MOCK.startMs)/60000));
+  const full=fullOf(st)||100, total=totalOf(st), pct=Math.round(total/full*100);
+  const det=detailOf(st), byType={}; let di=0;
+  st.sections.forEach(sec=>sec.questions.forEach(()=>{
+    const d=det[di++]; if(!d) return; const k=sec.type; if(!byType[k]) byType[k]={right:0,total:0,got:0,full:0};
+    const b=byType[k]; b.total++; b.full+=Number(d.per||0);
+    if(d.graded){ b.got+=Number(d.selfScore||0); if(!d.wrong) b.right++; }
+  }));
+  const wrongList=det.filter(d=>d.graded&&d.wrong).map(d=>({stem:d.stem,kp:d.kp,type:d.type,ans:d.ans,userAns:d.userAns,explain:d.explain}));
+  const result={sid,time:nowStr(),duration:MOCK.duration,usedMin,total,full,pct,byType,wrongList,auto:!!auto};
+  const rs=mockResults(); rs.push(result); jset(LS_MOCK_RESULT,rs);
+  try{ localStorage.removeItem(LS_MOCK_RUN); }catch(e){}
+  mockShowResult(rs.length-1); checkAchievements(true);
+}
+function mockShowResult(idx){
+  const r=mockResults()[idx]; if(!r) return;
+  const types=Object.keys(r.byType||{});
+  let h='<div class="modal-mask" onclick="if(event.target===this)this.remove()"><div class="modal wide" style="max-width:520px"><h3>📋 模拟考成绩单</h3>';
+  h+='<div class="mock-result-hero"><div><b>'+esc((SUBJ[r.sid]||{}).short||r.sid)+'</b><span>'+esc(r.time)+' · '+(r.auto?'到点自动交卷':'手动交卷')+'</span></div><div class="mr-pct">'+r.pct+'%<small>得分率</small></div></div>';
+  h+='<div class="stat-cards" style="grid-template-columns:repeat(3,1fr)"><div><b>'+r.total+'/'+r.full+'</b><span>得分/满分</span></div><div><b>'+r.usedMin+'</b><span>用时(分)</span></div><div><b>'+r.duration+'</b><span>限时(分)</span></div></div>';
+  h+='<div class="sec-title">各题型得分</div><div class="mock-types">';
+  types.forEach(t=>{ const b=r.byType[t]; const rate=b.total?Math.round(b.right/b.total*100):0;
+    h+='<div class="mock-type"><div><b>'+mockTypeName(t)+'</b><span>'+b.right+'/'+b.total+' 题 · '+b.got+'/'+b.full+' 分</span></div><div class="acc-bar" style="width:74px"><i style="width:'+rate+'%;background:'+(rate>=80?'#16a34a':(rate>=60?'#f59e0b':'#ef4444'))+'"></i></div><b>'+rate+'%</b></div>'; });
+  h+='</div>';
+  h+='<div class="sec-title">错题清单（'+(r.wrongList||[]).length+'）</div>';
+  if(!(r.wrongList||[]).length) h+='<div class="chart-empty">全部答对，太棒了！🎉</div>';
+  else h+=r.wrongList.slice(0,20).map((w,i)=>'<div class="mock-wrong"><b>'+(i+1)+'. '+esc(qtext(w).slice(0,80))+'</b><div>考点：'+esc(w.kp)+' · 正确答案：'+esc(ansDisplay(w))+' · 你的作答：'+esc(Array.isArray(w.userAns)?w.userAns.join(''):(w.userAns||'空'))+'</div></div>').join('');
+  h+='<div class="modal-btns"><button class="btn btn-primary" onclick="this.closest(\'.modal-mask\').remove()">完成</button></div></div></div>';
+  const wrap=document.createElement('div'); wrap.innerHTML=h; document.body.appendChild(wrap.firstElementChild);
+}
+function mockResume(){
+  const run=mockRun(); if(!run) return;
+  if(!SUBJ[run.sid]){ try{ localStorage.removeItem(LS_MOCK_RUN); }catch(e){} return; }
+  MOCK.active=true; MOCK.sid=run.sid; MOCK.duration=run.duration||60; MOCK.startMs=run.startMs; MOCK.deadline=run.deadline;
+  if(Date.now()>=run.deadline){ mockFinish(true); return; }
+  goExam(run.sid); mockStartTimer();
+}
+
+/* ---------- ③ 学习报告 / 周报 ---------- */
+const REPORT_RANGE={offset:0};
+function ymd(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function reportRange(){
+  const d=new Date(todayStr()+'T00:00:00'); const day=d.getDay()||7;
+  d.setDate(d.getDate()-day+1-REPORT_RANGE.offset*7);
+  const start=ymd(d), e=new Date(d.getTime()); e.setDate(e.getDate()+6);
+  return {start,end:ymd(e)};
+}
+function reportLabel(){ return REPORT_RANGE.offset===0?'本周':(REPORT_RANGE.offset===1?'上周':REPORT_RANGE.offset+' 周前'); }
+function reportData(){
+  const {start,end}=reportRange();
+  const log=jget(LS.log,{}); let papers=0,right=0,total=0; const pcts=[];
+  subjIds().forEach(sid=>(log[sid]||[]).forEach(r=>{
+    const dt=String(r.time||'').slice(0,10); if(dt<start||dt>end) return;
+    papers++; pcts.push(Math.round((Number(r.total)||0)/(Number(r.full)||100)*100));
+    (r.detail||[]).forEach(q=>{ if(q.graded){ total++; if(!q.wrong) right++; } });
+  }));
+  const l=pomoLog(); let pomoMin=0,pomoCnt=0,activeDays=0;
+  Object.keys(l).forEach(dt=>{ if(dt>=start&&dt<=end){ pomoMin+=l[dt].min||0; pomoCnt+=l[dt].count||0; if((l[dt].min||0)>0) activeDays++; } });
+  let mastered=0; subjIds().forEach(sid=>{ const rr=jget('fx_reinf_'+sid,{}); Object.keys(rr).forEach(k=>{ if(rr[k].mastered) mastered++; }); });
+  const p=getProfile(); const weak=[];
+  subjIds().forEach(sid=>Object.keys(p[sid].kp||{}).forEach(kp=>weak.push({sid,kp,v:masteryOf(sid,kp)})));
+  weak.sort((a,b)=>a.v-b.v);
+  return {start,end,papers,right,total,acc:total?Math.round(right/total*100):0,
+    avg:pcts.length?Math.round(pcts.reduce((a,b)=>a+b,0)/pcts.length):0,
+    pomoMin,pomoCnt,activeDays,mastered,weak:weak.slice(0,5)};
+}
+function reportAdvice(d){
+  const a=[];
+  if(!d.total) a.push('本周还没有判分记录，先去完成一套模拟题吧');
+  else if(d.acc<70) a.push('正确率偏低，建议先通刷客观题并巩固错题，把基础打牢');
+  else if(d.acc<85) a.push('基础不错，主攻薄弱知识点和主观题练满 2 遍');
+  else a.push('正确率优秀，可进入模拟考场做限时演练');
+  if(d.activeDays<4) a.push('有效学习天数偏少，保持每天至少 1 个番茄');
+  if(d.papers<3) a.push('套卷练习不足，建议每天完成 1 套');
+  return a.join('；')+'。';
+}
+function renderReport(){
+  const box=document.getElementById('report-box'); if(!box) return;
+  const d=reportData();
+  let h='<div class="pg-head"><h2>学习报告</h2><span class="pg-sub">'+d.start+' ~ '+d.end+' · 可截图分享</span></div>';
+  h+='<div class="range-switch">'+[0,1,2].map(o=>'<button class="btn btn-mini '+(REPORT_RANGE.offset===o?'on':'')+'" onclick="reportWeek('+o+')">'+(o===0?'本周':o===1?'上周':'前周')+'</button>').join('')+'</div>';
+  h+='<div class="report-sheet"><div class="rs-head"><b>📚 清的期末复习 · '+reportLabel()+'学习报告</b><span>'+d.start+' 至 '+d.end+'</span></div>';
+  h+='<div class="report-grid">'+[
+    ['📝','做题套数',d.papers+' 套'],['🎯','正确率',d.acc+'%'],['📈','平均得分率',d.avg+'%'],['🍅','专注时长',d.pomoMin+' 分'],
+    ['🔥','有效学习',d.activeDays+' 天'],['🛡️','攻克错题',d.mastered+' 道'],['⏱️','番茄个数',d.pomoCnt+' 个'],['🏆','连续打卡',pomoStreak()+' 天']
+  ].map(x=>'<div class="rg-cell"><span class="rg-ic">'+x[0]+'</span><b>'+x[2]+'</b><span>'+x[1]+'</span></div>').join('')+'</div>';
+  h+='<div class="rs-sec"><b>🎯 学习表现</b><p>'+(d.total?('做题 '+d.papers+' 套，答对 '+d.right+'/'+d.total+' 题，正确率 '+d.acc+'%，平均得分率 '+d.avg+'%。'):'本周还没有判分记录，完成一套模拟题后这里会自动统计。')+'</p></div>';
+  h+='<div class="rs-sec"><b>🍅 专注投入</b><p>累计专注 '+d.pomoMin+' 分钟（'+d.pomoCnt+' 个番茄），有效学习 '+d.activeDays+' 天。</p></div>';
+  h+='<div class="rs-sec"><b>📕 薄弱知识点</b><p>'+(d.weak.length?d.weak.map(w=>esc((SUBJ[w.sid]||{}).short||w.sid)+'·'+esc(w.kp)+'('+w.v+'%)').join('、'):'数据不足，继续做题后自动分析')+'</p></div>';
+  h+='<div class="rs-sec"><b>💡 下周建议</b><p>'+esc(reportAdvice(d))+'</p></div>';
+  h+='<div class="rs-foot">数据来自本机做题 / 番茄记录 · 同一链接跨设备同步</div></div>';
+  h+='<div class="today-actions"><button class="btn btn-ghost" onclick="copyReport()">📄 复制文字版</button></div>';
+  box.innerHTML=h;
+}
+function reportWeek(o){ REPORT_RANGE.offset=o; renderReport(); }
+function reportText(){
+  const d=reportData();
+  return '【清的期末复习 · '+reportLabel()+'学习报告】\n'+d.start+' ~ '+d.end+
+    '\n做题 '+d.papers+' 套 · 正确率 '+d.acc+'% · 平均得分率 '+d.avg+'%'+
+    '\n专注 '+d.pomoMin+' 分钟（'+d.pomoCnt+' 个番茄）· 有效学习 '+d.activeDays+' 天'+
+    '\n攻克错题 '+d.mastered+' 道 · 连续打卡 '+pomoStreak()+' 天'+
+    '\n薄弱点：'+(d.weak.length?d.weak.map(w=>((SUBJ[w.sid]||{}).short||w.sid)+'·'+w.kp+'('+w.v+'%)').join('、'):'暂无')+
+    '\n建议：'+reportAdvice(d);
+}
+function copyReport(){ const t=reportText();
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(()=>alert('报告文字已复制')).catch(()=>fallbackCopy(t));
+  else fallbackCopy(t); }
+function fallbackCopy(t){ try{ const ta=document.createElement('textarea'); ta.value=t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); alert('报告文字已复制'); }catch(e){ alert(t); } }
+
+/* ---------- ④ 成就系统 + 连续打卡 ---------- */
+const LS_ACHV='fx_achv';
+function achvRec(){ return jget(LS_ACHV,{}); }
+function achievements(){
+  const log=jget(LS.log,{}); let papers=0,right=0,total=0,bestPct=0;
+  subjIds().forEach(sid=>(log[sid]||[]).forEach(r=>{
+    papers++; const pct=Math.round((Number(r.total)||0)/(Number(r.full)||100)*100); if(pct>bestPct) bestPct=pct;
+    (r.detail||[]).forEach(q=>{ if(q.graded){ total++; if(!q.wrong) right++; } });
+  }));
+  const pomoAll=Object.values(pomoLog()).reduce((a,x)=>a+(x.count||0),0);
+  const pomoDays=Object.values(pomoLog()).filter(x=>(x.min||0)>0).length;
+  const accs=subjectAccuracy(), bestAcc=accs.length?accs[0].acc:0;
+  let sweepAll=false,reinfAll=false,unlockedAny=false;
+  subjIds().forEach(sid=>{ const sw=sweepStat(sid); if(sw.all&&sw.done===sw.all) sweepAll=true;
+    const rf=reinfStat(sid); if(rf.all&&rf.pending===0) reinfAll=true;
+    if(subjGateState(sid).unlocked) unlockedAny=true; });
+  const rec=achvRec();
+  const defs=[
+    {key:'first',icon:'🏅',name:'初出茅庐',desc:'完成第一套模拟题',got:papers>=1},
+    {key:'right10',icon:'🎯',name:'小试牛刀',desc:'累计答对 10 道题',got:right>=10},
+    {key:'right100',icon:'💪',name:'答题能手',desc:'累计答对 100 道题',got:right>=100},
+    {key:'streak7',icon:'🔥',name:'七日之约',desc:'连续学习 7 天',got:pomoStreak()>=7},
+    {key:'acc90',icon:'💯',name:'精准打击',desc:'单科正确率 ≥90%（≥20 题）',got:accs.some(a=>a.total>=20&&a.acc>=90)},
+    {key:'perfect',icon:'🌟',name:'满分时刻',desc:'单次模拟考得分率 100%',got:bestPct>=100&&papers>0},
+    {key:'sweep',icon:'🚀',name:'通刷达人',desc:'某科客观题全部通刷一遍',got:sweepAll},
+    {key:'reinf',icon:'🛡️',name:'错题克星',desc:'某科错题全部连对攻克',got:reinfAll},
+    {key:'unlock',icon:'🔓',name:'开放题解锁',desc:'某科主观题达标解锁开放题',got:unlockedAny},
+    {key:'pomo50',icon:'🍅',name:'番茄达人',desc:'累计完成 50 个番茄',got:pomoAll>=50},
+    {key:'days7',icon:'📅',name:'积少成多',desc:'累计学习满 7 天',got:pomoDays>=7},
+    {key:'papers20',icon:'📚',name:'题海悍将',desc:'累计完成 20 套模拟题',got:papers>=20}
+  ];
+  return defs.map(x=>Object.assign({},x,{got:!!x.got,date:rec[x.key]||null}));
+}
+function checkAchievements(silent){
+  const rec=achvRec(), fresh=[];
+  achievements().forEach(a=>{ if(a.got&&!rec[a.key]){ rec[a.key]=todayStr(); fresh.push(a); } });
+  if(fresh.length){ jset(LS_ACHV,rec);
+    if(!silent) try{ alert('🏆 解锁新成就：'+fresh.map(a=>a.icon+a.name).join('、')); }catch(e){} }
+  return fresh;
+}
+function renderAchieve(){
+  const box=document.getElementById('achieve-box'); if(!box) return;
+  const list=achievements(), got=list.filter(a=>a.got).length;
+  let h='<div class="pg-head"><h2>成就徽章</h2><span class="pg-sub">已解锁 '+got+' / '+list.length+'</span></div>';
+  h+='<div class="achv-hero"><div class="ah-flame">🔥</div><div><b>连续打卡 '+pomoStreak()+' 天</b><span>坚持就是胜利，继续保持！</span></div></div>';
+  h+='<div class="achv-grid">'+list.map(a=>'<div class="achv-item '+(a.got?'got':'lock')+'"><div class="ai-ic">'+a.icon+'</div><b>'+esc(a.name)+'</b><span>'+esc(a.desc)+'</span>'+(a.got?'<div class="ai-date">'+esc(a.date)+' 解锁</div>':'<div class="ai-prog">未解锁</div>')+'</div>').join('')+'</div>';
+  box.innerHTML=h;
+}
+
 /* ---------- 视图注册 ---------- */
-VIEWS.push('words','pomo','stats','kyhome');
+VIEWS.push('words','pomo','stats','kyhome','sprint','mock','report','achieve');
 VIEW_TITLE.words='背单词'; VIEW_TITLE.pomo='番茄钟'; VIEW_TITLE.stats='学习时长统计'; VIEW_TITLE.kyhome='考研板块';
+VIEW_TITLE.sprint='每日冲刺计划'; VIEW_TITLE.mock='模拟考场'; VIEW_TITLE.report='学习报告'; VIEW_TITLE.achieve='成就徽章';
 
 /* ============================================================
    顶层板块：期末复习 / 考研
@@ -2737,10 +3158,11 @@ const BOARDS={
     hint:'全部功能 · 底部导航以外的页面',
     foot:'首页 / 做题 / 专注 / 统计 → 用底部导航直达',
     tabs:[['dash','🏠','首页'],['subjects','✏️','做题'],['pomo','🍅','专注'],['stats','📊','统计']],
-    menu:[['today','📅','每日任务'],['progress','📈','做题进度'],['mastery','🎯','熟练度'],
+    menu:[['sprint','🚀','每日冲刺'],['mock','⏱️','模拟考场'],['report','📋','学习报告'],['achieve','🏆','成就徽章'],
+          ['today','📅','每日任务'],['progress','📈','做题进度'],['mastery','🎯','熟练度'],
           ['history','🗂','做题记录'],['wrong','📕','错题本'],['mgr','⚙️','科目管理'],
           ['ai','🤖','AI阅卷'],['help','❓','使用说明']],
-    views:['dash','today','subjects','progress','mastery','history','wrong','mgr','ai','help','pomo','stats']
+    views:['dash','today','subjects','progress','mastery','history','wrong','mgr','ai','help','pomo','stats','sprint','mock','report','achieve']
   },
   kaoyan:{
     id:'kaoyan', name:'考研', home:'kyhome',
@@ -2872,7 +3294,7 @@ function b64dec(s){
   return new TextDecoder().decode(bytes);
 }
 const SYNC_SKIP=/^fx_sync_/;   // 只跳过同步元数据；未交卷的卷子也上云，做到一半另一台能接着看
-const SYNC_CORE=/^fx_(log|wrong|profile|config|daily|exams|board|mastery|origin_|pomo_|words_|level)/;
+const SYNC_CORE=/^fx_(log|wrong|profile|config|daily|exams|board|mastery|origin_|pomo_|words_|level|sprint|mock|achv|remind)/;
 function curSlim(v){
   // 卷子精简：去掉拍照原图（体积大）；已交卷的只留完成标记，避免另一台又冒出旧卷子
   try{
@@ -3181,6 +3603,8 @@ safeInit('buildSubjectDOM',buildSubjectDOM);
 safeInit('initState',initState);
 safeInit('pomoInit',pomoInit);
 safeInit('studyTicker',startStudyTicker);
+safeInit('remind',initRemind);
+safeInit('mockResume',mockResume);
 safeInit('applyBoard',function(){ applyBoard(currentBoard()); });
 safeInit('renderAllPanels',renderAllPanels);
 safeInit('switchSubject',function(){ switchSubject(subjIds()[0]); });
@@ -3207,4 +3631,9 @@ Object.assign(window, {state, getProfile, saveProfile, calcLevel, newPaper, rend
   OBJ_TYPES, GATE_SUBJ, GATE_NEED,
   syncUid, syncCollect, pushSync, pullSync, syncStatusText, openBackup, copyRestoreCode,
   copyPlainCode, syncShareUrl, b64enc, b64dec,
-  useRestoreCode, exportBackup, importBackupFile});
+  useRestoreCode, exportBackup, importBackupFile,
+  renderSprint, renderMock, renderReport, renderAchieve, sprintItems, examCountdowns, sprintChecks, toggleSprintCheck,
+  mockRun, mockResults, startMock, mockFinish, mockAbandon, mockResume, mockShowResult, mockPickSub, mockPickDur, mockTypeName,
+  reportRange, reportData, reportText, reportWeek, achievements, checkAchievements, achvRec,
+  remindCfg, saveRemindCfg, toggleRemind, setRemindTime, testRemind, initRemind, sendRemind, ymd,
+  accuracyTrend, lineChartSVG, typeRadarData, radarSVG, pomoHeatmapHTML});
