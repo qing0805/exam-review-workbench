@@ -1589,11 +1589,19 @@ function sweepSubmit(sid){
   else if(fb) fb.scrollIntoView({behavior:'smooth',block:'center'});   // 判分后直接把答案/解析滚到眼前
   renderAllPanels();
 }
+// 切题后把题目卡片固定在顶栏下方的同一位置，不再跳回页顶（顶栏是 sticky，需留出它的高度）
+function sweepFocusCard(sid){
+  const card=document.querySelector('#paper-'+sid+' .sweep-card'); if(!card) return;
+  const bar=document.querySelector('.topbar');
+  const off=(bar?bar.getBoundingClientRect().height:0)+10;
+  const y=Math.max(0, card.getBoundingClientRect().top+window.pageYOffset-off);
+  window.scrollTo({top:y,behavior:'smooth'});
+}
 function sweepGo(sid,dir){
   const ss=sweepSession[sid]; if(!ss||!ss.list.length) return;
   const i=ss.idx+dir; if(i<0||i>=ss.list.length) return;
   ss.idx=i; ss.chosen=null; ss.checked=false; ss.lastOk=null;
-  renderPaper(sid); window.scrollTo({top:0,behavior:'smooth'});
+  renderPaper(sid); sweepFocusCard(sid);
 }
 function sweepNextUndone(sid){
   const ss=sweepSession[sid]; if(!ss) return;
@@ -1602,7 +1610,7 @@ function sweepNextUndone(sid){
   for(let k=1;k<=ss.list.length;k++){
     const i=(ss.idx+k)%ss.list.length, q=ss.list[i], r=rec[uid(q)];
     const skip=reinf ? (r&&r.mastered) : !!r;            // 巩固：跳过已攻克；通刷：跳过已做
-    if(!skip){ ss.idx=i; ss.chosen=null; ss.checked=false; ss.lastOk=null; renderPaper(sid); window.scrollTo({top:0,behavior:'smooth'}); return; }
+    if(!skip){ ss.idx=i; ss.chosen=null; ss.checked=false; ss.lastOk=null; renderPaper(sid); sweepFocusCard(sid); return; }
   }
   alert(reinf?'本科错题已全部攻克啦！':'本科客观题已经全部刷过一遍啦！');
 }
