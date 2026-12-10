@@ -321,7 +321,7 @@ pre code{background:none;color:inherit;padding:0}
 .paper-tip{font-size:11px;color:var(--sub);font-weight:400;margin-top:2px}
 .paper-btns{display:flex;gap:7px;flex-wrap:wrap;margin-top:11px}
 .paper-btns .btn{flex:1;min-width:88px;text-align:center;padding:9px 8px;font-size:12px}
-.opt{display:flex;align-items:flex-start;gap:9px;padding:9px 11px;border-radius:10px;cursor:pointer;transition:.15s;font-size:13px;margin:5px 0;background:#fafbfe;border:1px solid var(--line)}
+.opt{display:flex;align-items:flex-start;gap:9px;padding:9px 11px;border-radius:10px;cursor:pointer;transition:.15s;font-size:13px;margin:5px 0;background:#fafbfe;border:1px solid var(--line);word-break:break-word;overflow-wrap:anywhere}
 .opt.checked{background:var(--c1l);border-color:var(--c1)}
 .opt input{margin-top:4px;accent-color:var(--app);flex:0 0 auto}
 .opt b{color:var(--app)}
@@ -435,8 +435,9 @@ textarea#ns-text{width:100%;border:1px solid var(--line);border-radius:9px;paddi
 .modal input{display:block;width:100%;border:1px solid var(--line);border-radius:9px;padding:10px 12px;font-size:14px;margin-top:5px;font-family:inherit}
 .modal .hint{font-size:11px;color:var(--sub);font-weight:400;margin-top:4px}
 .modal-btns{display:flex;gap:9px;margin-top:18px}.modal-btns .btn{flex:1;text-align:center}
-.toTop{position:fixed;right:calc(50% - 250px);bottom:86px;width:38px;height:38px;border:none;border-radius:50%;
-  background:var(--app);color:#fff;font-size:17px;cursor:pointer;box-shadow:0 4px 14px rgba(79,70,229,.4);z-index:25}
+.toTop{position:fixed;right:calc(50% - 250px);bottom:88px;width:34px;height:34px;border:none;border-radius:50%;
+  background:var(--app);color:#fff;font-size:15px;cursor:pointer;box-shadow:0 4px 14px rgba(79,70,229,.35);
+  z-index:25;opacity:.86}
 .floatSubmit{position:fixed;right:calc(50% - 250px);bottom:136px;width:48px;min-height:48px;border:none;border-radius:24px;
   background:linear-gradient(135deg,#16a34a,#059669);color:#fff;cursor:pointer;box-shadow:0 5px 18px rgba(22,163,74,.5);
   z-index:25;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:7px 4px}
@@ -624,7 +625,7 @@ select{font-family:inherit}
 .gc-bar{height:8px;background:#eef1f6;border-radius:6px;overflow:hidden;margin:10px 0 8px}
 .gc-bar i{display:block;height:100%;border-radius:6px;
   background:linear-gradient(90deg,#0ea5e9,#4f46e5);transition:width .3s}
-.gc-line{font-size:11px;color:var(--sub)}
+.gc-line{font-size:11px;color:var(--sub);min-height:32px;display:flex;align-items:center;flex-wrap:wrap}
 .gc-tip{font-size:12px;font-weight:700;color:#0f766e;margin-top:7px;line-height:1.6}
 
 /* 学习路线进度卡（先主观题后开放题） */
@@ -816,9 +817,16 @@ body.mock-active .paper-btns .btn-change{display:none}
 .hm-sum b{color:var(--app)}
 
 /* 通刷客观题：一屏一题 + 即时判分 */
-.sweep-card{margin:14px 0;padding:16px;border:1px solid var(--line);border-radius:14px;background:#fff}
+.sweep-card{margin:14px 0;padding:16px;border:1px solid var(--line);border-radius:14px;background:#fff;
+  box-sizing:border-box;max-width:100%}
 .sweep-no{display:inline-block;font-size:11px;font-weight:800;color:#4f46e5;background:#eef2ff;
   border-radius:8px;padding:3px 9px;margin-bottom:10px}
+/* 题干/标签必须能换行，长句、①②③④ 组合项都不能溢出卡片 */
+.sweep-card .stem{font-size:15px;font-weight:700;line-height:1.8;color:var(--ink);
+  word-break:break-word;overflow-wrap:anywhere;white-space:normal;max-width:100%}
+.sweep-card .chips{min-width:0;max-width:100%}
+.sweep-card .chip{max-width:100%;white-space:normal;word-break:break-word;line-height:1.6}
+.sweep-card .opts{min-width:0}
 .sweep-actions{margin:14px 0 4px;display:flex;align-items:center;gap:10px}
 .sa-tip{font-size:11px;color:var(--sub)}
 .sweep-fb{margin-top:10px;padding:12px;border-radius:10px;font-size:13px;line-height:1.8}
@@ -827,9 +835,10 @@ body.mock-active .paper-btns .btn-change{display:none}
 .sf-top{font-weight:800;margin-bottom:5px}
 .sf-ex{padding:6px 0;border-top:1px dashed rgba(0,0,0,.08)}
 .sf-kp{font-size:11px;opacity:.8}
-.sweep-nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
-.sweep-nav .btn{flex:1;min-width:88px}
-.sweep-foot{margin:12px 0 26px;text-align:center}
+.sweep-nav{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px;padding-top:12px;
+  border-top:1px solid var(--line)}
+.sweep-nav .btn{min-width:0;width:100%;text-align:center}
+.sweep-foot{margin:12px 0 104px;text-align:center}   /* 底部留白：不被右下角「回到顶部」按钮压住 */
 .sweep-done{margin:14px 0;padding:14px;border-radius:12px;background:linear-gradient(135deg,#ecfdf5,#f0fdf4);
   border:1px solid #a7f3d0;color:#065f46;font-size:13px;font-weight:800;line-height:2;text-align:center}
 /* 通刷内部子标签：全部通刷 / 错题巩固 */
@@ -839,7 +848,9 @@ body.mock-active .paper-btns .btn-change{display:none}
   padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer}
 .sw-mode-btn:active{transform:scale(.97)}
 .sw-mode-btn.on{background:linear-gradient(135deg,#0891b2,#0e7490);color:#fff;border-color:transparent}
-.sw-mode-hint{margin-left:auto;font-size:11px;color:var(--sub)}
+.sw-mode-btn.locked{background:#f1f5f9;color:#94a3b8;border-style:dashed}
+.sw-mode-hint{flex:0 0 100%;margin-left:0;text-align:right;font-size:11px;color:var(--sub);
+  line-height:1.5;min-height:17px}   /* 独占一行：数字变了也不会把页面顶动 */
 .sf-streak{margin-top:8px;padding-top:7px;border-top:1px dashed rgba(0,0,0,.08);font-size:12px;font-weight:800;color:#0e7490}
 """
 

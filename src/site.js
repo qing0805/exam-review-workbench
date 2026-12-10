@@ -140,7 +140,7 @@ function cleanStem(s){
   s=s.replace(/(?:<br\s*\/?>|\n|\s)*A[.、]\s*对(?:\s|\/|／|\n|<br\s*\/?>)*B[.、]\s*错\s*$/i,'');
   return s;
 }
-function qtext(q){ return cleanStem(String(q.stem||'').replace(/<[^>]+>/g,'')); }
+function qtext(q){ return cleanStem(String(q.stem||'').replace(/<br\s*\/?>/gi,' ').replace(/<[^>]+>/g,'')); }
 
 /* ---------------- 档案：等级 / 熟练度 ---------------- */
 function getProfile(){
@@ -854,13 +854,16 @@ function sweepFeedbackHTML(sid,q){
   }
   return h+'</div>';
 }
-// 通刷模式内部子标签：全部通刷 / 错题巩固（带待巩固数）
+// 通刷模式内部子标签：全部通刷 / 错题巩固（通刷没做完时巩固先锁着）
 function sweepModeTabs(sid){
   const mode=(sweepSession[sid]&&sweepSession[sid].mode)||'all';
   const st=sweepStat(sid), rf=reinfStat(sid);
-  const mk=(k,label)=>'<button type="button" class="sw-mode-btn'+(mode===k?' on':'')+'" onclick="switchSweepMode(\''+sid+'\',\''+k+'\')">'+label+'</button>';
-  return '<div class="sw-mode-bar" id="sw-mode-tabs-'+sid+'">'+mk('all','📝 全部通刷')+mk('reinf','🔁 错题巩固'+(rf.pending?' '+rf.pending:''))+
-    '<span class="sw-mode-hint">做错 '+st.wrong+' 道</span></div>';
+  const locked=st.all>0&&st.done<st.all;      // 一道整轮还没过完，先不开放错题巩固
+  const mk=(k,label)=>'<button type="button" class="sw-mode-btn'+(mode===k?' on':'')+((k==='reinf'&&locked)?' locked':'')+'" onclick="switchSweepMode(\''+sid+'\',\''+k+'\')">'+label+'</button>';
+  const hint=locked?('通刷完 '+st.done+'/'+st.all+' 道后再巩固'):('做错 '+st.wrong+' 道');
+  return '<div class="sw-mode-bar" id="sw-mode-tabs-'+sid+'">'+mk('all','📝 全部通刷')+
+    mk('reinf','🔁 错题巩固'+(locked?' 🔒':(rf.pending?' '+rf.pending:'')))+
+    '<span class="sw-mode-hint">'+hint+'</span></div>';
 }
 function sweepHTML(sid){
   if(!sweepSession[sid]) enterSweep(sid);
@@ -889,7 +892,14 @@ function sweepHTML(sid){
   const foot='<div class="sweep-foot"><button class="btn btn-ghost" onclick="sweepReset(\''+sid+'\')">'+(reinf?'重置本科巩固进度':'重置本科通刷进度')+'</button></div>';
   // 先判「全部完成」：巩固模式下列表会随攻克而清空，q 为空也要显示通关卡片而不是空状态
   if(reinf&&rf.all>0&&rf.pending===0){ h+='<div class="sweep-done">🎉 本科错题已全部连对 '+REINF_NEED+' 次攻克！<br><button class="btn btn-primary" onclick="switchScope(\''+sid+'\',\'all\')">▶ 开始套卷考</button></div>'+foot; return h; }
-  if(!reinf&&st.all>0&&st.done===st.all){ h+='<div class="sweep-done">🎉 本科客观题已全部刷完！可以切回套卷按现在的方式考了。<br><button class="btn btn-primary" onclick="switchScope(\''+sid+'\',\'all\')">▶ 开始套卷考</button></div>'+foot; return h; }
+  if(!reinf&&st.all>0&&st.done===st.all){
+    // 整轮通刷完成：有错题就引导去巩固，没有就直接去考
+    h+='<div class="sweep-done">🎉 本科客观题已全部刷完（共 '+st.all+' 道，正确率 '+st.acc+'%）！<br>'+
+      (rf.pending?'<button class="btn btn-primary" onclick="switchSweepMode(\''+sid+'\',\'reinf\')">🔁 开始错题巩固（'+rf.pending+' 道）</button> '
+                 :'<span>全部答对，没有需要巩固的错题。</span> ')+
+      '<button class="btn btn-ghost" onclick="switchScope(\''+sid+'\',\'all\')">▶ 开始套卷考</button></div>'+foot;
+    return h;
+  }
   if(!q) return h+'<div class="empty">'+(reinf?'这一科通刷时还没做错题，暂时没有需要巩固的题。':'这一科没有选择题 / 判断题。')+'</div>';
   h+='<div class="sweep-card"><div class="sweep-no">第 '+(ss.idx+1)+' / '+ss.list.length+' 题 · '+sweepTypeName(q.type)+(reinf?' · 🔁 巩固':'')+'</div>'+
     '<div class="stem">'+cleanStem(q.stem)+'</div>'+metaTags(q)+sweepOptsHTML(sid,q,ss)+
@@ -905,7 +915,11 @@ function sweepHTML(sid){
   return h;
 }
 function switchSweepMode(sid,mode){
-  if(mode==='reinf'&&!reinfStat(sid).all){ alert('这一科通刷时还没有做错题，暂无需要巩固的题。先把客观题通刷一遍吧。'); return; }
+  if(mode==='reinf'){
+    const st=sweepStat(sid);
+    if(st.all>0&&st.done<st.all){ alert('先把本科客观题通刷完（还剩 '+(st.all-st.done)+' 道），整轮过完再来针对错题巩固。'); return; }
+    if(!reinfStat(sid).all){ alert('这一科通刷全对，没有需要巩固的错题，直接去考套卷吧。'); return; }
+  }
   enterSweep(sid,mode);
   renderPaper(sid); renderAllPanels(); window.scrollTo({top:0,behavior:'smooth'});
 }
@@ -916,15 +930,19 @@ function sweepSubmit(sid){
   if(v===null||v===undefined||v===''||(Array.isArray(v)&&!v.length)){ alert('请先选择答案'); return; }
   const ok=judgeObj({type:q.type},q,v);
   const k=uid(q);
+  const ans=Array.isArray(v)?v.slice():v;          // 记住这次选了什么，回看时还原
   if(ss.mode==='reinf'){
     const rr=reinfRec(sid), prev=rr[k]||{streak:0};
     const streak=ok?(prev.streak||0)+1:0;                 // 对则 +1，错则归零
-    rr[k]={streak:streak,mastered:streak>=REINF_NEED,t:nowStr()};
+    rr[k]={streak:streak,mastered:streak>=REINF_NEED,t:nowStr(),ans:ans};
     jset(LS_REINF(sid),rr);
   }else{
-    const rec=sweepRec(sid); rec[k]={ok:ok,t:nowStr()}; jset(LS_SWEEP(sid),rec);
+    const rec=sweepRec(sid); rec[k]={ok:ok,t:nowStr(),ans:ans}; jset(LS_SWEEP(sid),rec);
   }
   ss.checked=true; ss.lastOk=ok;
+  // 判分后当场锁住选项（不重绘整卡，页面保持不动）
+  const card=document.querySelector('#paper-'+sid+' .sweep-card');
+  if(card) card.querySelectorAll('.opts input').forEach(el=>{ el.disabled=true; });
   const fb=document.getElementById('sweep-fb-'+sid); if(fb) fb.innerHTML=sweepFeedbackHTML(sid,q);
   const bar=document.getElementById('sweep-bar-'+sid);
   const cnt=document.getElementById('sweep-count-'+sid);
@@ -940,11 +958,33 @@ function sweepSubmit(sid){
     if(cnt) cnt.textContent='答对 '+st.right+' 道 · 答错 '+st.wrong+' 道 · 正确率 '+st.acc+'%';
     if(top) top.textContent=st.done+' / '+st.all+' 道';
   }
-  const tabs=document.getElementById('sw-mode-tabs-'+sid); if(tabs) tabs.innerHTML=sweepModeTabs(sid);
+  // 只更新提示文字，不重建整条标签栏：避免按钮重排把下面的题卡顶动
+  const tabs=document.getElementById('sw-mode-tabs-'+sid);
+  if(tabs){
+    const hEl=tabs.querySelector('.sw-mode-hint');
+    if(hEl){ const st2=sweepStat(sid);
+      hEl.textContent=(st2.all>0&&st2.done<st2.all)?('通刷完 '+st2.done+'/'+st2.all+' 道后再巩固'):('做错 '+st2.wrong+' 道'); }
+  }
   const allDone=ss.mode==='reinf'?reinfStat(sid).pending===0:sweepStat(sid).done===sweepStat(sid).all;
   if(allDone){ renderPaper(sid); window.scrollTo({top:0,behavior:'smooth'}); }
-  else if(fb) fb.scrollIntoView({behavior:'smooth',block:'center'});   // 判分后直接把答案/解析滚到眼前
+  // 判分后不滚动页面：题目卡片停在原位，反馈直接展开在选项下方（避免“选完就跳”）
   renderAllPanels();
+}
+// 回到某题时还原上次的作答：选了什么、对错、解析都照原样显示
+function sweepRestore(sid){
+  const ss=sweepSession[sid]; if(!ss) return;
+  const q=ss.list[ss.idx];
+  ss.chosen=null; ss.checked=false; ss.lastOk=null;
+  if(!q) return;
+  const r=ss.mode==='reinf'?(reinfRec(sid)[uid(q)]||null):(sweepRec(sid)[uid(q)]||null);
+  if(!r) return;
+  if(r.ans!==undefined&&r.ans!==null&&r.ans!=='') ss.chosen=Array.isArray(r.ans)?r.ans.slice():r.ans;
+  ss.checked=true;
+  ss.lastOk=ss.mode==='reinf'?((Number(r.streak)||0)>0):!!r.ok;
+  // 兼容升级前的老记录（没存作答）：答对的题用正确答案回填，答错的留空但照常显示对错与解析
+  if(ss.chosen===null&&ss.lastOk&&q.ans!==undefined&&q.ans!==null){
+    ss.chosen = q.type==='multiple' ? String(q.ans).split('') : String(q.ans);
+  }
 }
 // 切题后把题目卡片固定在顶栏下方的同一位置，不再跳回页顶（顶栏是 sticky，需留出它的高度）
 function sweepFocusCard(sid){
@@ -957,7 +997,7 @@ function sweepFocusCard(sid){
 function sweepGo(sid,dir){
   const ss=sweepSession[sid]; if(!ss||!ss.list.length) return;
   const i=ss.idx+dir; if(i<0||i>=ss.list.length) return;
-  ss.idx=i; ss.chosen=null; ss.checked=false; ss.lastOk=null;
+  ss.idx=i; sweepRestore(sid);
   renderPaper(sid); sweepFocusCard(sid);
 }
 function sweepNextUndone(sid){
@@ -967,7 +1007,7 @@ function sweepNextUndone(sid){
   for(let k=1;k<=ss.list.length;k++){
     const i=(ss.idx+k)%ss.list.length, q=ss.list[i], r=rec[uid(q)];
     const skip=reinf ? (r&&r.mastered) : !!r;            // 巩固：跳过已攻克；通刷：跳过已做
-    if(!skip){ ss.idx=i; ss.chosen=null; ss.checked=false; ss.lastOk=null; renderPaper(sid); sweepFocusCard(sid); return; }
+    if(!skip){ ss.idx=i; sweepRestore(sid); renderPaper(sid); sweepFocusCard(sid); return; }
   }
   alert(reinf?'本科错题已全部攻克啦！':'本科客观题已经全部刷过一遍啦！');
 }
