@@ -3,12 +3,16 @@ const CFG = __CFG__;
 const VG = __VG__;
 const CL = __CL__;
 const CN = ['一','二','三','四','五','六'];
-const DEFAULT_SUBJ = {s1:{name:'大数据采集与预处理技术A',short:'大数据采集',c:'c1'}, s2:{name:'Spark 大数据计算',short:'Spark',c:'c2'}, s3:{name:'神经网络与深度学习',short:'神经网络',c:'c3'}};
-// 科目注册表（含内置三科 + 用户自定义科），存 localStorage
+const DEFAULT_SUBJ = {s1:{name:'大数据采集与预处理技术A',short:'大数据采集',c:'c1'}, s2:{name:'Spark 大数据计算',short:'Spark',c:'c2'}, s3:{name:'神经网络与深度学习',short:'神经网络',c:'c3'}, s4:{name:'Python程序设计',short:'Python',c:'c4'}};
+// 科目注册表（含内置四科 + 用户自定义科），存 localStorage
 const LS_SUBJ='fx_subjects';
 function getSubjects(){
   let s=jget(LS_SUBJ,null);
-  if(!s||typeof s!=='object'){ s=Object.assign({},DEFAULT_SUBJ); jset(LS_SUBJ,s); }
+  if(!s||typeof s!=='object'){ s=Object.assign({},DEFAULT_SUBJ); jset(LS_SUBJ,s); return s; }
+  // 内置科目自动补齐：老用户升级后 fx_subjects 里没有新内置科（如 s4 Python），补进来且不动自建科与已有数据
+  let changed=false;
+  Object.keys(DEFAULT_SUBJ).forEach(sid=>{ if(!(sid in s)){ s[sid]=Object.assign({},DEFAULT_SUBJ[sid]); changed=true; } });
+  if(changed) jset(LS_SUBJ,s);
   return s;
 }
 function saveSubjects(s){ jset(LS_SUBJ,s); }
@@ -291,7 +295,7 @@ function evalQ(sec,q,key,st){
      才解锁「换汤不换药」变式题；解锁后按客观题累计正确率决定变式比例。
    注意：客观题「全对」不再是解锁条件；三遍闯关只统计主观题原题。 */
 const OBJ_TYPES=['single','multiple','blank','judge'];
-const GATE_SUBJ=['s1','s2','s3'];
+const GATE_SUBJ=['s1','s2','s3','s4'];
 const GATE_NEED=3;
 const LS_GATE=sid=>'fx_origin_'+sid;
 
@@ -2322,7 +2326,7 @@ function addSubject(){
   const subj=getSubjects();
   subj[sid]={name,short:'',c:'c1'};
   // 颜色轮转
-  const colors=['c1','c2','c3']; subj[sid].c=colors[subjIds().length%3];
+  const colors=['c1','c2','c3','c4']; subj[sid].c=colors[subjIds().length%4];
   subj[sid].short=short;
   saveSubjects(subj); refreshSUBJ();
   jset('fx_bank_'+sid,bank);
@@ -4031,9 +4035,12 @@ function pullSync(quiet){
       try{ rebuildMasteryOnce(true); }catch(e){}
       // 记录有增删（含被墓碑剔除）→ 错题本、等级档案/最高分按剩余记录整体重建
       if(logDirty){ try{ subjIds().forEach(sid=>{ rebuildWrongBook(sid); rebuildHistoryFromLog(sid); }); changed=true; }catch(e){} }
+      // 云端科目表落地后刷新：老数据的 fx_subjects 可能只有 3 科，补齐内置的 s4（Python）后再渲染
+      try{ refreshSUBJ(); }catch(e){}
       if(changed){
         if(quiet){
           // 前台常驻的设备：不整页刷新（不打断作答），只重绘面板 + 轻提示
+          try{ buildSubjectDOM(); }catch(e){}
           try{ renderAllPanels(); }catch(e){}
           try{ subjIds().forEach(sid=>{ if(document.getElementById('paper-'+sid)) renderPaper(sid); }); }catch(e){}
           try{ syncFlash(); }catch(e){}

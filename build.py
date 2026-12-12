@@ -23,6 +23,37 @@ for sid in ("s1","s2","s3"):
     panel = soup.find("div", id=f"{sid}-review")
     review[sid] = panel.decode_contents() if panel else "<p>内容缺失</p>"
 
+# s4 Python 程序设计：内置复习大纲（源自资料库的知识点速记与考试题型说明）
+review["s4"] = """
+<div class="rev-block"><h3>一、考试题型（总分100）</h3>
+<p><b>第一部分 理论知识（40分）</b>：单选20×1 + 填空5×2 + 判断10×1。</p>
+<p><b>第二部分 编程开发（60分）</b>：程序改错2×10 + 程序开发2×10 + 综合题1×20。改错要写出错误行号、指出错误并改正；编程/综合题把代码与运行结果截图或整理进 Word 提交。</p></div>
+<div class="rev-block"><h3>二、核心知识点速记（函数 · 循环 · 异常处理）</h3>
+<table><thead><tr><th>知识点</th><th>要点</th></tr></thead><tbody>
+<tr><td>定义函数</td><td>def 函数名(形参): ...；必须先定义后调用</td></tr>
+<tr><td>形参与实参</td><td>定义时括号内是形参（局部有效）；调用时传入的是实参</td></tr>
+<tr><td>参数顺序</td><td>必备参数在前、默认参数在后；个数与顺序须一致</td></tr>
+<tr><td>默认参数</td><td>形参名=默认值（如 None）；调用时可省略</td></tr>
+<tr><td>可变参数</td><td>*args 可接收任意个实参，含 0 个</td></tr>
+<tr><td>return</td><td>返回值并结束函数；结果需 print 才能显示</td></tr>
+<tr><td>print</td><td>打印输出；一次打印不会"一直执行"</td></tr>
+<tr><td>break / continue / pass</td><td>break 终止所在循环；continue 跳过本次剩余代码进入下一轮；pass 空语句占位不打断执行</td></tr>
+<tr><td>while / for / range</td><td>while 条件为 True 时重复；while True 无限循环；range(a,b) 含头不含尾</td></tr>
+<tr><td>try / except / finally</td><td>异常由 except 捕获；finally 无论是否异常都执行</td></tr>
+</tbody></table></div>
+<div class="rev-block"><h3>三、数据类型与运算高频考点</h3>
+<table><thead><tr><th>主题</th><th>要点</th></tr></thead><tbody>
+<tr><td>集合</td><td>无序不重复；- 差集、& 交集、| 并集；add() 加单个；无索引、无 index()</td></tr>
+<tr><td>字典</td><td>键:值，用 {} 定义；dict[key] 取值；键须唯一且可哈希（不能是列表）</td></tr>
+<tr><td>列表 / 元组</td><td>列表可变（[]），元组不可变（()）；单元素元组要写 (5,)；pop(i) 按下标删、sort() 原地升序</td></tr>
+<tr><td>字符串</td><td>不可变；upper()/strip()/split()/replace() 均返回新串；切片含头不含尾；f-string 格式化</td></tr>
+<tr><td>运算符</td><td>/ 真除、// 整除、% 取余、** 幂；先乘除后加减；== 判等、= 赋值</td></tr>
+<tr><td>input()</td><td>返回值一律是字符串；数值运算需 int()/float() 转换</td></tr>
+</tbody></table></div>
+<div class="rev-block"><h3>四、编程题参考资源</h3>
+<p>配套《Python程序设计练习与参考答案》含 16 道基础编程题 + 4 道综合题的参考代码与运行结果（已在 Python 3.11 + NumPy 1.26 + Pandas 2.2 实测）。综合题统一使用 np.random.seed(123)（第3、4题用 seed(42)）保证结果可复现。逐题代码与输出见各题解析。</p></div>
+"""
+
 data = json.load(open(os.path.join(SRC, "data_tier.json"), encoding="utf-8"))
 bank_js = json.dumps(data["bank"],ensure_ascii=False).replace("</","<\\/")
 vg_js = json.dumps(data["vg"],ensure_ascii=False).replace("</","<\\/")
@@ -38,6 +69,9 @@ CFG = {
  "s3":[{"type":"single","name":"单选题","count":20,"per":1},{"type":"blank","name":"填空题","count":10,"per":2},
        {"type":"judge","name":"判断题","count":10,"per":1},{"type":"short","name":"简答题","count":4,"per":5},
        {"type":"comprehensive","name":"综合题（编程）","count":3,"per":10}],
+ "s4":[{"type":"single","name":"单项选择题","count":20,"per":2},{"type":"multiple","name":"多项选择题","count":6,"per":4},
+       {"type":"judge","name":"判断题","count":15,"per":2},{"type":"short","name":"程序改错题","count":2,"per":10},
+       {"type":"coding","name":"程序设计题","count":3,"per":10},{"type":"comprehensive","name":"综合应用题","count":1,"per":20}],
 }
 cfg_js=json.dumps(CFG,ensure_ascii=False)
 
@@ -52,7 +86,7 @@ base_css = soup.find("style").get_text()
 CSS = r"""
 /* ===== 小程序式外壳 ===== */
 :root{--app:#4f46e5;--app2:#7c3aed;--ink:#1f2733;--sub:#667085;--line:#eceef4;--bg:#f2f4f9;--card:#fff;
-  --c1:#2563eb;--c1l:#eff4ff;--c2:#ea580c;--c2l:#fff4ed;--c3:#7c3aed;--c3l:#f5f0ff;
+  --c1:#2563eb;--c1l:#eff4ff;--c2:#ea580c;--c2l:#fff4ed;--c3:#7c3aed;--c3l:#f5f0ff;--c4:#059669;--c4l:#ecfdf5;
   --ok:#16a34a;--okl:#eafbf0;--shadow:0 2px 14px rgba(31,39,51,.06);}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
@@ -151,7 +185,7 @@ pre code{background:none;color:inherit;padding:0}
 .level-card{border:1px solid var(--line);border-radius:15px;padding:14px;background:var(--card);box-shadow:var(--shadow);
   border-left:4px solid var(--c1);cursor:pointer;transition:.18s;position:relative}
 .level-card:active{transform:scale(.985)}
-.level-card.t2{border-left-color:var(--c2)}.level-card.t3{border-left-color:var(--c3)}
+.level-card.t2{border-left-color:var(--c2)}.level-card.t3{border-left-color:var(--c3)}.level-card.t4{border-left-color:var(--c4)}
 .lc-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .lc-name{font-weight:800;font-size:14px}
 .lc-lv{font-size:12px;font-weight:800;color:#fff;padding:2px 9px;border-radius:12px;white-space:nowrap}
@@ -194,6 +228,7 @@ pre code{background:none;color:inherit;padding:0}
 .tab.active.t1,.tab.active.c1{background:var(--c1)}
 .tab.active.t2,.tab.active.c2{background:var(--c2)}
 .tab.active.t3,.tab.active.c3{background:var(--c3)}
+.tab.active.t4,.tab.active.c4{background:var(--c4)}
 .tab-badge{background:#fff;color:#e11d48;border-radius:10px;padding:0 6px;font-size:10px;margin-left:3px}
 .tab.active .tab-badge{background:#e11d48;color:#fff}
 .panel{display:none}.panel.show{display:block;animation:fade .25s}
@@ -213,7 +248,7 @@ pre code{background:none;color:inherit;padding:0}
 /* 熟练度 */
 .mastery-col{background:var(--card);border:1px solid var(--line);border-radius:15px;padding:15px;box-shadow:var(--shadow);margin-bottom:11px}
 .mc-title{font-weight:800;font-size:14px;margin-bottom:11px;padding-bottom:8px;border-bottom:2px solid var(--c1)}
-.mc-title.s2{border-color:var(--c2)}.mc-title.s3{border-color:var(--c3)}
+.mc-title.s2{border-color:var(--c2)}.mc-title.s3{border-color:var(--c3)}.mc-title.s4{border-color:var(--c4)}
 .mc-empty{font-size:12px;color:var(--sub)}
 .mkp{margin-bottom:10px}
 .mkp-top{display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px}
@@ -226,7 +261,7 @@ pre code{background:none;color:inherit;padding:0}
 .rec,.wi,.rw{border:1px solid var(--line);border-radius:11px;background:var(--card)}
 .rec summary,.wi summary{padding:11px 13px;cursor:pointer;font-weight:600;font-size:13px;list-style:none;display:flex;gap:7px;align-items:center;flex-wrap:wrap}
 .rec summary::-webkit-details-marker,.wi summary::-webkit-details-marker{display:none}
-.badge.s1{background:var(--c1);color:#fff}.badge.s2{background:var(--c2);color:#fff}.badge.s3{background:var(--c3);color:#fff}
+.badge.s1{background:var(--c1);color:#fff}.badge.s2{background:var(--c2);color:#fff}.badge.s3{background:var(--c3);color:#fff}.badge.s4{background:var(--c4);color:#fff}
 .sc{color:var(--app);font-size:15px}.time{margin-left:auto;font-size:10px;color:var(--sub);font-weight:400}
 .rec-body,.wi-body{padding:0 13px 13px}.rec-meta{font-size:11px;color:var(--sub);margin-bottom:7px}
 .rw{padding:9px 11px;margin-bottom:7px;background:#fef2f2;font-size:12px}.rwmeta{font-size:10px;color:var(--sub);margin-top:4px}

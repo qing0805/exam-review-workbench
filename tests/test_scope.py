@@ -82,8 +82,9 @@ with sync_playwright() as pw:
     check("默认整体刷", r["scope"] == "all", r["scope"])
     check("整体卷含主观题+开放题", "single" in r["types"] and "short" in r["types"], r["types"])
     check("整体卷满分 100", r["full"] == 100, r["full"])
-    check("首页三科路线卡 + 每科五个入口", r["dashRoute"] == 3 and r["dashBtn"] == 15, (r["dashRoute"], r["dashBtn"]))
-    check("未解锁时首页开放题入口置灰", r["lockedOpen"] == 3, r)
+    _nsubj = p.evaluate("subjIds().length")
+    check("首页各科路线卡 + 每科五个入口", r["dashRoute"] == _nsubj and r["dashBtn"] == _nsubj*5, (r["dashRoute"], r["dashBtn"], _nsubj))
+    check("未解锁时首页开放题入口置灰", r["lockedOpen"] == _nsubj, r)
 
     p.evaluate("goExam('s2')")
     p.wait_for_timeout(600)
