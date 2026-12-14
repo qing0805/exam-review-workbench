@@ -4504,6 +4504,36 @@ function authCachedUser(){ try{ return JSON.parse(localStorage.getItem(LS_AUTH_U
 var AUTH_TOKEN_MEM='';
 function authToken(){ try{ const t=localStorage.getItem(LS_AUTH_TOKEN)||''; if(t) return t; }catch(e){} return AUTH_TOKEN_MEM; }
 function authSetToken(t){ AUTH_TOKEN_MEM=t||''; try{ if(t) localStorage.setItem(LS_AUTH_TOKEN,t); else localStorage.removeItem(LS_AUTH_TOKEN); }catch(e){} }
+/* 公网预览网关会把请求头里的 Authorization 改写成平台自己的令牌（Bearer sit_...），
+   导致服务端读不到我们的登录令牌。所以所有 /api/ 请求统一在 query 里也带上 token
+   （网关不会改写 query）；页面带分享码时一并带上，避免网关报「链接不完整」。 */
+function apiAuthQuery(sep){
+  const parts=[];
+  try{ const t=authToken(); if(t) parts.push('token='+encodeURIComponent(t)); }catch(e){}
+  try{
+    const sc=new URLSearchParams(location.search).get('sharecode');
+    if(sc) parts.push('sharecode='+encodeURIComponent(sc));
+  }catch(e){}
+  return parts.length?(sep||'?')+parts.join('&'):'';
+}
+(function(){
+  if(window.__fxApiFetch||typeof window.fetch!=='function') return;
+  window.__fxApiFetch=true;
+  const raw=window.fetch.bind(window);
+  window.fetch=function(input,init){
+    try{
+      if(typeof input==='string'&&(input.indexOf('./api/')===0||input.indexOf('/api/')===0)){
+        let extra=apiAuthQuery(input.indexOf('?')>=0?'&':'?');
+        if(extra){
+          // 已经手动带了 token 的不重复添加（但仍补 sharecode）
+          if(/[?&]token=/.test(input)) extra=extra.replace(/^([?&])token=[^&]*&?/,'$1');
+          if(extra&&extra!=='?'&&extra!=='&') input=input+extra;
+        }
+      }
+    }catch(e){}
+    return raw(input,init);
+  };
+})();
 function authGate(){ return document.getElementById('auth-gate'); }
 function authShowGate(msg){ const g=authGate(); if(g) g.style.display='flex'; if(msg) authErr(msg); }
 function authHideGate(){ const g=authGate(); if(g) g.style.display='none'; }

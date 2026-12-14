@@ -420,19 +420,41 @@ def auth_from_request():
     """解析并校验令牌：签名/过期之外，还要求账号仍存在、进度码未变、密码未改。
 
     这样管理员在后台删号、改密、改角色后，旧令牌立刻失效，不会出现「人已删还能同步」。
+    注意：公网预览网关会把请求头里的 Authorization 改写成平台自己的令牌（Bearer sit_...），
+    所以不能只认 Authorization 头。前端统一在 /api/ 请求的 query 里也带上 token，
+    这里按候选依次尝试，取第一个能通过签名校验的。
     """
+    cands = []
     header = request.headers.get('Authorization', '')
-    token = ''
     if header.startswith('Bearer '):
-        token = header[7:].strip()
-    if not token:
-        # 兼容 query/body 传令牌（部分老浏览器 fetch 头受限时兜底）
-        token = request.values.get('token', '') if request.method == 'GET' else ''
-    if not token and request.is_json:
-        token = str((request.get_json(silent=True) or {}).get('token', ''))
-    if not token:
-        return None
-    auth = token_parse(token)
+        cands.append(header[7:].strip())
+    xt = request.headers.get('X-Auth-Token', '')
+    if xt:
+        cands.append(xt.strip())
+    # query / 表单参数（GET 与 POST 都支持；网关不会改写 query）
+    try:
+        vals = request.values
+    except Exception:
+        vals = None
+    if vals is not None:
+        for key in ('token', 'access_token', 'auth_token'):
+            v = vals.get(key, '')
+            if v:
+                cands.append(str(v))
+    if request.is_json:
+        body = request.get_json(silent=True) or {}
+        if isinstance(body, dict):
+            for key in ('token', 'access_token'):
+                if body.get(key):
+                    cands.append(str(body.get(key)))
+    auth = None
+    for token in cands:
+        if not token:
+            continue
+        parsed = token_parse(token)
+        if parsed:
+            auth = parsed
+            break
     if not auth:
         return None
     user = load_users().get(auth.get('u', ''))
