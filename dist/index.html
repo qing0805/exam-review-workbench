@@ -3,13 +3,13 @@
 <meta name="theme-color" content="#4f46e5">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="清的期末复习工作台">
+<meta name="apple-mobile-web-app-title" content="考试复习工作台">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="application-name" content="清的期末复习工作台">
+<meta name="application-name" content="考试复习工作台">
 <link rel="manifest" href="./manifest.json?sharecode=5MCIOOJZOB">
 <link rel="apple-touch-icon" href="./icon-180.png?sharecode=5MCIOOJZOB">
 <link rel="icon" type="image/png" href="./icon-192.png?sharecode=5MCIOOJZOB">
-<title>清的期末复习工作台</title>
+<title>考试复习工作台</title>
 <style>
 
 /* ===== 小程序式外壳 ===== */
@@ -841,7 +841,7 @@ body.mock-active .paper-btns .btn-change{display:none}
 <div id="auth-gate">
   <div class="auth-card">
     <div class="auth-logo">📚</div>
-    <h1>清的期末复习工作台</h1>
+    <h1>考试复习工作台</h1>
     <div class="auth-sub">登录后进入你的专属复习空间</div>
     <div class="auth-tabs">
       <button id="auth-tab-login" class="active" onclick="authTab('login')">登录</button>
@@ -3024,7 +3024,7 @@ function openHelp(){
     body='<b>① 背单词</b><br>底部「背单词」进入，选择四级 / 六级 / 考研词库并设置每日目标；翻卡后按「认识 / 模糊 / 不认识」自评，系统按艾宾浩斯遗忘曲线安排复习。<br><br>'+
       '<b>② 板块扩展</b><br>后续会加入专业课学习、考研计划与倒计时，加入后自动出现在考研首页与底部导航，不影响期末复习板块。<br><br>'+
       '<b>③ 板块切换</b><br>顶部「期末复习 / 考研」切换条，或展开右上角三条杠菜单都能切；两个板块页面与数据相互独立。<br><br>'+
-      '<b>④ 放到手机桌面</b><br>用手机浏览器打开本页 → 菜单「添加到主屏幕」/「安装应用」，即可从桌面「清的期末复习工作台」打开。<br><br>'+
+      '<b>④ 放到手机桌面</b><br>用手机浏览器打开本页 → 菜单「添加到主屏幕」/「安装应用」，即可从桌面「考试复习工作台」打开。<br><br>'+
       '<b>数据说明</b><br>背单词进度、做题记录等保存在本机浏览器，不跨设备同步。';
   }else{
     body='<b>① 每日练习</b><br>每科独立考试时间和每日目标题数（可在「设置考试 / 每日题数」里手改，留空则按剩余天数自动推荐 12/20/30/40 题），首页可查看进度、熟练度、倒计时。<br><br>'+
@@ -3042,7 +3042,7 @@ function openHelp(){
       '<b>📊 看板升级</b>：统计页新增正确率趋势折线、各题型掌握雷达图、番茄钟热力图（近 12 周绿点）。<br><br>'+
       '<b>③ 拍照判分</b><br>主观/编程题下方拍照或上传手写代码照片 → 点「AI 判分」（需先在「AI 阅卷设置」填模型接口）。也可对照答案手动自评。<br><br>'+
       '<b>④ 添加科目</b><br>右上角三条杠 →「科目管理」→ 上传 docx/pdf/txt 文档或粘贴资料，自动生成新科目练习题。<br><br>'+
-      '<b>⑤ 放到手机桌面</b><br>用手机浏览器打开本页 → 菜单「添加到主屏幕」/「安装应用」，即可像 App 一样从桌面「清的期末复习工作台」打开。<br><br>'+
+      '<b>⑤ 放到手机桌面</b><br>用手机浏览器打开本页 → 菜单「添加到主屏幕」/「安装应用」，即可像 App 一样从桌面「考试复习工作台」打开。<br><br>'+
       '<b>数据说明</b><br>做题记录、错题、熟练度、冲刺清单、模考成绩、成就等保存在本机浏览器，通过同一分享链接跨设备同步。';
   }
   box.innerHTML='<div class="modal-mask" onclick="if(event.target===this)closeCfg()"><div class="modal wide"><h3>📖 使用说明 · '+(ky?'考研板块':'期末复习板块')+'</h3>'+
@@ -3106,7 +3106,7 @@ function installApp(){
   box.innerHTML='<div class="modal-mask" onclick="if(event.target===this)closeCfg()"><div class="modal wide"><h3>📲 装到手机桌面</h3>'+
     '<div style="font-size:13px;line-height:1.9;max-height:62vh;overflow:auto">'+
     top+
-    '<b>🍎 iPhone（Safari）</b><br>点屏幕<b>底部的分享按钮</b> ⬆️ → 下滑找到「<b>添加到主屏幕</b>」→ 名称填「清的期末复习工作台」→ 右上角「添加」。<br><br>'+
+    '<b>🍎 iPhone（Safari）</b><br>点屏幕<b>底部的分享按钮</b> ⬆️ → 下滑找到「<b>添加到主屏幕</b>」→ 名称填「考试复习工作台」→ 右上角「添加」。<br><br>'+
     '<b>🤖 安卓（Chrome / 手机自带浏览器）</b><br>点右上角「⋮」→「<b>安装应用</b>」或「添加到主屏幕 / 添加到桌面」→ 确认。<br><br>'+
     '<b>💡 装好之后</b><br>桌面图标点开就能直达；全屏 App 没有地址栏，断网也能打开已缓存的页面。「添加到桌面」的快捷方式同样算成功。<br><br>'+
     '<b>🔗 链接别改</b><br>必须带 <b>?sharecode=5MCIOOJZOB</b>，删掉会提示「链接不完整」。<br><br>'+
@@ -4513,7 +4513,7 @@ function renderReport(){
   const d=reportData();
   let h='<div class="pg-head"><h2>学习报告</h2><span class="pg-sub">'+d.start+' ~ '+d.end+' · 可截图分享</span></div>';
   h+='<div class="range-switch">'+[0,1,2].map(o=>'<button class="btn btn-mini '+(REPORT_RANGE.offset===o?'on':'')+'" onclick="reportWeek('+o+')">'+(o===0?'本周':o===1?'上周':'前周')+'</button>').join('')+'</div>';
-  h+='<div class="report-sheet"><div class="rs-head"><b>📚 清的期末复习 · '+reportLabel()+'学习报告</b><span>'+d.start+' 至 '+d.end+'</span></div>';
+  h+='<div class="report-sheet"><div class="rs-head"><b>📚 考试复习 · '+reportLabel()+'学习报告</b><span>'+d.start+' 至 '+d.end+'</span></div>';
   h+='<div class="report-grid">'+[
     ['📝','做题套数',d.papers+' 套'],['🎯','正确率',d.acc+'%'],['📈','平均得分率',d.avg+'%'],['🍅','专注时长',d.pomoMin+' 分'],
     ['🔥','有效学习',d.activeDays+' 天'],['🛡️','攻克错题',d.mastered+' 道'],['⏱️','番茄个数',d.pomoCnt+' 个'],['🏆','连续打卡',pomoStreak()+' 天']
@@ -4529,7 +4529,7 @@ function renderReport(){
 function reportWeek(o){ REPORT_RANGE.offset=o; renderReport(); }
 function reportText(){
   const d=reportData();
-  return '【清的期末复习 · '+reportLabel()+'学习报告】\n'+d.start+' ~ '+d.end+
+  return '【考试复习 · '+reportLabel()+'学习报告】\n'+d.start+' ~ '+d.end+
     '\n做题 '+d.papers+' 套 · 正确率 '+d.acc+'% · 平均得分率 '+d.avg+'%'+
     '\n专注 '+d.pomoMin+' 分钟（'+d.pomoCnt+' 个番茄）· 有效学习 '+d.activeDays+' 天'+
     '\n攻克错题 '+d.mastered+' 道 · 连续打卡 '+pomoStreak()+' 天'+
@@ -5145,7 +5145,12 @@ function authRegister(ev){
     .catch(()=>authErr('网络异常，请稍后重试'));
   return false;
 }
-function authLogout(){ authApplyUser(null); authClearLocalProgress(); location.reload(); }
+function authLogout(){
+  // 关键：阻止 reload 前 pagehide 把「已清空」的空进度推到刚退出账号的云端，
+  // 也避免退出瞬间把上一个账号的 uid 写回本地。重载后该标志自动复位。
+  syncBlockPush=true;
+  authApplyUser(null); authClearLocalProgress(); location.reload();
+}
 function authUserMenu(){
   if(!AUTH_USER) return;
   const box=document.getElementById('cfg-modal'); if(!box) return;

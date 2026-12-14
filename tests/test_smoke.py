@@ -52,7 +52,7 @@ with sync_playwright() as pw:
     pg.wait_for_timeout(1200)
     ck("首页可访问", resp is not None and resp.status == 200,
        resp.status if resp else "无响应")
-    ck("页面标题正确", "清的期末复习工作台" in pg.title(), pg.title())
+    ck("页面标题正确", "考试复习工作台" in pg.title(), pg.title())
     ck("无 JS 报错", len(errs) == 0, ";".join(errs[:2]))
 
     print("== 关键能力 ==")

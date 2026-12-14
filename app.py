@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""清的期末复习工作台 - 轻量后端
+"""考试复习工作台 - 轻量后端
 1) 托管单页网站 + PWA 资源（站点根默认 dist/，可用 SITE_DIR 覆盖）
 2) /api/parse  文档上传 -> 纯文本（docx / pdf / txt / md）
 3) /api/grade  拍照代码题 -> 调用 OpenAI 兼容视觉模型判分

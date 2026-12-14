@@ -22,5 +22,5 @@ if [ ! -f dist/index.html ]; then
   python3 build.py
 fi
 
-echo ">> 清的期末复习工作台启动中: http://localhost:${PORT}/?sharecode=${SHARECODE:-5MCIOOJZOB}"
+echo ">> 考试复习工作台启动中: http://localhost:${PORT}/?sharecode=${SHARECODE:-5MCIOOJZOB}"
 exec python3 app.py

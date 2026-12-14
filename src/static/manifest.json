@@ -1,6 +1,6 @@
 {
-  "name": "清的期末复习工作台",
-  "short_name": "清的期末复习工作台",
+  "name": "考试复习工作台",
+  "short_name": "考试复习工作台",
   "description": "分科复习 · 智能组卷 · 拍照判分 · 桌面直达",
   "start_url": "./?sharecode=5MCIOOJZOB",
   "scope": "./",

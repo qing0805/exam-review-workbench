@@ -932,7 +932,7 @@ body = ''
 body += '''<div id="auth-gate">
   <div class="auth-card">
     <div class="auth-logo">📚</div>
-    <h1>清的期末复习工作台</h1>
+    <h1>考试复习工作台</h1>
     <div class="auth-sub">登录后进入你的专属复习空间</div>
     <div class="auth-tabs">
       <button id="auth-tab-login" class="active" onclick="authTab('login')">登录</button>
@@ -1037,13 +1037,13 @@ head = """<!DOCTYPE html>
 <meta name="theme-color" content="#4f46e5">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="清的期末复习工作台">
+<meta name="apple-mobile-web-app-title" content="考试复习工作台">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="application-name" content="清的期末复习工作台">
+<meta name="application-name" content="考试复习工作台">
 <link rel="manifest" href="./manifest.json?sharecode=5MCIOOJZOB">
 <link rel="apple-touch-icon" href="./icon-180.png?sharecode=5MCIOOJZOB">
 <link rel="icon" type="image/png" href="./icon-192.png?sharecode=5MCIOOJZOB">
-<title>清的期末复习工作台</title>
+<title>考试复习工作台</title>
 <style>
 """ + CSS + """
 </style></head><body>
