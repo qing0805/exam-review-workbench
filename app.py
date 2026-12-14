@@ -112,24 +112,43 @@ def build_messages(payload):
     per = payload.get('per', 5)
     kp = payload.get('kp', '')
     img = payload.get('image', '')  # data:image/...;base64,...
-    sys = (
-        "你是一位严谨的期末考试的阅卷老师。学生上传了一张手写作答/代码的照片，"
-        "请你识别照片中的答案，对照题目和参考答案要点进行评分。\n"
-        "要求：\n"
-        "1) 只根据照片中实际写出的内容进行评分，写错、空着、看不清的部分不给分；\n"
-        "2) 按要点给分，合理即可给分，不要因为表述不同而全盘否定；\n"
-        "3) 务必返回严格的 JSON，不要有任何多余文字。\n"
-        "JSON 格式：\n"
-        '{"score": <0到' + str(per) + '的数字>, "recognized": "<你从照片识别到的答案文字>", '
-        '"comment": "<简短点评：哪些要点答对、哪些缺失或错误>", "full": <满分' + str(per) + '>}'
-    )
+    text = str(payload.get('text', '') or '').strip()
+    if img:
+        sys = (
+            "你是一位严谨的期末考试的阅卷老师。学生提交了作答（文字和/或照片），"
+            "请你识别并对照题目和参考答案要点进行评分。\n"
+            "要求：\n"
+            "1) 只根据学生实际写出的内容评分，写错、空着、看不清的部分不给分；\n"
+            "2) 按要点给分，合理即可给分，不要因为表述不同而全盘否定；\n"
+            "3) 务必返回严格的 JSON，不要有任何多余文字。\n"
+            "JSON 格式：\n"
+            '{"score": <0到' + str(per) + '的数字>, "recognized": "<你识别到的答案文字>", '
+            '"comment": "<简短点评：哪些要点答对、哪些缺失或错误>", "full": <满分' + str(per) + '>}'
+        )
+    else:
+        sys = (
+            "你是一位严谨的期末考试的阅卷老师。学生提交的是文字作答，"
+            "请你对照题目和参考答案要点评分。\n"
+            "要求：\n"
+            "1) 只在学生实际写出内容的基础上给分，没答到的要点不给分；\n"
+            "2) 按要点给分，意思对即可，不要因为表述不同而全盘否定；\n"
+            "3) 务必返回严格的 JSON，不要有任何多余文字。\n"
+            "JSON 格式：\n"
+            '{"score": <0到' + str(per) + '的数字>, "comment": "<简短点评：哪些要点答对、哪些缺失或错误>", '
+            '"full": <满分' + str(per) + '>}'
+        )
     user_text = (
         "【题目】\n" + stem + "\n\n"
         "【知识点】\n" + (kp or '综合') + "\n\n"
         "【参考答案/评分要点】\n" + (ref or '（见题目解析）') + "\n\n"
         "【满分】" + str(per) + " 分\n\n"
-        "下面是学生的作答照片，请识别并评分，只返回 JSON："
     )
+    if img:
+        if text:
+            user_text += "【学生文字作答】\n" + text + "\n\n"
+        user_text += "下面是学生的作答照片，请识别并评分，只返回 JSON："
+    else:
+        user_text += "【学生文字作答】\n" + text + "\n\n请评分，只返回 JSON："
     content = [{"type": "text", "text": user_text}]
     if img:
         content.append({"type": "image_url", "image_url": {"url": img, "detail": "high"}})
@@ -168,6 +187,8 @@ def api_grade():
                 url += '/chat/completions'
             else:
                 url += '/v1/chat/completions'
+        if not (p.get('image') or str(p.get('text', '') or '').strip()):
+            return jsonify({'error': '缺少作答内容：请先写答案或拍照上传'}), 400
         messages = build_messages(p)
         headers = {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apikey}
         body = {

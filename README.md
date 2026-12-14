@@ -18,6 +18,8 @@
 | 云同步 | 同一账号跨设备自动同步：做题记录、错题本、熟练度、每日任务、背单词、番茄钟、闯关进度、自定义科目资料、未交卷作答；登录令牌随同步请求发送，服务端按账号绑定 uid，**即使别人知道你的进度码也读不到/改不到你的数据** |
 | 内置科目 | 四科：**大数据采集**（s1）、**Spark**（s2）、**神经网络**（s3）、**Python 程序设计**（s4）。s4 题库来自资料库「Python复习」文件夹，共 **102 题**（单选38 / 多选7 / 判断33 / 程序改错4 / 编程16 / 综合4），全部带标准答案与解析；老用户升级后自动补出该科目，不影响原有数据 |
 | 复习资料 | 每科三个标签：复习大纲 / 原题查看 / 模拟题；原题按「题干→选项→标签→答案解析」展示 |
+| 开放题判分 | 简答/思考/综合/编程题交卷后可**逐题自评**（−/＋ 0.5 分、满分、零分、清除），填空题机器判错可**手动改判**（改判分替换机器分，不会重复计分）；没自评的题不计入错题与熟练度，成绩单顶部有「去自评 →」直达 | 
+| AI 阅卷 | 开放题可交给 AI 判分：**支持纯文字作答**（不必拍照），也可以拍照上传；交卷前判过分会在交卷时自动采用，交卷后点「🤖 AI 判分」直接写入自评分；成绩单支持「全部 AI 判分」批量跑 |
 | 智能组卷 | 按等级分科出卷，客观题选项乱序（正确答案字母跟随变化）；卷号只在交卷后 +1，换一批/切范围/刷新都不增加 |
 | 等级规则 | L1/L2/L3 由最近 3 次**有效**成绩的平均得分率决定（≥85%→L3，≥70%→L2）；0 分空卷（模拟考没作答就交卷等）不计入、不拉低等级，旧数据里的 0 分记录会自动清理 |
 | 判分 | 客观题自动判分，主观题自评或拍照 AI 判分（OpenAI 兼容视觉模型） |
@@ -90,7 +92,7 @@ PORT=3000 python3 app.py
 2. 重新构建并顺手把 SW 缓存版本 +1（否则老设备会一直用缓存）：
 
 ```bash
-SW_CACHE=qing-fx-v57 python3 build.py
+SW_CACHE=qing-fx-v58 python3 build.py
 ```
 
 3. 重启服务（或把 `dist/` 整个目录部署到静态托管）；手机上关掉页面重新打开即可加载新版。
@@ -114,7 +116,7 @@ SHARECODE=YOURCODE python3 build.py
 | `SITE_DIR` | `./dist` | 站点根目录，也可指向任意静态目录 |
 | `DATA_DIR` | `./data` | 同步备份存放目录 |
 | `SHARECODE` | `5MCIOOJZOB` | 构建时注入的分享码 |
-| `SW_CACHE` | 沿用 `sw.js` 现值 | 构建时改写 SW 缓存名（当前 `qing-fx-v57`） |
+| `SW_CACHE` | 沿用 `sw.js` 现值 | 构建时改写 SW 缓存名（当前 `qing-fx-v58`） |
 | `SYNC_ALIAS_JSON` | `{}` | 恢复码别名，如 `{"SC5MCIOOJZOB":"QQ0TGEHPO"}` |
 
 AI 拍照判分的接口地址 / Key / 模型名在页面「AI 阅卷设置」里填写，不落服务端配置。
@@ -150,6 +152,7 @@ BASE_URL=http://localhost:3100 python3 tests/test_auth.py
 | `test_admin_console.py` | 管理员独立后台、用户增删改、资料「需要/不需要」、电脑端适配 |
 | `test_admin_api.py` | 管理接口权限、用户 CRUD、重置进度、资料 CRUD |
 | `test_board_optional.py` | 考研板块默认隐藏、添加/移除、刷新后保持 |
+| `test_open_grade.py` | 开放题自评/改判、改判不重复累计、AI 纯文字判分（内置假模型） |
 
 ## 数据与同步机制
 
@@ -181,6 +184,7 @@ BASE_URL=http://localhost:3100 python3 tests/test_auth.py
 | `/api/admin/user/subjects` | GET | 仅管理员：`?username=` 列出该账号已有科目（题量/已练/正确率/可导出题目/是否已收录） |
 | `/api/admin/import-subject` | POST | 仅管理员：`{username,sid}` 把某账号某门课整理成资料收进资料库（重复导入为更新） |
 | `/api/admin/import-user-subjects` | POST | 仅管理员：`{username}` 把该账号全部已有科目一次性收进资料库 |
+| `/api/grade` | POST | AI 判分：`endpoint/apikey/model/stem/ref/per` + `image` 或 `text`（至少一个），返回 `score/full/comment/recognized` |
 | `/api/materials` | GET | 登录用户：读取全局资料库（含正文），用于导入生成科目 |
 | `/api/admin/materials` | POST | 仅管理员：`{id?,name,text}` 新增或编辑全局资料（id 存在则更新） |
 | `/api/admin/materials/delete` | POST | 仅管理员：`{id}` 删除全局资料 |

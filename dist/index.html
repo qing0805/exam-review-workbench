@@ -320,11 +320,21 @@ pre code{background:none;color:inherit;padding:0}
 .chips{margin:4px 0 6px;display:flex;gap:5px;flex-wrap:wrap}
 .chip{font-size:10px;padding:2px 7px;border-radius:20px;background:#f1f5f9;color:#64748b}
 .chip.src{background:#eef2ff;color:#4f46e5}.chip.cl{background:#ecfdf5;color:#059669}.chip.vr{background:#fff7ed;color:#ea580c}.chip.shuf{background:#f0f9ff;color:#0369a1}
-.selfscore{margin-top:9px;padding:9px 11px;background:#fffbeb;border-radius:9px;font-size:12px;display:flex;gap:7px;align-items:center;flex-wrap:wrap}
-.selfscore.need{background:#fef2f2;border:1px solid #fecaca}
-.selfscore input{width:62px;border:1px solid var(--line);border-radius:6px;padding:4px 7px}
-.selfscore button{border:none;background:#fde68a;border-radius:6px;padding:4px 9px;cursor:pointer;font-size:11px}
-.needtip{font-size:10px;color:#b91c1c}
+.selfscore{margin-top:9px;padding:10px 11px;background:#fffbeb;border-radius:10px;font-size:12px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.selfscore.need{background:#fef2f2;border:1px dashed #fca5a5}
+.selfscore input{width:66px;border:1px solid #d7dbe4;border-radius:8px;padding:6px 8px;font-size:14px;font-weight:800;text-align:center;font-family:inherit}
+.selfscore button{border:none;background:#fde68a;border-radius:8px;padding:6px 10px;cursor:pointer;font-size:12px;font-weight:700;font-family:inherit}
+.selfscore button:active{transform:scale(.96)}
+.selfscore .ss-step{background:#eef2ff;color:#3730a3;font-size:15px;padding:4px 10px;line-height:1.2}
+.selfscore .ss-full{color:#6b7280;font-weight:700}
+.selfscore .ss-quick.ghost{background:#f1f5f9;color:#475569}
+.selfscore .ss-label{font-weight:800;color:#92400e}
+.machine-mark{font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px}
+.machine-mark.ok{background:#dcfce7;color:#166534}
+.machine-mark.no{background:#fee2e2;color:#991b1b}
+.q.flash{animation:qflash 1.4s ease}
+@keyframes qflash{0%,100%{background:transparent}20%,60%{background:#fff7d6}}
+.needtip{font-size:10px;color:#b91c1c;font-weight:700}
 .right{color:var(--ok);font-weight:700;margin-left:7px}.wrong{color:#dc2626;font-weight:700;margin-left:7px}.ungraded{color:#b45309;font-weight:700;margin-left:7px}
 .ansmeta{font-size:11px;color:#64748b;background:#f8fafc;padding:6px 9px;border-radius:6px;margin-bottom:6px}
 details.ans{margin-top:8px;border-top:1px dashed var(--line);padding-top:8px}
@@ -1333,13 +1343,29 @@ function judgeObj(sec,q,val){
   return false;
 }
 // 判定一道题是否"已评价"与"对错"；主观题未自评=不评价（不算错！）
+// 填空题机器判分可能误伤（表述不同但意思对）：交卷后允许手动改判，改判分覆盖机器判定。
 function evalQ(sec,q,key,st){
+  const sv=st.selfScore[key];
+  const hasSelf=(sv!==undefined&&sv!==null&&sv!=='');
   if(q.subjective){
-    const v=st.selfScore[key];
-    if(v===undefined||v===null||v==='') return {graded:false, wrong:false};
-    return {graded:true, wrong:(Number(v)<sec.per)};
+    if(!hasSelf) return {graded:false, wrong:false};
+    return {graded:true, wrong:(Number(sv)<sec.per)};
+  }
+  if(sec.type==='blank'&&hasSelf){
+    return {graded:true, wrong:(Number(sv)<sec.per)};
   }
   return {graded:true, wrong:(st.correct[key]===false)};
+}
+// 自评 / 改判带来的分数增减：主观题加分，填空题用改判分替换机器分（可能减）
+function selfAdjust(st){
+  let add=0;
+  (st.sections||[]).forEach((sec,si)=>sec.questions.forEach((q,qi)=>{
+    const key=si+'_'+qi; const v=st.selfScore[key];
+    if(v===undefined||v===null||v==='') return;
+    if(q.subjective){ add+=Number(v)||0; }
+    else if(sec.type==='blank'){ add+=Number(v)||0; if(st.correct&&st.correct[key]) add-=sec.per; }
+  }));
+  return add;
 }
 
 /* ---------------- 原题复考 + 三遍闯关（Spark / 神经网络） ----------------
@@ -1788,22 +1814,69 @@ function ansBox(sec,q,key,st){
   const body='<div class="ansmeta">考点：<b>'+esc(q.kp||'综合')+'</b>'+(q.src?' · 出处：'+esc(q.src):'')+'</div>'+ansText+(q.explain||'（见答案要点）');
   return '<details class="ans"><summary>查看答案与解析'+mark+'</summary><div class="body">'+body+'</div></details>';
 }
-function selfScoreBox(sid,key,per,st){
+function selfScoreBox(sid,key,per,st,isBlank,correct){
   if(!st.submitted) return '';
   const v=st.selfScore[key]; const graded=(v!==undefined&&v!==null&&v!=='');
-  return '<div class="selfscore '+(graded?'':'need')+'"><span>对照答案自评：</span>'+
-    '<input type="number" min="0" max="'+per+'" step="0.5" data-sid="'+sid+'" data-self="'+key+'" value="'+(graded?v:'')+'" placeholder="填 0~'+per+'">'+
-    '<span>/ '+per+' 分</span>'+
-    '<button type="button" onclick="quickScore(\''+sid+'\',\''+key+'\','+per+',1)">全对</button>'+
-    '<button type="button" onclick="quickScore(\''+sid+'\',\''+key+'\','+per+',0)">零分</button>'+
-    (graded?'':'<span class="needtip">⚠ 未自评的题不计入错题与熟练度</span>')+'</div>';
+  const cur=graded?Number(v):0;
+  const machine=isBlank?('<span class="machine-mark '+(correct?'ok':'no')+'">机器判分 '+(correct?'✓ 正确':'✗ 错误')+'</span>'):'';
+  return '<div class="selfscore '+(graded?'':'need')+'">'+machine+
+    '<span class="ss-label">'+(isBlank?'不认同？手动改判：':'对照答案自评：')+'</span>'+
+    '<button type="button" class="ss-step" onclick="stepSelfScore(\''+sid+'\',\''+key+'\','+per+',-0.5)">−</button>'+
+    '<input type="number" min="0" max="'+per+'" step="0.5" inputmode="decimal" data-sid="'+sid+'" data-self="'+key+'" value="'+(graded?v:'')+'" placeholder="0~'+per+'">'+
+    '<button type="button" class="ss-step" onclick="stepSelfScore(\''+sid+'\',\''+key+'\','+per+',0.5)">＋</button>'+
+    '<span class="ss-full">/ '+per+'</span>'+
+    '<button type="button" class="ss-quick" onclick="quickScore(\''+sid+'\',\''+key+'\','+per+',1)">满分</button>'+
+    '<button type="button" class="ss-quick" onclick="quickScore(\''+sid+'\',\''+key+'\','+per+',0)">零分</button>'+
+    (graded?'<button type="button" class="ss-quick ghost" onclick="clearSelfScore(\''+sid+'\',\''+key+'\')">'+(isBlank?'恢复机器判分':'清除')+'</button>':'')+
+    (graded?'':'<span class="needtip">⚠ '+(isBlank?'可改判':'未自评不计入错题与熟练度')+'</span>')+'</div>';
+}
+// 自评上下 0.5 分
+function stepSelfScore(sid,key,per,delta){
+  const st=state[sid]; if(!st) return;
+  const cur=st.selfScore[key];
+  let v=(cur===undefined||cur===null||cur==='')?0:Number(cur);
+  v=Math.max(0,Math.min(per,Math.round((v+delta)*2)/2));
+  st.selfScore[key]=(v===''?undefined:v);
+  jset(LS.cur(sid),st); renderPaper(sid); commitSelfScore(sid);
+}
+function clearSelfScore(sid,key){
+  const st=state[sid]; if(!st) return;
+  delete st.selfScore[key];
+  jset(LS.cur(sid),st); renderPaper(sid); commitSelfScore(sid);
+}
+// 自评/改判后按「当前判定」重算本卷的错题与熟练度（幂等，不会因为多按几次 +/- 而重复累计）
+function resyncWrongForPaper(sid,st){
+  const w=jget(LS.wrong,{}); if(!w[sid]) w[sid]={kps:[],items:[]};
+  const map={}; (w[sid].items||[]).forEach(it=>{ const id=it.id||uid({stem:it.stem}); if(id) map[id]=it; });
+  const t=st.submittedAt||nowStr();
+  detailOf(st).forEach(q=>{
+    const id=uid({stem:q.stem}); if(!id) return;
+    const old=map[id];
+    if(q.graded&&q.wrong){
+      map[id]=Object.assign({},old||{},{id,stem:q.stem,ans:q.ans,explain:q.explain,kp:q.kp,src:q.src,
+        checklist:q.checklist,type:q.type,userAns:q.userAns,time:t,round:st.round,
+        times:Number(old&&old.times)||1,streak:0,cleared:false,lastWrong:t});
+    }else if(q.graded&&!q.wrong&&old&&String(old.time||'')===String(t)){
+      delete map[id];         // 本卷刚判错、改判后算对 → 从错题本移除
+    }
+  });
+  w[sid]={kps:Array.from(new Set(Object.values(map).map(x=>x.kp).filter(Boolean))),items:Object.values(map)};
+  jset(LS.wrong,w);
+}
+function commitSelfScore(sid){
+  const st=state[sid]; if(!st||!st.submitted) return;
+  logRecord(sid,st,true);
+  resyncWrongForPaper(sid,st);
+  if(typeof recomputeMastery==='function') recomputeMastery(sid); else updateMasteryFromState(sid,st);
+  renderAllPanels(); try{ pushSync(true); }catch(e){}
 }
 function renderQ(sid,sec,q,si,qi,st){
   const key=si+'_'+qi;
   let h='<div class="q" id="q-'+sid+'-'+key+'"><div class="stem">'+(qi+1)+'. '+cleanStem(q.stem)+' <span class="score-tag">'+sec.per+'分</span></div>';
   h+=metaTags(q);
   h+=answerControl(sid,key,sec.type,q,st);
-  if(q.subjective&&st.submitted) h+=selfScoreBox(sid,key,sec.per,st);
+  // 主观题自评 + 填空题改判：交卷后都给入口，避免"开放题只能靠机器判、判错没处说理"
+  if(st.submitted&&(q.subjective||sec.type==='blank')) h+=selfScoreBox(sid,key,sec.per,st,sec.type==='blank',st.correct[key]===true);
   h+=ansBox(sec,q,key,st);
   return h+'</div>';
 }
@@ -1814,7 +1887,7 @@ function ungradedCount(st){ let n=0; st.sections.forEach((sec,si)=>sec.questions
 function scoreAndDiagnose(sid,st){
   const p=doneCount(st);
   if(!st.submitted) return '<div class="scoreboard pending"><div>已作答 '+p.d+' / '+p.t+' 题 · 完成后点击「交卷出分」</div><div class="progress-line" style="width:220px"><i style="width:'+(p.t?p.d/p.t*100:0)+'%"></i></div></div>';
-  let sub=0; st.sections.forEach((sec,si)=>sec.questions.forEach((q,qi)=>{ if(q.subjective&&st.selfScore[si+'_'+qi]!==undefined&&st.selfScore[si+'_'+qi]!==null&&st.selfScore[si+'_'+qi]!=='') sub+=Number(st.selfScore[si+'_'+qi]); }));
+  const sub=selfAdjust(st);
   const obj=st.objScore||0, total=obj+sub;
   const ungraded=ungradedCount(st);
   const lv=calcLevel(sid);
@@ -1836,15 +1909,48 @@ function scoreAndDiagnose(sid,st){
   } else {
     dh='<div class="diag ok"><div class="diag-title">🎉 本次卷面（已评价部分）全部答对！'+(ungraded?'<br><span class="diag-hint">还有 '+ungraded+' 道主观题未自评，自评后诊断更准确</span>':'')+'</div></div>';
   }
-  const gradeTip=(ungraded?'<div class="score-note" style="color:#b45309">⚠ '+ungraded+' 道主观题未自评（不影响客观分），建议对照答案打分</div>':'')+
+  const gradeTip=(ungraded?'<div class="score-note" style="color:#b45309">⚠ '+ungraded+' 道主观题未自评（不计入错题与熟练度）<button class="btn btn-mini" style="margin-left:8px" onclick="jumpUngraded(\''+sid+'\')">去自评 →</button><button class="btn btn-mini" style="margin-left:6px" onclick="autoSelfByAI(\''+sid+'\')">🤖 全部 AI 判分</button></div>':'')+
     (st.studyMin!==undefined?'<div class="score-note">⏱ 本套用时约 '+st.studyMin+' 分钟，已计入「统计」里的认真学习时长</div>':'');
   const full=fullOf(st);
   const subjN=countTypes(st,SUBJ_TYPES), openN=countTypes(st,OPEN_TYPES);
   return '<div class="scoreboard"><div class="score-main"><div class="score-num" id="total-'+sid+'">'+total+'</div><div class="score-label">总分 / '+full+'</div></div>'+
-    '<div class="score-detail"><div>主观题：<b>'+obj+'</b> 分（选择/判断·机器判分）</div><div>自评/AI 判分：<b id="sub-'+sid+'">'+sub+'</b> 分</div>'+
+    '<div class="score-detail"><div>主观题：<b>'+obj+'</b> 分（选择/判断/填空·机器判分）</div><div>自评 / AI / 改判：<b id="sub-'+sid+'">'+sub+'</b> 分</div>'+
     '<div class="score-note">本卷 主观题 '+subjN+' 道 · 开放题 '+openN+' 道 · 当前等级 L'+lv+' '+TIERS[lv].name+'</div>'+gradeTip+'</div>'+
     '<button class="btn btn-primary next-paper-btn" onclick="nextPaper(\''+sid+'\')">▶ 开始下一套</button></div>'+
     '<div class="sec-title">📋 本套逐题回看（全部 / 仅看对 / 仅看错）</div>'+reviewBlockHTML('score-'+sid,detailOf(st))+dh;
+}
+// 跳到第一道还没自评的开放题，省得在长卷里找
+function jumpUngraded(sid){
+  const st=state[sid]; if(!st) return;
+  for(let si=0;si<st.sections.length;si++){
+    const sec=st.sections[si];
+    for(let qi=0;qi<sec.questions.length;qi++){
+      const q=sec.questions[qi]; const key=si+'_'+qi;
+      const v=st.selfScore[key];
+      if(q.subjective&&(v===undefined||v===null||v==='')){
+        const el=document.getElementById('q-'+sid+'-'+key);
+        if(el){ el.scrollIntoView({behavior:'smooth',block:'center'}); el.classList.add('flash'); setTimeout(()=>el.classList.remove('flash'),1400); }
+        return;
+      }
+    }
+  }
+}
+// 未自评的开放题，若有文字作答就批量交给 AI 判分（没作答的跳过）
+function autoSelfByAI(sid){
+  const st=state[sid]; if(!st) return;
+  if(typeof aiReady==='function'&&!aiReady()){ alert('请先在右上角菜单 →「AI 阅卷设置」填写接口地址、API Key 和模型名。'); openAISettings(); return; }
+  const todo=[];
+  st.sections.forEach((sec,si)=>sec.questions.forEach((q,qi)=>{
+    const key=si+'_'+qi; const v=st.selfScore[key];
+    if(!q.subjective||!(v===undefined||v===null||v==='')) return;
+    if(String((st.ans||{})[key]||'').trim()||(st.photos||{})[key]) todo.push(key);
+  }));
+  if(!todo.length){ alert('没有可判分的题：先在作答框写下答案，或拍照上传。'); return; }
+  if(!confirm('将对 '+todo.length+' 道开放题逐题调用 AI 判分，可能需要一点时间，继续吗？')) return;
+  (async()=>{
+    for(const key of todo){ try{ await aiGrade(sid,key); }catch(e){} }
+    commitSelfScore(sid);
+  })();
 }
 // 统计卷面中某组题型的题目数
 function countTypes(st,types){ let n=0; (st.sections||[]).forEach(sec=>{ if(types.indexOf(sec.type)>=0) n+=(sec.questions||[]).length; }); return n; }
@@ -2178,6 +2284,13 @@ function submitPaper(sid){
       }
       return;
     }
+    if(sec.type==='blank'){
+      // 填空题：交卷前点过 AI 判分的，直接采用 AI 分作为改判（比机器逐字比对准）
+      const gb=(st.aiGrade||{})[key];
+      if(gb&&gb.score!==undefined&&!gb.error&&(st.selfScore[key]===undefined||st.selfScore[key]===null||st.selfScore[key]==='')){
+        st.selfScore[key]=gb.score;
+      }
+    }
     const ok=judgeObj(sec,q,st.ans[key]); st.correct[key]=ok; if(ok) score+=sec.per;
   }));
   st.objScore=score; st.submitted=true; st.submittedAt=nowStr();
@@ -2248,7 +2361,7 @@ function drillKps(sid,kpsStr){ if(gateGuard(sid)) return; const kps=kpsStr.split
 function redoPaper(sid){ if(!confirm('重做本卷？题干不变，单选/多选的选项顺序和答案字母会重新打乱，作答清空。')) return; const st=state[sid];
   st.sections.forEach(sec=>{ if(sec.type==='single'||sec.type==='multiple') sec.questions=sec.questions.map(q=>shuffleChoices(q,sec.type)); });
   st.ans={};st.selfScore={};st.correct={};st.submitted=false;st.objScore=null;st.photos={};st.aiGrade={}; jset(LS.cur(sid),st); renderPaper(sid); window.scrollTo({top:0,behavior:'smooth'}); }
-function quickScore(sid,key,per,full){ const st=state[sid]; st.selfScore[key]=full?per:0; const inp=document.querySelector('input[data-self="'+key+'"][data-sid="'+sid+'"]'); if(inp) inp.value=st.selfScore[key]; jset(LS.cur(sid),st); updateScoreboard(sid); if(st.submitted){ logRecord(sid,st,true); syncWrong(sid,st); updateMasteryFromState(sid,st); renderAllPanels(); try{ pushSync(true); }catch(e){} } }
+function quickScore(sid,key,per,full){ const st=state[sid]; if(!st) return; st.selfScore[key]=full?per:0; const inp=document.querySelector('input[data-self="'+key+'"][data-sid="'+sid+'"]'); if(inp) inp.value=st.selfScore[key]; jset(LS.cur(sid),st); updateScoreboard(sid); renderPaper(sid); commitSelfScore(sid); }
 
 /* ---------------- 拍照判分（AI 视觉） ---------------- */
 // 压缩图片，最长边限制 1280，JPEG 0.82，避免 data URI 过大
@@ -2290,7 +2403,8 @@ async function aiGrade(sid,key){
   const st=state[sid]; if(!st) return;
   if(!aiReady()){ alert('请先在右上角菜单 →「AI 阅卷设置」填写接口地址、API Key 和模型名（支持通义/豆包/OpenAI 等兼容接口）。'); openAISettings(); return; }
   const photo=(st.photos||{})[key];
-  if(!photo){ alert('请先拍照或上传作答照片'); return; }
+  const text=String((st.ans||{})[key]||'').trim();
+  if(!photo&&!text){ alert('请先在作答框写下答案，或拍照上传后再让 AI 判分'); return; }
   const m=key.match(/^(\d+)_(\d+)$/); if(!m) return;
   const sec=st.sections[+m[1]], q=sec.questions[+m[2]];
   if(!st.aiGrade) st.aiGrade={};
@@ -2301,7 +2415,7 @@ async function aiGrade(sid,key){
   const payload={
     endpoint:cfg.endpoint, apikey:cfg.apikey, model:cfg.model,
     stem:qtext(q), ref:(q.ans||q.explain||''), kp:q.kp||'', per:sec.per,
-    image:photo
+    image:photo||'', text:text
   };
   try{
     const r=await fetch('/api/grade',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
@@ -2347,7 +2461,7 @@ function detailOf(st){
   }));
   return arr;
 }
-function totalOf(st){ let sub=0; st.sections.forEach((sec,si)=>sec.questions.forEach((q,qi)=>{ if(q.subjective&&st.selfScore[si+'_'+qi]!==undefined&&st.selfScore[si+'_'+qi]!==null&&st.selfScore[si+'_'+qi]!=='') sub+=Number(st.selfScore[si+'_'+qi]); })); return (st.objScore||0)+sub; }
+function totalOf(st){ return (st.objScore||0)+selfAdjust(st); }
 // 本卷满分（按实际卷面题型累加；整体刷=100，单刷主观题/开放题会少于 100）
 function fullOf(st){ let f=0; (st.sections||[]).forEach(sec=>{ f+=(sec.per||0)*(sec.questions?sec.questions.length:0); }); return f; }
 function logRecord(sid,st,replace){
@@ -3503,6 +3617,7 @@ document.addEventListener('change',e=>{
     if(q.type!=='multiple') sweepSubmit(sid);
     return;
   }
+  if(t.dataset&&t.dataset.self){ commitSelfScore(t.dataset.sid); return; }
   if(t.name&&t.name.indexOf('q-')===0){
     const m=t.name.match(/^q-([\w]+)-(\d+_\d+)$/); if(!m) return;
     const sid=m[1],key=m[2],st=state[sid]; if(!st||st.submitted) return;
@@ -3516,7 +3631,8 @@ document.addEventListener('input',e=>{
   const t=e.target;
   if(t.classList&&t.classList.contains('blank-input')){ const sid=t.dataset.panel,key=t.dataset.key,st=state[sid]; if(!st||st.submitted) return; st.ans[key]=t.value; jset(LS.cur(sid),st); updateScoreboard(sid); }
   else if(t.classList&&t.classList.contains('subj-input')){ const sid=t.dataset.panel,key=t.dataset.key,st=state[sid]; if(!st||st.submitted) return; st.ans[key]=t.value; jset(LS.cur(sid),st); updateScoreboard(sid); }
-  else if(t.dataset&&t.dataset.self){ const sid=t.dataset.sid,key=t.dataset.self,st=state[sid]; if(!st) return; st.selfScore[key]=(t.value===''?undefined:Number(t.value)); jset(LS.cur(sid),st); updateScoreboard(sid); if(st.submitted){ logRecord(sid,st,true); syncWrong(sid,st); updateMasteryFromState(sid,st); renderAllPanels(); try{ pushSync(true); }catch(e){} } }
+  else if(t.dataset&&t.dataset.self){ const sid=t.dataset.sid,key=t.dataset.self,st=state[sid]; if(!st) return;
+    st.selfScore[key]=(t.value===''?undefined:Number(t.value)); jset(LS.cur(sid),st); updateScoreboard(sid); }
 });
 
 /* ---------------- 导航（小程序式：汉堡菜单 + 直接跳转） ---------------- */
@@ -5837,6 +5953,7 @@ Object.assign(window, {state, getProfile, saveProfile, calcLevel, histPct, isVal
   getSubjects, saveSubjects, refreshSUBJ, subjIds, bankOf, cfgOf, getExamCfg, saveExamCfg, nearestExam,
   dailyOf, dailySumToday, autoGenBank, addSubject, removeSubject, buildSubjectDOM, initState, openSubjectMgr, saveExamCfgAll,
   aiGrade, handlePhotoPick, compressImage, uploadDoc, openAISettings, saveAISettings, applyAIPreset, openHelp, installApp, browserName, copyInstallUrl, getAI, saveAI,
+  stepSelfScore, clearSelfScore, commitSelfScore, resyncWrongForPaper, jumpUngraded, autoSelfByAI, selfAdjust,
   renderWords, startWords, flipWord, rateWord, endWords, switchWordLevel, setWordGoal, wordRate,
   renderPomo, pomoStart, pomoPause, pomoReset, pomoSwitchMode, pomoSetSubject, pomoSetLen, pomoInit,
   renderStats, setStatsRange, miniBarsHTML, barsHTML, donutSVG, statsRangeData, subjectTotals,

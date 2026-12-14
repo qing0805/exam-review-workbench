@@ -392,11 +392,21 @@ pre code{background:none;color:inherit;padding:0}
 .chips{margin:4px 0 6px;display:flex;gap:5px;flex-wrap:wrap}
 .chip{font-size:10px;padding:2px 7px;border-radius:20px;background:#f1f5f9;color:#64748b}
 .chip.src{background:#eef2ff;color:#4f46e5}.chip.cl{background:#ecfdf5;color:#059669}.chip.vr{background:#fff7ed;color:#ea580c}.chip.shuf{background:#f0f9ff;color:#0369a1}
-.selfscore{margin-top:9px;padding:9px 11px;background:#fffbeb;border-radius:9px;font-size:12px;display:flex;gap:7px;align-items:center;flex-wrap:wrap}
-.selfscore.need{background:#fef2f2;border:1px solid #fecaca}
-.selfscore input{width:62px;border:1px solid var(--line);border-radius:6px;padding:4px 7px}
-.selfscore button{border:none;background:#fde68a;border-radius:6px;padding:4px 9px;cursor:pointer;font-size:11px}
-.needtip{font-size:10px;color:#b91c1c}
+.selfscore{margin-top:9px;padding:10px 11px;background:#fffbeb;border-radius:10px;font-size:12px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.selfscore.need{background:#fef2f2;border:1px dashed #fca5a5}
+.selfscore input{width:66px;border:1px solid #d7dbe4;border-radius:8px;padding:6px 8px;font-size:14px;font-weight:800;text-align:center;font-family:inherit}
+.selfscore button{border:none;background:#fde68a;border-radius:8px;padding:6px 10px;cursor:pointer;font-size:12px;font-weight:700;font-family:inherit}
+.selfscore button:active{transform:scale(.96)}
+.selfscore .ss-step{background:#eef2ff;color:#3730a3;font-size:15px;padding:4px 10px;line-height:1.2}
+.selfscore .ss-full{color:#6b7280;font-weight:700}
+.selfscore .ss-quick.ghost{background:#f1f5f9;color:#475569}
+.selfscore .ss-label{font-weight:800;color:#92400e}
+.machine-mark{font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px}
+.machine-mark.ok{background:#dcfce7;color:#166534}
+.machine-mark.no{background:#fee2e2;color:#991b1b}
+.q.flash{animation:qflash 1.4s ease}
+@keyframes qflash{0%,100%{background:transparent}20%,60%{background:#fff7d6}}
+.needtip{font-size:10px;color:#b91c1c;font-weight:700}
 .right{color:var(--ok);font-weight:700;margin-left:7px}.wrong{color:#dc2626;font-weight:700;margin-left:7px}.ungraded{color:#b45309;font-weight:700;margin-left:7px}
 .ansmeta{font-size:11px;color:#64748b;background:#f8fafc;padding:6px 9px;border-radius:6px;margin-bottom:6px}
 details.ans{margin-top:8px;border-top:1px dashed var(--line);padding-top:8px}
