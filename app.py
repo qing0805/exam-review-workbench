@@ -579,6 +579,32 @@ def api_admin_user_delete():
     return jsonify({'ok': True})
 
 
+@app.route('/api/admin/user/reset', methods=['POST', 'OPTIONS'])
+def api_admin_user_reset():
+    """清空某个账号的云端进度（回到全新 0 进度），账号与密码保留。"""
+    if request.method == 'OPTIONS':
+        return Response(status=204)
+    _, err = require_admin()
+    if err:
+        return err
+    p = request.get_json(silent=True) or {}
+    username = str(p.get('username', '')).strip()
+    users = load_users()
+    if username not in users:
+        return jsonify({'ok': False, 'error': '账号不存在'}), 404
+    uid = users[username].get('uid', '')
+    path = os.path.join(DATA_DIR, 'sync_' + uid + '.json')
+    removed = False
+    if os.path.isfile(path):
+        try:
+            os.remove(path)
+            removed = True
+        except Exception:
+            return jsonify({'ok': False, 'error': '进度文件删除失败'}), 500
+    save_users(users)
+    return jsonify({'ok': True, 'removed': removed, 'uid': uid})
+
+
 @app.route('/api/materials', methods=['GET'])
 def api_materials_list():
     """任何登录用户都能读取全局资料库（含正文），用于导入生成科目。"""

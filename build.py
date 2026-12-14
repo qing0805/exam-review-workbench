@@ -646,6 +646,10 @@ select{font-family:inherit}
 .board-btn:active{background:rgba(255,255,255,.2)}
 .board-btn.active{background:#fff;color:#4f46e5;box-shadow:0 2px 9px rgba(31,39,51,.16)}
 .board-btn.active .bb-sub{color:#7c3aed;opacity:.9}
+.board-btn.add{background:rgba(255,255,255,.08);border:1px dashed rgba(255,255,255,.5);
+  color:rgba(255,255,255,.95)}
+.board-btn.add .bb-sub{opacity:.8}
+.board-btn.add:hover{background:rgba(255,255,255,.2)}
 
 /* 考研板块首页 */
 .ky-hero{background:linear-gradient(135deg,#7c3aed,#a855f7);color:#fff;border-radius:18px;
@@ -674,6 +678,7 @@ select{font-family:inherit}
   color:#fff;border-radius:11px;padding:9px 6px;font-size:12px;font-weight:700;cursor:pointer;transition:.18s}
 .mbs-btn:active{transform:scale(.96)}
 .mbs-btn.active{background:#fff;color:#4f46e5;border-color:#fff}
+.mbs-btn.add{border-style:dashed;background:rgba(255,255,255,.06)}
 
 /* 主观题三遍闯关进度卡 */
 .gate-card{background:var(--card);border:1px solid var(--line);border-radius:14px;
@@ -995,7 +1000,7 @@ body += f'''<div class="menu-wrap" id="menu-wrap">
   </div>
   <div class="board-switch" id="board-switch">
     <button class="board-btn active" data-board="final"><span class="bb-ico">📚</span>期末复习<span class="bb-sub">期末冲刺</span></button>
-    <button class="board-btn" data-board="kaoyan"><span class="bb-ico">🎓</span>考研<span class="bb-sub">持续扩展</span></button>
+    <button class="board-btn add" data-ky-add="1" title="需要考研时再添加"><span class="bb-ico">＋</span>添加考研板块<span class="bb-sub">按需开启</span></button>
   </div>
 </div>
 <div class="menu-mask" id="menu-mask"></div>
@@ -1003,7 +1008,7 @@ body += f'''<div class="menu-wrap" id="menu-wrap">
   <div class="menu-hint" id="menu-hint">全部功能 · 底部导航以外的页面</div>
   <div class="menu-board-switch" id="menu-board-switch">
     <button class="mbs-btn active" data-board="final">📚 期末复习</button>
-    <button class="mbs-btn" data-board="kaoyan">🎓 考研</button>
+    <button class="mbs-btn add" data-ky-add="1">＋ 添加考研板块</button>
   </div>
   <div class="menu-grid" id="menu-grid">{menu_html}</div>
   <div class="menu-foot" id="menu-foot">首页 / 做题 / 专注 / 统计 → 用底部导航直达</div>
@@ -1101,6 +1106,8 @@ CSS += """
 .auth-public-tag{background:#4f46e5;color:#fff;border-radius:6px;padding:2px 7px;font-size:11px;font-weight:800}
 .auth-public-go{margin-left:auto;color:#6366f1;font-size:11px;white-space:nowrap}
 .auth-chip{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.38);color:#fff;border-radius:20px;padding:5px 10px;font-size:12px;cursor:pointer;white-space:nowrap;max-width:130px;overflow:hidden;text-overflow:ellipsis}
+/* 窄屏顶栏控件多，标题容易被挤断：账号只留头像，考试按钮收窄 */
+@media(max-width:520px){#auth-chip-name{display:none}.auth-chip{padding:6px 9px;max-width:none}.tb-exam{max-width:104px}}
 
 /* ===== 管理员独立后台（不加载用户界面） ===== */
 #admin-app{display:none;min-height:100vh;background:#f2f4f9;padding-bottom:40px}
@@ -1159,6 +1166,10 @@ CSS += """
     border-radius:0 0 16px 16px;border-top:none;border-bottom:1px solid var(--line);
     padding:10px 4px;box-shadow:0 3px 16px rgba(31,39,51,.06);z-index:25}
   .tabbar-item{flex-direction:row;gap:8px;padding:10px 0;font-size:14px}
+  /* 电脑端板块切换按内容自适应，不拉满整行 */
+  .board-switch{display:inline-flex;max-width:100%;margin-top:10px}
+  .board-btn{flex:0 0 auto;padding:8px 18px;font-size:13px}
+  .board-btn .bb-sub{opacity:.85}
 }
 """
 

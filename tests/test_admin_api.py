@@ -36,6 +36,15 @@ s, j = call('/api/admin/user/update', {'username': u, 'password': '9999', 'nickn
 ck('管理员改用户密码与昵称', s == 200 and j.get('ok'))
 s, j = call('/api/auth/login', {'username': u, 'password': '9999'}); ck('新密码可登录', s == 200 and j.get('ok'))
 s, j = call('/api/auth/login', {'username': u, 'password': '1234'}); ck('旧密码已失效', s == 401)
+# 重置进度：写入一套记录后由管理员清空
+_, lg = call('/api/auth/login', {'username': u, 'password': '9999'})
+ut = lg['token']
+call('/api/sync', {'uid': uid, 'data': {'fx_log': json.dumps({'s1': [{'round': 1, 'time': '2026-01-01 10:00', 'mode': 'level', 'score': 10}]})}}, token=ut)
+s, g = call('/api/sync', token=ut); ck('重置前该账号有进度', s == 200 and g.get('found') is True)
+s, j = call('/api/admin/user/reset', {'username': u}, token=at)
+ck('管理员重置用户进度', s == 200 and j.get('removed') is True, (s, j))
+s, g = call('/api/sync', token=ut); ck('重置后云端进度为空', s == 200 and not g.get('found'))
+s, j = call('/api/admin/user/reset', {'username': u}, token=lt); ck('普通用户不能重置进度', s == 403)
 s, j = call('/api/admin/user/delete', {'username': u}, token=at); ck('管理员删除用户', s == 200 and j.get('ok'))
 s, j = call('/api/auth/login', {'username': u, 'password': '9999'}); ck('删除后无法登录', s == 401)
 

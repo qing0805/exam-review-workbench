@@ -48,12 +48,19 @@ with sync_playwright() as pw:
     mat = json.loads(urllib.request.urlopen(req, timeout=10).read().decode())
     mid = mat.get('id')
     p.evaluate("showView('subjects'); openSubjectMgr()"); p.wait_for_timeout(900)
-    ck('科目管理含资料库导入区', p.locator('#global-mat-list').count() == 1)
+    ck('科目管理含课程资料选择区', p.locator('#global-mat-list').count() == 1)
     ck('列出管理员共享资料', 'Z测试共享资料' in (p.locator('#global-mat-list').inner_text()))
-    # 导入后名称与正文进入表单
-    p.evaluate("importGlobalMaterial('%s')" % mid); p.wait_for_timeout(500)
-    ck('导入填入科目名', p.input_value('#ns-name') == 'Z测试共享资料')
-    ck('导入填入资料正文', '测试共享资料的正文' in p.input_value('#ns-text'))
+    ck('默认不生成该课程练题', p.evaluate("!Object.keys(SUBJ).some(k=>SUBJ[k].name==='Z测试共享资料')"))
+    # 选「需要」→ 按资料生成科目与题库
+    p.evaluate("matJoin('%s')" % mid); p.wait_for_timeout(1200)
+    sid = p.evaluate("(Object.keys(SUBJ).find(k=>SUBJ[k].name==='Z测试共享资料'))||''")
+    ck('选择「需要」后生成科目', bool(sid), sid)
+    nq = p.evaluate("(function(){var s=Object.keys(SUBJ).find(k=>SUBJ[k].name==='Z测试共享资料');if(!s)return 0;return (bankOf(s).sections||[]).reduce((a,x)=>a+x.questions.length,0)})()")
+    ck('并生成对应练习题', nq > 0, nq)
+    # 选「不需要」→ 课堂与题目一并移除
+    p.on('dialog', lambda d: d.accept())
+    p.evaluate("matLeave('%s')" % mid); p.wait_for_timeout(900)
+    ck('选择「不需要」后移除课程与题目', p.evaluate("!Object.keys(SUBJ).some(k=>SUBJ[k].name==='Z测试共享资料')"))
     # 清理临时资料
     req = urllib.request.Request(BASE + '/api/admin/materials/delete', data=json.dumps({'id': mid}).encode(), headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + atok})
     urllib.request.urlopen(req, timeout=10)

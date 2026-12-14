@@ -574,6 +574,10 @@ select{font-family:inherit}
 .board-btn:active{background:rgba(255,255,255,.2)}
 .board-btn.active{background:#fff;color:#4f46e5;box-shadow:0 2px 9px rgba(31,39,51,.16)}
 .board-btn.active .bb-sub{color:#7c3aed;opacity:.9}
+.board-btn.add{background:rgba(255,255,255,.08);border:1px dashed rgba(255,255,255,.5);
+  color:rgba(255,255,255,.95)}
+.board-btn.add .bb-sub{opacity:.8}
+.board-btn.add:hover{background:rgba(255,255,255,.2)}
 
 /* 考研板块首页 */
 .ky-hero{background:linear-gradient(135deg,#7c3aed,#a855f7);color:#fff;border-radius:18px;
@@ -602,6 +606,7 @@ select{font-family:inherit}
   color:#fff;border-radius:11px;padding:9px 6px;font-size:12px;font-weight:700;cursor:pointer;transition:.18s}
 .mbs-btn:active{transform:scale(.96)}
 .mbs-btn.active{background:#fff;color:#4f46e5;border-color:#fff}
+.mbs-btn.add{border-style:dashed;background:rgba(255,255,255,.06)}
 
 /* 主观题三遍闯关进度卡 */
 .gate-card{background:var(--card);border:1px solid var(--line);border-radius:14px;
@@ -865,6 +870,8 @@ body.mock-active .paper-btns .btn-change{display:none}
 .auth-public-tag{background:#4f46e5;color:#fff;border-radius:6px;padding:2px 7px;font-size:11px;font-weight:800}
 .auth-public-go{margin-left:auto;color:#6366f1;font-size:11px;white-space:nowrap}
 .auth-chip{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.38);color:#fff;border-radius:20px;padding:5px 10px;font-size:12px;cursor:pointer;white-space:nowrap;max-width:130px;overflow:hidden;text-overflow:ellipsis}
+/* 窄屏顶栏控件多，标题容易被挤断：账号只留头像，考试按钮收窄 */
+@media(max-width:520px){#auth-chip-name{display:none}.auth-chip{padding:6px 9px;max-width:none}.tb-exam{max-width:104px}}
 
 /* ===== 管理员独立后台（不加载用户界面） ===== */
 #admin-app{display:none;min-height:100vh;background:#f2f4f9;padding-bottom:40px}
@@ -923,6 +930,10 @@ body.mock-active .paper-btns .btn-change{display:none}
     border-radius:0 0 16px 16px;border-top:none;border-bottom:1px solid var(--line);
     padding:10px 4px;box-shadow:0 3px 16px rgba(31,39,51,.06);z-index:25}
   .tabbar-item{flex-direction:row;gap:8px;padding:10px 0;font-size:14px}
+  /* 电脑端板块切换按内容自适应，不拉满整行 */
+  .board-switch{display:inline-flex;max-width:100%;margin-top:10px}
+  .board-btn{flex:0 0 auto;padding:8px 18px;font-size:13px}
+  .board-btn .bb-sub{opacity:.85}
 }
 
 </style></head><body>
@@ -965,7 +976,7 @@ body.mock-active .paper-btns .btn-change{display:none}
   </div>
   <div class="board-switch" id="board-switch">
     <button class="board-btn active" data-board="final"><span class="bb-ico">📚</span>期末复习<span class="bb-sub">期末冲刺</span></button>
-    <button class="board-btn" data-board="kaoyan"><span class="bb-ico">🎓</span>考研<span class="bb-sub">持续扩展</span></button>
+    <button class="board-btn add" data-ky-add="1" title="需要考研时再添加"><span class="bb-ico">＋</span>添加考研板块<span class="bb-sub">按需开启</span></button>
   </div>
 </div>
 <div class="menu-mask" id="menu-mask"></div>
@@ -973,7 +984,7 @@ body.mock-active .paper-btns .btn-change{display:none}
   <div class="menu-hint" id="menu-hint">全部功能 · 底部导航以外的页面</div>
   <div class="menu-board-switch" id="menu-board-switch">
     <button class="mbs-btn active" data-board="final">📚 期末复习</button>
-    <button class="mbs-btn" data-board="kaoyan">🎓 考研</button>
+    <button class="mbs-btn add" data-ky-add="1">＋ 添加考研板块</button>
   </div>
   <div class="menu-grid" id="menu-grid"><button class="menu-item" data-view="today"><span class="mi-ico">📅</span><span class="mi-txt">每日任务</span></button><button class="menu-item" data-view="progress"><span class="mi-ico">📈</span><span class="mi-txt">做题进度</span></button><button class="menu-item" data-view="mastery"><span class="mi-ico">🎯</span><span class="mi-txt">熟练度</span></button><button class="menu-item" data-view="history"><span class="mi-ico">🗂</span><span class="mi-txt">做题记录</span></button><button class="menu-item" data-view="wrong"><span class="mi-ico">📕</span><span class="mi-txt">错题本</span><span class="mi-badge" id="mb-wrong" style="display:none">0</span></button><button class="menu-item" data-view="mgr"><span class="mi-ico">⚙️</span><span class="mi-txt">科目管理</span></button><button class="menu-item" data-view="ai"><span class="mi-ico">🤖</span><span class="mi-txt">AI阅卷</span></button><button class="menu-item" data-view="help"><span class="mi-ico">❓</span><span class="mi-txt">使用说明</span></button></div>
   <div class="menu-foot" id="menu-foot">首页 / 做题 / 专注 / 统计 → 用底部导航直达</div>
@@ -3109,32 +3120,85 @@ function openSubjectMgr(){
       '<div class="modal-hint">生成方式：按段落/换行拆分知识点 → 自动生成单选、填空、判断、简答四类题（含答案解析与出处，均来自你的资料）。</div>'+
       '<button class="btn btn-primary" style="width:100%;margin-top:12px" onclick="addSubject()">✨ 添加科目并生成练习题</button></div>'+
     '<div style="margin-top:16px;padding:14px;background:var(--c1l);border-radius:12px">'+
-      '<div style="font-size:13px;font-weight:800;margin-bottom:8px">📚 从管理员资料库导入</div>'+
-      '<div id="global-mat-list" class="modal-hint" style="max-height:150px;overflow:auto">加载中…</div></div>'+
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">'+
+        '<div style="font-size:13px;font-weight:800">📚 复习资料 · 选择要练的课程</div>'+
+        '<button class="btn btn-mini" onclick="loadGlobalMaterialsForImport()">刷新</button></div>'+
+      '<div class="modal-hint" style="margin:6px 0 8px">只有点「需要」的课程才会按资料生成练习题；点「不需要」就不生成任何题目，也不占空间。</div>'+
+      '<div id="global-mat-list" class="modal-hint" style="max-height:220px;overflow:auto">加载中…</div></div>'+
     '<div class="modal-btns"><button class="btn btn-ghost" onclick="closeMgr()">关闭</button></div></div></div>';
   box.style.display='block';
   loadGlobalMaterialsForImport();
 }
-/* 用户在科目管理里一键导入管理员共享的复习资料 */
+/* 用户在科目管理里勾选「需要 / 不需要」管理员共享的课程资料。
+   需要的课程才生成题库与练题数据；不需要的完全不生成。 */
+function matMap(){ return jget('fx_mat_map',{})||{}; }
+function matSaveMap(m){ jset('fx_mat_map',m); }
+function matJoinedSid(id){
+  const map=matMap(), sid=map[id];
+  return (sid&&(sid in SUBJ))?sid:'';
+}
 function loadGlobalMaterialsForImport(){
   const el=document.getElementById('global-mat-list'); if(!el) return;
+  if(!AUTH_USER){ el.textContent='登录后可选择课程资料。'; return; }
   adFetch('./api/materials').then(j=>{
-    if(!j||!j.ok||!j.materials||!j.materials.length){ el.textContent=(AUTH_USER?'管理员还没有添加共享资料。':'登录后可使用管理员共享资料。'); return; }
-    el.innerHTML=j.materials.map(m=>'<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)">'+
-      '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">📄 '+esc(m.name)+' <span style="color:#98a2b3">('+(m.chars||0)+'字)</span></span>'+
-      '<button class="btn btn-mini" onclick="importGlobalMaterial(\''+esc(m.id)+'\')">导入</button></div>').join('');
+    if(!j||!j.ok||!j.materials){ el.textContent='资料库加载失败，请稍后重试'; return; }
+    if(!j.materials.length){ el.textContent='管理员还没有添加共享资料。'; return; }
+    el.innerHTML=j.materials.map(m=>{
+      const sid=matJoinedSid(m.id);
+      const cnt=sid?(bankOf(sid).sections||[]).reduce((a,s)=>a+(s.questions||[]).length,0):0;
+      return '<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)">'+
+        '<div style="flex:1;min-width:0">'+
+          '<div style="font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">📄 '+esc(m.name)+'</div>'+
+          '<div style="font-size:11px;color:#98a2b3;margin-top:2px">'+(m.chars||0)+' 字'+
+            (sid?' · 已生成 '+cnt+' 道题':' · 未生成练题')+'</div></div>'+
+        (sid
+          ? '<button class="btn btn-mini" style="white-space:nowrap;background:#dcfce7;color:#15803d;border-color:#bbf7d0" onclick="matLeave(\''+esc(m.id)+'\')">✓ 需要 · 移除</button>'
+          : '<button class="btn btn-mini" style="white-space:nowrap" onclick="matJoin(\''+esc(m.id)+'\')">＋ 需要</button>')+
+        '</div>';
+    }).join('');
   }).catch(()=>{ el.textContent='资料库加载失败，请稍后重试'; });
 }
-function importGlobalMaterial(id){
+function matJoin(id){
   adFetch('./api/materials').then(j=>{
-    const m=(j&&j.materials||[]).find(x=>x.id===id); if(!m) return;
-    const nameEl=document.getElementById('ns-name'), shortEl=document.getElementById('ns-short'), ta=document.getElementById('ns-text');
-    if(nameEl&&!nameEl.value) nameEl.value=m.name;
-    if(shortEl&&!shortEl.value) shortEl.value=m.name.slice(0,6);
-    if(ta){ ta.value=(ta.value?ta.value+'\n':'')+m.text; ta.scrollIntoView({behavior:'smooth',block:'center'}); }
-    adToast&&adToast('已导入「'+m.name+'」，点下方按钮生成题目');
-  }).catch(()=>{ adToast&&adToast('导入失败'); });
+    const m=(j&&j.materials||[]).find(x=>x.id===id);
+    if(!m){ adToast&&adToast('资料不存在，请刷新后重试'); return; }
+    const map=matMap();
+    const exist=Object.keys(SUBJ).find(k=>SUBJ[k].name===m.name);
+    if(exist){ map[id]=exist; matSaveMap(map); loadGlobalMaterialsForImport(); adToast&&adToast('「'+m.name+'」已在你的课程里'); return; }
+    if((m.text||'').length<20){ adToast&&adToast('这份资料内容太少，无法生成题目'); return; }
+    const bank=autoGenBank(m.text,m.name);
+    if(!bank||!bank.sections||!bank.sections.length){ adToast&&adToast('没能从资料里解析出知识点，请换一份资料'); return; }
+    const sid=genId();
+    const subj=getSubjects(), colors=['c1','c2','c3','c4'];
+    subj[sid]={name:m.name,short:(m.name||'').slice(0,6),c:colors[subjIds().length%4]};
+    saveSubjects(subj); refreshSUBJ();
+    jset('fx_bank_'+sid,bank);
+    jset('fx_cfg_'+sid,bank.sections.map(s=>({type:s.type,name:s.name,count:s.questions.length,per:s.per})));
+    jset('fx_review_'+sid,m.text);
+    map[id]=sid; matSaveMap(map);
+    const n=bank.sections.reduce((a,s)=>a+s.questions.length,0);
+    buildSubjectDOM(); initState(); renderAllPanels();
+    loadGlobalMaterialsForImport();
+    adToast&&adToast('已加入「'+m.name+'」，生成 '+n+' 道练习题');
+  }).catch(()=>{ adToast&&adToast('网络异常，请稍后重试'); });
 }
+function matLeave(id){
+  const map=matMap(), sid=map[id];
+  if(!sid||!(sid in SUBJ)){ delete map[id]; matSaveMap(map); loadGlobalMaterialsForImport(); adToast&&adToast('已设为不需要，不会生成练习'); return; }
+  if(sid in BANK_SEED){ adToast&&adToast('内置科目不能移除'); return; }
+  const name=SUBJ[sid].name;
+  if(!confirm('不再练「'+name+'」？该课程的题库与做题记录会一起删除，之后可以重新加入。')) return;
+  delete map[id]; matSaveMap(map);
+  const subj=getSubjects(); delete subj[sid]; saveSubjects(subj); refreshSUBJ();
+  ['fx_bank_','fx_cfg_','fx_review_','fx_cur_','fx_scope_','fx_sweep_','fx_origin_','fx_reinf_','fx_heat_scope_']
+    .forEach(k=>localStorage.removeItem(k+sid));
+  const log=jget(LS.log,{}); addTombstones((log[sid]||[]).map(r=>delTombKey(sid,r))); delete log[sid]; jset(LS.log,log);
+  const w=jget(LS.wrong,{}); delete w[sid]; jset(LS.wrong,w);
+  buildSubjectDOM(); initState(); renderAllPanels(); loadGlobalMaterialsForImport();
+  adToast&&adToast('已移除「'+name+'」，不会再生成该课程的练习');
+}
+/* 兼容旧入口 */
+function importGlobalMaterial(id){ matJoin(id); }
 function closeMgr(){ const b=document.getElementById('mgr-modal'); if(b) b.style.display='none'; }
 
 /* ---------------- AI 阅卷设置 ---------------- */
@@ -3478,6 +3542,10 @@ function closeMenu(){ const m=document.getElementById('menu-wrap'); if(m) m.clas
 function toggleMenu(){ const m=document.getElementById('menu-wrap'); if(m) m.classList.toggle('open'); }
 // 全局事件委托：任何带 data-view / data-gosub 的元素点击后直接跳转（含动态生成的工具卡、科目卡）
 document.addEventListener('click',e=>{
+  const ka=e.target.closest('[data-ky-add]');
+  if(ka){ addKaoyanBoard(); return; }
+  const kr=e.target.closest('[data-ky-remove]');
+  if(kr){ removeKaoyanBoard(); return; }
   const b=e.target.closest('[data-board]');
   if(b){ switchBoard(b.dataset.board); return; }
   const v=e.target.closest('[data-view]');
@@ -4774,13 +4842,59 @@ const BOARDS={
     views:['kyhome','words','help']
   }
 };
-function currentBoard(){ const b=jget('fx_board','final'); return BOARDS[b]?b:'final'; }
+/* 考研板块默认不开启：只有明确添加后才出现在顶栏与菜单里，
+   默认就是一屏纯粹的期末复习，避免用不上的模块干扰。 */
+function kyOn(){ return jget('fx_ky_on',0)===1; }
+function setKyOn(v){
+  jset('fx_ky_on',v?1:0);
+  renderBoardSwitch();
+  try{ pushSync(true); }catch(e){}   // 让「加/减板块」立即跟随账号同步，换设备一致
+}
+function currentBoard(){
+  const b=jget('fx_board','final');
+  if(b==='kaoyan'&&!kyOn()) return 'final';
+  return BOARDS[b]?b:'final';
+}
 function saveBoard(b){ jset('fx_board',b); }
 function boardOfView(v){
   const cur=currentBoard();
   if(BOARDS[cur]&&BOARDS[cur].views.indexOf(v)>=0) return cur;  // 优先留在当前板块
-  for(const k in BOARDS) if(BOARDS[k].views.indexOf(v)>=0) return k;
+  for(const k in BOARDS){
+    if(k==='kaoyan'&&!kyOn()) continue;   // 未添加的板块不参与归属判断
+    if(BOARDS[k].views.indexOf(v)>=0) return k;
+  }
   return null;
+}
+/* 顶栏 / 菜单里的板块切换按钮由状态驱动渲染 */
+function renderBoardSwitch(){
+  const cur=currentBoard(), on=kyOn();
+  const top=document.getElementById('board-switch');
+  if(top){
+    top.innerHTML='<button class="board-btn'+(cur==='final'?' active':'')+'" data-board="final"><span class="bb-ico">📚</span>期末复习<span class="bb-sub">期末冲刺</span></button>'+
+      (on
+        ? '<button class="board-btn'+(cur==='kaoyan'?' active':'')+'" data-board="kaoyan"><span class="bb-ico">🎓</span>考研<span class="bb-sub">持续扩展</span></button>'
+        : '<button class="board-btn add" data-ky-add="1" title="需要考研时再添加"><span class="bb-ico">＋</span>添加考研板块<span class="bb-sub">按需开启</span></button>');
+  }
+  const menu=document.getElementById('menu-board-switch');
+  if(menu){
+    menu.innerHTML='<button class="mbs-btn'+(cur==='final'?' active':'')+'" data-board="final">📚 期末复习</button>'+
+      (on
+        ? '<button class="mbs-btn'+(cur==='kaoyan'?' active':'')+'" data-board="kaoyan">🎓 考研</button>'
+        : '<button class="mbs-btn add" data-ky-add="1">＋ 添加考研板块</button>');
+  }
+}
+function addKaoyanBoard(){
+  if(kyOn()){ switchBoard('kaoyan'); return; }
+  if(!confirm('添加「考研板块」？\n会新增背单词、考研计划等模块，和期末复习互不影响，之后也可以随时移除。')) return;
+  setKyOn(1);
+  switchBoard('kaoyan');
+  adToast&&adToast('已添加考研板块，可在板块首页随时移除');
+}
+function removeKaoyanBoard(){
+  if(!confirm('移除「考研板块」？\n板块入口会收起，背单词进度等数据仍会保留，重新添加后继续用。')) return;
+  setKyOn(0);
+  switchBoard('final');
+  adToast&&adToast('已移除考研板块，只保留期末复习');
 }
 function tabItemHTML(x){ return '<button class="tabbar-item" data-view="'+x[0]+'"><span class="ti-ico">'+x[1]+'</span><span>'+x[2]+'</span></button>'; }
 function menuItemHTML(x){
@@ -4799,7 +4913,7 @@ function applyBoard(b){
   const mh=document.getElementById('menu-hint'); if(mh) mh.textContent=c.hint;
   const mf=document.getElementById('menu-foot'); if(mf) mf.textContent=c.foot;
   const ts=document.getElementById('tb-sub'); if(ts) ts.textContent=c.sub;
-  document.querySelectorAll('.board-btn,.mbs-btn').forEach(x=>x.classList.toggle('active',x.dataset.board===b));
+  renderBoardSwitch();
   renderChrome();
 }
 function switchBoard(b){ if(!BOARDS[b]) return; closeMenu(); applyBoard(b); showView(BOARDS[b].home); }
@@ -4828,6 +4942,7 @@ function renderKyHome(){
       (m.soon?'':'<span class="km-go">→</span>')+'</div>';
   });
   h+='<div class="ky-note">💡 这个板块专门放考研相关内容。背单词是第一个模块，后面会按你的需要加入专业课学习、考研计划等内容；加入时会自动出现在底部导航和这里，不影响期末复习板块。</div>';
+  h+='<div style="margin:16px 0 6px;text-align:center"><button class="btn btn-ghost" style="font-size:12px;opacity:.75" data-ky-remove="1">移除考研板块（回到纯期末复习）</button></div>';
   box.innerHTML=h;
 }
 
@@ -4872,6 +4987,9 @@ const SYNC_SC='5MCIOOJZOB';
 const LS_UID='fx_sync_uid', LS_TS='fx_sync_ts', LS_SIG='fx_sync_sig';
 /* 账号系统：登录后用账号绑定的 uid，优先于链接 u 参数与本地缓存，保证一人一份进度 */
 const LS_AUTH_TOKEN='fx_auth_token', LS_AUTH_USER='fx_auth_user';
+/* 本地进度的归属标记：登录后写入当前账号 uid。
+   推送前校验，防止「同一浏览器切换账号」时把上一个账号的本地进度推到新账号云端。 */
+const LS_OWNER='fx_auth_owner';
 var AUTH_UID='', AUTH_USER=null;
 /* 默认码与链接绑定：电脑 / 手机 / 平板只要打开同一条链接，就自动读写同一份云端进度，
    不用在每台设备上复制「同进度链接」或手输恢复码。服务端把默认码映射到真实进度文件。
@@ -4979,8 +5097,21 @@ var syncPullDone=false;
 /* 切换恢复码 / 取回进度时：刷新前的 pagehide 会触发一次上传，
    此时本机可能是清缓存后的空数据，会把云端备份冲掉 —— 刷新前先拦住。 */
 var syncBlockPush=false;
+/* 本地进度是否属于当前登录账号。未登录（旧恢复码模式）不限制。 */
+function syncOwnerOk(){
+  if(!AUTH_UID) return true;
+  try{
+    const o=localStorage.getItem(LS_OWNER)||'';
+    if(o) return o===AUTH_UID;
+    // 老版本升级上来的页面没有归属标记：仅当本地恢复码就是本账号时才放行
+    const u=localStorage.getItem(LS_UID)||'';
+    return !u||u===AUTH_UID;
+  }catch(e){ return true; }
+}
 function pushSync(force, minimal){
   if(syncBlockPush) return;
+  // 归属不符（本地还留着别的账号的进度）→ 一律不推，等登录流程清空后再同步
+  if(!syncOwnerOk()) return;
   if(!syncPullDone){
     if(force) setTimeout(function(){ pushSync(true,minimal); },600);
     return;
@@ -5258,7 +5389,20 @@ function authTab(which){
 }
 function authApplyUser(u){
   AUTH_USER=u||null; AUTH_UID=u?u.uid:'';
-  try{ if(u){ localStorage.setItem(LS_AUTH_USER,JSON.stringify(u)); }else{ localStorage.removeItem(LS_AUTH_USER); localStorage.removeItem(LS_AUTH_TOKEN); } }catch(e){}
+  try{
+    if(u){
+      localStorage.setItem(LS_AUTH_USER,JSON.stringify(u));
+      // 归属标记：登录/切账号时由 authAfterLogin 先清空进度再写入；
+      // 老版本升级进来的页面没有该标记，只有本地恢复码与本账号一致时才补写。
+      if(!localStorage.getItem(LS_OWNER)){
+        const lu=localStorage.getItem(LS_UID)||'';
+        if(!lu||lu===u.uid) localStorage.setItem(LS_OWNER,u.uid);
+      }
+    }else{
+      localStorage.removeItem(LS_AUTH_USER); localStorage.removeItem(LS_AUTH_TOKEN);
+      localStorage.removeItem(LS_OWNER);
+    }
+  }catch(e){}
   const name=document.getElementById('auth-chip-name'); if(name) name.textContent=u?(u.nickname||u.username):'';
   const chip=document.getElementById('auth-chip'); if(chip) chip.style.display=u?'inline-block':'none';
   const adm=document.getElementById('auth-chip-admin'); if(adm) adm.style.display=(u&&u.role==='admin')?'inline-block':'none';
@@ -5274,10 +5418,23 @@ function authClearLocalProgress(){
     del.forEach(k=>localStorage.removeItem(k));
   }catch(e){}
 }
+/* 进入应用前校验本地进度归属：本地若还是别的账号/别的恢复码的进度，
+   先清空再从云端拉本账号数据，避免「看起来登录了 gk，进度却还是 liaoqing 的」。 */
+function authEnforceOwner(u){
+  if(!u||!u.uid) return;
+  try{
+    const o=localStorage.getItem(LS_OWNER)||'';
+    const lu=localStorage.getItem(LS_UID)||'';
+    if((o&&o!==u.uid)||(!o&&lu&&lu!==u.uid)) authClearLocalProgress();
+    localStorage.setItem(LS_OWNER,u.uid);
+  }catch(e){}
+}
 function authAfterLogin(j){
   try{ localStorage.setItem(LS_AUTH_TOKEN,j.token); }catch(e){}
   authClearLocalProgress();       // 先清旧进度，再绑定新账号，云端拉取会灌入本账号数据
   authApplyUser(j.user);
+  // 归属标记必须在清空之后写入：本地进度从此只认这个账号，推送前会再校验一次
+  try{ localStorage.setItem(LS_OWNER,j.user.uid); }catch(e){}
   authHideGate();
   // 管理员进入独立后台，完全不加载用户界面（刷题/进度等）；普通用户走工作台。
   if(j.user&&j.user.role==='admin'){ adEnter(); return; }
@@ -5360,6 +5517,7 @@ function adRenderUsers(){
       '<td style="font-size:11px">'+esc(u.uid)+'</td><td>'+(u.records||0)+' 套</td>'+
       '<td><div class="ad-acts">'+
       '<button class="btn btn-mini" onclick="adEditUser(\''+esc(u.username)+'\')">编辑 / 改密</button>'+
+      '<button class="btn btn-mini" onclick="adResetUserProgress(\''+esc(u.username)+'\')">重置进度</button>'+
       '<button class="btn btn-mini danger" onclick="adDeleteUser(\''+esc(u.username)+'\')">删除</button>'+
       '</div></td></tr>';
   });
@@ -5394,6 +5552,12 @@ function adSaveUser(isEdit,oldName){
   }
   adFetch(path,{method:'POST',headers:syncHeaders({'Content-Type':'application/json'}),body:JSON.stringify(payload)})
     .then(j=>{ if(j&&j.ok){ adCloseModal(); adToast(isEdit?'已保存':'已添加用户'); adLoadUsers(); } else adToast((j&&j.error)||'保存失败'); })
+    .catch(()=>adToast('网络异常'));
+}
+function adResetUserProgress(username){
+  if(!confirm('确定把「'+username+'」的进度清空为 0 吗？\n账号和密码会保留，做题记录、错题本等云端进度全部删除，不可恢复。')) return;
+  adFetch('./api/admin/user/reset',{method:'POST',headers:syncHeaders({'Content-Type':'application/json'}),body:JSON.stringify({username:username})})
+    .then(j=>{ if(j&&j.ok){ adToast(j.removed?'已重置为 0 进度':'该账号本来就没有进度'); adLoadUsers(); } else adToast((j&&j.error)||'重置失败'); })
     .catch(()=>adToast('网络异常'));
 }
 function adDeleteUser(username){
@@ -5541,6 +5705,7 @@ function authBootstrap(){
   const tok=authToken();
   if(!tok){ authShowGate(); return; }
   function bootByRole(u){
+    authEnforceOwner(u);
     authApplyUser(u); authHideGate();
     if(u&&u.role==='admin'){ adEnter(); }
     else bootApp();

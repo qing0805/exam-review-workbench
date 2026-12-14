@@ -54,7 +54,10 @@ with sync_playwright() as p:
     print("\n== 4. 回显与改回自动 ==")
     pg.evaluate("openExamCfg()"); pg.wait_for_timeout(200)
     vals = pg.eval_on_selector_all('#cfg-modal input[type=number]', 'els=>els.map(e=>e.value)')
-    ck("回显手动值 50/空/8", len(vals)==6 and vals[0]=='50' and vals[4]=='8' and vals[2]=='' and all(v=='2' for v in [vals[1],vals[3],vals[5]]), str(vals))
+    ids = pg.evaluate("subjIds()")
+    i1, i2, i3 = ids.index('s1') * 2, ids.index('s2') * 2, ids.index('s3') * 2
+    ck("回显手动值 50/空/8", len(vals) == len(ids) * 2 and vals[i1] == '50' and vals[i3] == '8' and vals[i2] == '',
+       str(vals))
     pg.fill('#ex-goal-s1', '')
     pg.evaluate("saveExamCfgAll()"); pg.wait_for_timeout(200)
     ck("清空后恢复自动推荐", pg.evaluate("recommendedGoal('s1')") == 12, str(pg.evaluate("recommendedGoal('s1')")))
