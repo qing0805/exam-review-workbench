@@ -87,7 +87,7 @@ PORT=3000 python3 app.py
 2. 重新构建并顺手把 SW 缓存版本 +1（否则老设备会一直用缓存）：
 
 ```bash
-SW_CACHE=qing-fx-v51 python3 build.py
+SW_CACHE=qing-fx-v53 python3 build.py
 ```
 
 3. 重启服务（或把 `dist/` 整个目录部署到静态托管）；手机上关掉页面重新打开即可加载新版。
@@ -111,7 +111,7 @@ SHARECODE=YOURCODE python3 build.py
 | `SITE_DIR` | `./dist` | 站点根目录，也可指向任意静态目录 |
 | `DATA_DIR` | `./data` | 同步备份存放目录 |
 | `SHARECODE` | `5MCIOOJZOB` | 构建时注入的分享码 |
-| `SW_CACHE` | 沿用 `sw.js` 现值 | 构建时改写 SW 缓存名（当前 `qing-fx-v51`） |
+| `SW_CACHE` | 沿用 `sw.js` 现值 | 构建时改写 SW 缓存名（当前 `qing-fx-v53`） |
 | `SYNC_ALIAS_JSON` | `{}` | 恢复码别名，如 `{"SC5MCIOOJZOB":"QQ0TGEHPO"}` |
 
 AI 拍照判分的接口地址 / Key / 模型名在页面「AI 阅卷设置」里填写，不落服务端配置。

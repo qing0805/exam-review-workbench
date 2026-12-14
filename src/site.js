@@ -4075,8 +4075,8 @@ function syncFlash(){
   clearTimeout(window._syncFlashT);
   window._syncFlashT=setTimeout(function(){ t.style.display='none'; },2600);
 }
-function initSync(){
-  pullSync();
+function initSync(quietFirst){
+  pullSync(!!quietFirst);
   setInterval(function(){ pushSync(false); }, 8000);
   // 前台一直开着、从没切过页面的设备也要能收到另一台的新进度（原来只有切回前台才拉）
   setInterval(function(){ if(!document.hidden) pullSync(true); }, 12000);
@@ -4232,7 +4232,9 @@ function authAfterLogin(j){
   authClearLocalProgress();       // 先清旧进度，再绑定新账号，云端拉取会灌入本账号数据
   authApplyUser(j.user);
   authHideGate();
-  bootApp();
+  // 登录成功后首次同步走 quiet：只重绘面板、不整页 reload。
+  // 旧逻辑会 reload → 再次校验 me → 一旦 me 抖动失败就把 token 清掉弹回登录页。
+  bootApp(true);
 }
 function authLogin(ev){
   if(ev) ev.preventDefault();
@@ -4290,9 +4292,9 @@ function authOpenAdmin(){
    只影响那一个面板，不会让整个页面初始化中断。 */
 function safeInit(name,fn){ try{ fn(); }catch(e){ try{ console.warn('[init] '+name,e); }catch(e2){} } }
 var authBooted=false;
-function bootApp(){
+function bootApp(quietFirstSync){
   if(authBooted) return; authBooted=true;
-  initSync();
+  initSync(!!quietFirstSync);
   safeInit('refreshSUBJ',refreshSUBJ);
   safeInit('compactLog',compactLog);                // 已删除的记录（墓碑）从本地记录数组里清掉
   safeInit('backfillStudyMin',backfillStudyMin);    // 老记录补单套时长
@@ -4324,11 +4326,17 @@ function authBootstrap(){
   if(!tok){ authShowGate(); return; }
   fetch('./api/auth/me',{headers:syncHeaders()}).then(r=>r.json()).then(j=>{
     if(j&&j.ok&&j.user){ authApplyUser(j.user); authHideGate(); bootApp(); }
-    else{ authApplyUser(null); authShowGate(); }
+    else{
+      // me 返回失败（网络抖动 / 服务端临时异常）时不要立刻清 token 弹回登录页：
+      // 只要本地还留着上次成功登录的账号与令牌，就按缓存继续，避免「登录后又被踢回登录界面」。
+      const c=authCachedUser();
+      if(c&&c.uid&&tok){ authApplyUser(c); authHideGate(); bootApp(); }
+      else{ authApplyUser(null); authShowGate(); }
+    }
   }).catch(()=>{
     // 离线兜底：用上次成功登录缓存的账号继续（PWA 离线可用）
     const c=authCachedUser();
-    if(c&&c.uid){ authApplyUser(c); authHideGate(); bootApp(); }
+    if(c&&c.uid&&tok){ authApplyUser(c); authHideGate(); bootApp(); }
     else authShowGate();
   });
 }
