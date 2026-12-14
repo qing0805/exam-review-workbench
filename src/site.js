@@ -4481,23 +4481,92 @@ function adRenderUsers(){
   const q=((document.getElementById('ad-user-search')||{}).value||'').trim().toLowerCase();
   const list=_adUsers.filter(u=>!q||(u.username||'').toLowerCase().indexOf(q)>=0||(u.nickname||'').toLowerCase().indexOf(q)>=0);
   if(!list.length){ box.innerHTML='<div class="ad-empty">没有匹配的用户</div>'; return; }
-  let h='<table class="ad-table"><thead><tr><th>账号</th><th>角色</th><th>进度码</th><th>记录</th><th>操作</th></tr></thead><tbody>';
+  let h='<table class="ad-table"><thead><tr><th>账号</th><th>角色</th><th>已有科目</th><th>记录</th><th>操作</th></tr></thead><tbody>';
   list.forEach(u=>{
+    const subs=u.subjects||[];
+    const subCell=subs.length
+      ? '<button class="ad-sub-btn" onclick="adUserSubjects(\''+esc(u.username)+'\')">📚 '+subs.length+' 门<b>'+
+        subs.map(s=>esc(s.short||s.name)).join(' · ')+'</b></button>'
+      : '<span style="color:#b3bccb">还没有科目</span>';
     h+='<tr><td><span class="u-name">'+esc(u.username)+'</span>'+
       (u.nickname&&u.nickname!==u.username?'<div style="font-size:11px;color:#98a2b3">'+esc(u.nickname)+'</div>':'')+
       '<div style="font-size:11px;color:#98a2b3">密码 '+esc(u.password||'—')+'</div></td>'+
-      '<td><span class="ad-role '+(u.role==='admin'?'admin':'user')+'">'+(u.role==='admin'?'管理员':'用户')+'</span></td>'+
-      '<td style="font-size:11px">'+esc(u.uid)+'</td><td>'+(u.records||0)+' 套</td>'+
+      '<td><span class="ad-role '+(u.role==='admin'?'admin':'user')+'">'+(u.role==='admin'?'管理员':'用户')+'</span>'+
+      '<div style="font-size:11px;color:#98a2b3;margin-top:2px">'+esc(u.uid)+'</div></td>'+
+      '<td>'+subCell+'</td><td>'+(u.records||0)+' 套</td>'+
       '<td><div class="ad-acts">'+
-      '<button class="btn btn-mini" onclick="adEditUser(\''+esc(u.username)+'\')">编辑 / 改密</button>'+
-      '<button class="btn btn-mini" onclick="adResetUserProgress(\''+esc(u.username)+'\')">重置进度</button>'+
+      '<button class="btn btn-mini" onclick="adEditUser(\''+esc(u.username)+'\')"><span class="sm-hide">编辑 / </span>改密</button>'+
+      '<button class="btn btn-mini" onclick="adResetUserProgress(\''+esc(u.username)+'\')"><span class="sm-hide">重置进度</span><span class="sm-only">重置</span></button>'+
       '<button class="btn btn-mini danger" onclick="adDeleteUser(\''+esc(u.username)+'\')">删除</button>'+
       '</div></td></tr>';
   });
-  h+='</tbody></table><div style="font-size:11px;color:#9ca3af;margin-top:8px">共 '+list.length+' 个用户 · 每个账号进度独立</div>';
+  h+='</tbody></table><div style="font-size:11px;color:#9ca3af;margin-top:8px">共 '+list.length+' 个用户 · 每个账号进度独立 · 点科目名可把该账号已有的课程收进资料库</div>';
   box.innerHTML=h;
 }
 function adCloseModal(){ const b=document.getElementById('ad-modal'); if(b) b.style.display='none'; }
+/* 管理员查看某个账号「已经有的科目」，并可把课程内容收进资料库 */
+function adUserSubjects(username){
+  const box=document.getElementById('ad-modal'); if(!box) return;
+  box.innerHTML='<div class="modal-mask" onclick="if(event.target===this)adCloseModal()"><div class="modal wide"><h3>📚 '+esc(username)+' 已有的科目</h3>'+
+    '<div id="ad-sub-body" class="modal-hint">加载中…</div>'+
+    '<div class="modal-btns"><button class="btn btn-ghost" onclick="adCloseModal()">关闭</button>'+
+    '<button class="btn btn-primary" onclick="adImportUserSubjects(\''+esc(username)+'\',true)">全部收进资料库</button></div></div></div>';
+  box.style.display='block';
+  adFetch('./api/admin/user/subjects?username='+encodeURIComponent(username)).then(j=>{
+    const el=document.getElementById('ad-sub-body'); if(!el) return;
+    if(!j||!j.ok){ el.textContent=(j&&j.error)||'加载失败'; return; }
+    const subs=j.subjects||[];
+    if(!subs.length){ el.textContent='这个账号还没有添加科目。'; return; }
+    el.innerHTML='<table class="ad-table"><thead><tr><th>科目</th><th>题库</th><th>已做</th><th>正确率</th><th>可导出题目</th><th>资料库</th></tr></thead><tbody>'+
+      subs.map(s=>'<tr><td><span class="u-name">'+esc(s.name)+'</span></td>'+
+        '<td>'+(s.bank||0)+' 题</td><td>'+(s.done||0)+' 题</td><td>'+(s.acc||0)+'%</td>'+
+        '<td>'+(s.qcount||0)+' 题</td>'+
+        '<td>'+(s.inLibrary?'<span class="ad-role admin">已收录</span>'
+          :'<button class="btn btn-mini" onclick="adImportSubject(\''+esc(username)+'\',\''+esc(s.sid)+'\')">收进资料库</button>')+'</td></tr>').join('')+
+      '</tbody></table><div style="font-size:11px;color:#9ca3af;margin-top:8px">收进资料库后，其他用户可在「科目管理 → 复习资料」里选择「需要」这门课再练题。</div>';
+  }).catch(()=>{ const el=document.getElementById('ad-sub-body'); if(el) el.textContent='网络异常，请稍后重试'; });
+}
+function adImportSubject(username,sid){
+  adToast('正在整理题目…');
+  adFetch('./api/admin/import-subject',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:username,sid:sid})})
+    .then(j=>{
+      if(!j||!j.ok){ adToast((j&&j.error)||'导入失败'); return; }
+      adToast('已收进资料库：'+j.material.name+'（'+j.material.questions+' 题）');
+      adLoadMaterials(); adUserSubjects(username);
+    }).catch(()=>adToast('网络异常，导入失败'));
+}
+function adImportUserSubjects(username,refresh){
+  adToast('正在整理全部科目…');
+  adFetch('./api/admin/import-user-subjects',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:username})})
+    .then(j=>{
+      if(!j||!j.ok){ adToast((j&&j.error)||'导入失败'); return; }
+      const n=(j.imported||[]).length;
+      adToast(n?('已收进资料库 '+n+' 门课程'):'没有可导入的科目');
+      adLoadMaterials(); adLoadUsers();
+      if(refresh) adUserSubjects(username);
+    }).catch(()=>adToast('网络异常，导入失败'));
+}
+/* 资料页：从任意账号导入已有课程 */
+function adImportFromUsers(){
+  const box=document.getElementById('ad-modal'); if(!box) return;
+  const rows=[];
+  (_adUsers||[]).forEach(u=>{
+    const subs=u.subjects||[];
+    if(!subs.length) return;
+    subs.forEach(s=>{
+      rows.push('<tr><td><span class="u-name">'+esc(u.username)+'</span></td><td>'+esc(s.name)+'</td>'+
+        '<td>'+(s.bank||0)+' 题</td><td>'+(s.done||0)+' 题</td><td>'+(s.acc||0)+'%</td>'+
+        '<td><button class="btn btn-mini" onclick="adImportSubject(\''+esc(u.username)+'\',\''+esc(s.sid)+'\')">收进资料库</button></td></tr>');
+    });
+  });
+  box.innerHTML='<div class="modal-mask" onclick="if(event.target===this)adCloseModal()"><div class="modal wide"><h3>⤓ 从用户账号导入已有课程</h3>'+
+    (rows.length
+      ? '<div class="modal-hint" style="margin-bottom:8px">这些是各账号里已经在练的课程，收进资料库后所有用户都能选择是否需要。</div>'+
+        '<table class="ad-table"><thead><tr><th>账号</th><th>科目</th><th>题库</th><th>已做</th><th>正确率</th><th>操作</th></tr></thead><tbody>'+rows.join('')+'</tbody></table>'
+      : '<div class="modal-hint">还没有任何账号添加过科目。</div>')+
+    '<div class="modal-btns"><button class="btn btn-ghost" onclick="adCloseModal()">关闭</button></div></div></div>';
+  box.style.display='block';
+}
 function adEditUser(username){
   const box=document.getElementById('ad-modal'); if(!box) return;
   const u=username?_adUsers.find(x=>x.username===username):null;
@@ -4557,7 +4626,10 @@ function adRenderMaterials(){
   let h='<table class="ad-table"><thead><tr><th>资料名称</th><th>字数</th><th>操作</th></tr></thead><tbody>';
   list.forEach(m=>{
     const preview=String(m.text||'').replace(/\s+/g,' ').slice(0,60);
-    h+='<tr><td><span class="u-name">'+esc(m.name)+'</span><div class="ad-mat-text">'+esc(preview)+'…</div></td>'+
+    const src=(m.source&&m.source.username)
+      ? '<div class="ad-src">👤 来自 '+esc(m.source.username)+' 的课程'+(m.source.questions?' · '+m.source.questions+' 题':'')+'</div>'
+      : '';
+    h+='<tr><td><span class="u-name">'+esc(m.name)+'</span>'+src+'<div class="ad-mat-text">'+esc(preview)+'…</div></td>'+
       '<td>'+(m.chars||0)+'</td>'+
       '<td><div class="ad-acts">'+
       '<button class="btn btn-mini" onclick="adViewMaterial(\''+esc(m.id)+'\')">查看</button>'+
@@ -4726,6 +4798,7 @@ Object.assign(window, {state, getProfile, saveProfile, calcLevel, histPct, isVal
   authLogin, authRegister, authLogout, authTab, authFillPublic, authUserMenu, authOpenAdmin, authBootstrap, bootApp, syncHeaders,
   adEnter, adSwitch, adLoadUsers, adRenderUsers, adEditUser, adSaveUser, adDeleteUser, adLoadMaterials, adRenderMaterials,
   adEditMaterial, adSaveMaterial, adDeleteMaterial, adViewMaterial, adToast, loadGlobalMaterialsForImport, importGlobalMaterial,
+  adUserSubjects, adImportSubject, adImportUserSubjects, adImportFromUsers,
   renderSprint, renderMock, renderReport, renderAchieve, sprintItems, examCountdowns, sprintChecks, setSprintChecks, toggleSprintCheck,
   sprintEdit, saveSprintEdit, spEditItem, spSaveItem, spHideItem, spRestoreHidden, spDelCustom, spAddTask, spSaveNew, spResetToday,
   mockRun, mockResults, startMock, startMockFor, startMockDefault, mockFinish, mockAbandon, mockRestore, mockContinue, mockDrop, mockPause, mockResumeTimer, mockShowResult, mockPickSub, mockPickDur, mockTypeName, mockDelResult, mockClearResults,

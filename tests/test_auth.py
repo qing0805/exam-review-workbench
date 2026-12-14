@@ -153,5 +153,14 @@ with sync_playwright() as pw:
     ck("新账号无 JS 报错", len(errs) == 0, ";".join(errs[:2]))
     b.close()
 
+# 清理本测试创建的账号，避免在真实环境留下测试用户
+try:
+    _, adm = call('/api/auth/login', {'username': 'admin', 'password': 'admin123'})
+    at = adm.get('token')
+    for name in (uname, ru):
+        call('/api/admin/user/delete', {'username': name}, token=at)
+except Exception:
+    pass
+
 print("\n==== 通过 %d / 失败 %d ====" % (ok, bad))
 raise SystemExit(0 if bad == 0 else 1)

@@ -457,6 +457,178 @@ def api_auth_me():
     return jsonify({'ok': True, 'user': public_user(user)})
 
 
+# ---------- 读取账号云端进度里「已经有的科目」：给管理员看，并可一键收进资料库 ----------
+def _read_sync_data(uid):
+    """读某个账号的云端进度 data（解不出就返回空字典，不影响管理后台）。"""
+    try:
+        path = os.path.join(DATA_DIR, 'sync_' + str(uid) + '.json')
+        obj = json.load(open(path, encoding='utf-8'))
+        data = obj.get('data') or {}
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _pc_val(data, key, default=None):
+    """进度值可能是 b64: 前缀的 JSON 串，统一解成对象。"""
+    v = data.get(key)
+    if isinstance(v, str):
+        if v.startswith('b64:'):
+            try:
+                v = base64.b64decode(v[4:]).decode('utf-8')
+            except Exception:
+                return default
+        if not v:
+            return default
+        try:
+            return json.loads(v)
+        except Exception:
+            return default
+    return v if v is not None else default
+
+
+def _subjects_digest(uid):
+    """账号已有的科目 + 每科题量 / 已做 / 正确率。"""
+    data = _read_sync_data(uid)
+    subs = _pc_val(data, 'fx_subjects', {}) or {}
+    if not isinstance(subs, dict):
+        return []
+    out = []
+    for sid, meta in subs.items():
+        if not isinstance(meta, dict):
+            continue
+        org = _pc_val(data, 'fx_origin_' + sid, {}) or {}
+        swp = _pc_val(data, 'fx_sweep_' + sid, {}) or {}
+        cur = _pc_val(data, 'fx_cur_' + sid, {}) or {}
+        bank = len(org) if isinstance(org, dict) else 0
+        done = len(swp) if isinstance(swp, dict) else 0
+        right = 0
+        if isinstance(org, dict):
+            for v in org.values():
+                if isinstance(v, dict) and v.get('ok'):
+                    right += 1
+        qcount = 0
+        if isinstance(cur, dict):
+            for sec in (cur.get('sections') or []):
+                qcount += len(sec.get('questions') or [])
+        # 题库题量以「练习记录里的题目数」和「最近一张卷子的题数」中大的为准，避免某一边为空显示 0
+        total = max(bank, qcount)
+        out.append({
+            'sid': sid,
+            'name': meta.get('name') or sid,
+            'short': meta.get('short') or meta.get('name') or sid,
+            'bank': total, 'done': done, 'right': right,
+            'acc': round(right * 100.0 / bank) if bank else 0,
+            'qcount': qcount,
+        })
+    return out
+
+
+def _clean_tag(s):
+    return re.sub(r'<[^>]+>', '', s or '').strip()
+
+
+def _align_answer(q):
+    """应用里选项会打乱，答案字母可能还是打乱前的。用解析里「正确答案 X：文本」重新对齐到当前选项。"""
+    ans = q.get('ans') or ''
+    opts = q.get('options') or []
+    expl = _clean_tag(q.get('explain'))
+    if opts and expl:
+        m = re.search(r'正确答案\s*[A-Da-d]?\s*[：:]\s*[A-Da-d]?\s*[.．、]?\s*(.+)', expl)
+        if m:
+            txt = re.split(r'[。；;\n]', m.group(1).strip())[0].strip().rstrip('。').strip()
+            for o in opts:
+                ot = (o.get('t') or '').strip().rstrip('。').strip()
+                if txt and ot and (txt == ot or (len(ot) >= 2 and (txt.startswith(ot) or ot.startswith(txt)))):
+                    if o.get('k'):
+                        ans = o['k']
+                    break
+            # 解析里的旧字母会误导，统一改成不带字母的说明
+            expl = re.sub(r'正确答案\s*[A-Da-d]?\s*[：:]\s*[A-Da-d]?\s*[.．、]?\s*', '正确答案：', expl, count=1)
+    return ans, expl
+
+
+def _subject_questions(uid, sid):
+    """从账号进度里抽出某科目带答案的题目（题干 / 选项 / 答案 / 解析）。"""
+    data = _read_sync_data(uid)
+    cur = _pc_val(data, 'fx_cur_' + sid, {}) or {}
+    qs = []
+    if not isinstance(cur, dict):
+        return qs
+    for sec in (cur.get('sections') or []):
+        sec_name = sec.get('name') or ''
+        for q in (sec.get('questions') or []):
+            stem = (q.get('stem') or '').strip()
+            if not stem:
+                continue
+            opts = []
+            for o in (q.get('options') or []):
+                if isinstance(o, dict):
+                    opts.append({'k': o.get('k') or '', 't': (o.get('t') or '').strip()})
+            item = {
+                'stem': stem, 'options': opts, 'ans': q.get('ans') or '',
+                'explain': q.get('explain') or '', 'type': q.get('type') or 'single',
+                'kp': q.get('kp') or '', 'src': q.get('src') or '', 'section': sec_name,
+            }
+            item['ans'], item['explain'] = _align_answer(item)
+            qs.append(item)
+    return qs
+
+
+def _subject_material_text(sub, owner, qs):
+    lines = ['【%s】题目整理' % sub.get('name', '')]
+    lines.append('来源账号：%s · 共 %d 题' % (owner, len(qs)))
+    lines.append('')
+    idx = 0
+    last_sec = None
+    for q in qs:
+        sec = q.get('section') or ''
+        if sec and sec != last_sec:
+            last_sec = sec
+            lines.append('')
+            lines.append('一、' + sec)
+        idx += 1
+        lines.append('%d. %s' % (idx, q['stem']))
+        for o in q.get('options') or []:
+            lines.append('%s. %s' % (o.get('k'), o.get('t')))
+        if q.get('ans'):
+            lines.append('答案：%s' % q['ans'])
+        if q.get('explain'):
+            lines.append('解析：%s' % re.sub(r'<[^>]+>', '', q['explain']))
+        lines.append('')
+    return '\n'.join(lines).strip()
+
+
+def _save_subject_material(owner, uid, sid):
+    """把某账号某科目收进全局资料库；同名（同来源同科目）则更新。"""
+    subs = {s['sid']: s for s in _subjects_digest(uid)}
+    sub = subs.get(sid)
+    if not sub:
+        return None, '该账号没有这个科目'
+    qs = _subject_questions(uid, sid)
+    if not qs:
+        return None, '这个科目还没有可导出的题目（先在应用里做过题再导入）'
+    text = _subject_material_text(sub, owner, qs)
+    mats = load_materials()
+    mid = None
+    for k, m in mats.items():
+        src = m.get('source') or {}
+        if src.get('username') == owner and src.get('sid') == sid:
+            mid = k
+            break
+    now = int(time.time() * 1000)
+    if not mid:
+        mid = 'm' + secrets.token_hex(5)
+    mats[mid] = {
+        'name': sub['name'], 'text': text, 'chars': len(text),
+        'source': {'username': owner, 'sid': sid, 'kind': 'subject', 'questions': len(qs)},
+        'created': (mats.get(mid) or {}).get('created', now), 'updated': now,
+        'by': 'admin',
+    }
+    save_materials(mats)
+    return {'id': mid, 'name': sub['name'], 'questions': len(qs), 'chars': len(text)}, None
+
+
 @app.route('/api/admin/users')
 def api_admin_users():
     auth = auth_from_request()
@@ -465,24 +637,90 @@ def api_admin_users():
     out = []
     for name, user in load_users().items():
         records = 0
+        uid = user.get('uid', '')
+        data = _read_sync_data(uid)
         try:
-            path = os.path.join(DATA_DIR, 'sync_' + user['uid'] + '.json')
-            obj = json.load(open(path, encoding='utf-8'))
-            raw = (obj.get('data') or {}).get('fx_log', '')
-            if isinstance(raw, str) and raw.startswith('b64:'):
-                raw = base64.b64decode(raw[4:]).decode('utf-8')
-            log = json.loads(raw or '{}') if isinstance(raw, str) else (raw or {})
+            log = _pc_val(data, 'fx_log', {}) or {}
             if isinstance(log, dict):
                 records = sum(len(v) for v in log.values() if isinstance(v, list))
         except Exception:
             pass
+        try:
+            subjects = _subjects_digest(uid)
+        except Exception:
+            subjects = []
         out.append({
             'username': name, 'password': user.get('password', ''),
-            'role': user.get('role', 'user'), 'uid': user.get('uid', ''),
+            'role': user.get('role', 'user'), 'uid': uid,
             'nickname': user.get('nickname', name), 'records': records,
             'created': user.get('created', 0),
+            'subjects': subjects, 'subjectCount': len(subjects),
         })
     return jsonify({'ok': True, 'users': out})
+
+
+@app.route('/api/admin/user/subjects')
+def api_admin_user_subjects():
+    """单个账号已有的科目明细（含可导出题数）。"""
+    _, err = require_admin()
+    if err:
+        return err
+    username = str(request.args.get('username', '')).strip()
+    user = load_users().get(username)
+    if not user:
+        return jsonify({'ok': False, 'error': '账号不存在'}), 404
+    subs = _subjects_digest(user.get('uid', ''))
+    mats = load_materials()
+    imported = {}
+    for mid, m in mats.items():
+        src = m.get('source') or {}
+        if src.get('username') == username:
+            imported[src.get('sid')] = {'id': mid, 'name': m.get('name')}
+    for s in subs:
+        s['inLibrary'] = imported.get(s['sid'])
+    return jsonify({'ok': True, 'username': username, 'subjects': subs})
+
+
+@app.route('/api/admin/import-subject', methods=['POST', 'OPTIONS'])
+def api_admin_import_subject():
+    if request.method == 'OPTIONS':
+        return Response(status=204)
+    _, err = require_admin()
+    if err:
+        return err
+    p = request.get_json(silent=True) or {}
+    username = str(p.get('username', '')).strip()
+    sid = str(p.get('sid', '')).strip()
+    user = load_users().get(username)
+    if not user:
+        return jsonify({'ok': False, 'error': '账号不存在'}), 404
+    ok, msg = _save_subject_material(username, user.get('uid', ''), sid)
+    if not ok:
+        return jsonify({'ok': False, 'error': msg}), 400
+    return jsonify({'ok': True, 'material': ok})
+
+
+@app.route('/api/admin/import-user-subjects', methods=['POST', 'OPTIONS'])
+def api_admin_import_user_subjects():
+    """把一个账号里已有的科目全部收进资料库，返回每科结果。"""
+    if request.method == 'OPTIONS':
+        return Response(status=204)
+    _, err = require_admin()
+    if err:
+        return err
+    p = request.get_json(silent=True) or {}
+    username = str(p.get('username', '')).strip()
+    user = load_users().get(username)
+    if not user:
+        return jsonify({'ok': False, 'error': '账号不存在'}), 404
+    done, failed = [], []
+    for s in _subjects_digest(user.get('uid', '')):
+        ok, msg = _save_subject_material(username, user.get('uid', ''), s['sid'])
+        if ok:
+            done.append(ok)
+        else:
+            failed.append({'sid': s['sid'], 'name': s['name'], 'error': msg})
+    return jsonify({'ok': True, 'imported': done, 'failed': failed})
 
 
 @app.route('/api/admin/user/add', methods=['POST', 'OPTIONS'])
@@ -618,6 +856,7 @@ def api_materials_list():
             'id': mid, 'name': m.get('name', ''), 'text': m.get('text', ''),
             'chars': m.get('chars', len(m.get('text', ''))),
             'created': m.get('created', 0), 'updated': m.get('updated', 0),
+            'source': m.get('source') or None,
         })
     out.sort(key=lambda x: x.get('updated', 0), reverse=True)
     return jsonify({'ok': True, 'materials': out})

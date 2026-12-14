@@ -1065,9 +1065,10 @@ body += '''<div id="admin-app">
         <h3>📚 全局复习资料库</h3>
         <div class="ad-toolbar">
           <input class="ad-search" id="ad-mat-search" placeholder="搜索资料名称" oninput="adRenderMaterials()">
+          <button class="btn btn-ghost" onclick="adImportFromUsers()" style="flex:none">⤓ 从账号导入</button>
           <button class="btn btn-primary" onclick="adEditMaterial()" style="flex:none">＋ 添加资料</button>
         </div>
-        <div class="ad-hint">这里的资料会共享给所有用户：他们在「科目管理」里可一键导入并自动生成练习题。</div>
+        <div class="ad-hint">资料会共享给所有用户：他们在「科目管理」里对每份资料选「需要」才会生成题目，选「不需要」就不生成。上面「从账号导入」可以把某个账号已经在练的课程直接收进来。</div>
         <div id="ad-mat-list"><div class="ad-empty">加载中…</div></div>
       </div>
     </div>
@@ -1134,11 +1135,38 @@ CSS += """
 .ad-table th,.ad-table td{border-bottom:1px solid var(--line);padding:10px 8px;text-align:left;vertical-align:middle}
 .ad-table th{color:var(--sub);font-size:12px;font-weight:700;background:#fafbff}
 .ad-table td .u-name{font-weight:800}
-.ad-role{display:inline-block;border-radius:6px;padding:2px 8px;font-size:11px;font-weight:700}
+.ad-role{display:inline-block;border-radius:6px;padding:2px 8px;font-size:11px;font-weight:700;white-space:nowrap}
+#ad-modal .modal.wide{max-width:720px}
+#ad-modal .ad-table th,#ad-modal .ad-table td{white-space:nowrap}
 .ad-role.admin{background:#fef3c7;color:#b45309}.ad-role.user{background:var(--c1l);color:var(--c1)}
 .ad-acts{display:flex;gap:5px;flex-wrap:wrap}
+.sm-only{display:none}
+@media(max-width:700px){
+  .ad-wrap{padding:12px 10px}
+  .ad-card{padding:12px;overflow-x:auto}
+  #ad-users .ad-table{min-width:100%}
+  .sm-hide{display:none}
+  .sm-only{display:inline}
+  #ad-users .ad-acts{flex-direction:column;gap:4px;align-items:stretch}
+  #ad-users .ad-acts .btn-mini{font-size:10px;padding:4px 5px;white-space:nowrap}
+  #ad-users .ad-table th,#ad-users .ad-table td{white-space:nowrap;padding:9px 6px;font-size:12px}
+  #ad-users .ad-table th:nth-child(2),#ad-users .ad-table td:nth-child(2),
+  #ad-users .ad-table th:nth-child(4),#ad-users .ad-table td:nth-child(4){display:none}
+  #ad-users .ad-table .u-name{font-size:13px;white-space:nowrap}
+  #ad-modal .modal.wide{max-width:100%;padding:14px}
+  #ad-modal .ad-table{min-width:100%}
+  #ad-modal .ad-table th:nth-child(2),#ad-modal .ad-table td:nth-child(2),
+  #ad-modal .ad-table th:nth-child(3),#ad-modal .ad-table td:nth-child(3),
+  #ad-modal .ad-table th:nth-child(5),#ad-modal .ad-table td:nth-child(5){display:none}
+  #ad-modal .ad-table th,#ad-modal .ad-table td{white-space:normal;font-size:11px}
+  #ad-modal .ad-table th,#ad-modal .ad-table td{padding:8px 5px;font-size:11px}
+}
 .ad-empty{text-align:center;color:var(--sub);padding:28px 10px;font-size:13px}
 .ad-mat-text{font-size:12px;color:var(--sub);line-height:1.6}
+.ad-src{display:inline-block;font-size:11px;color:#7c3aed;background:#f3eeff;border:1px solid #e4d9ff;border-radius:8px;padding:1px 7px;margin:3px 0 2px}
+.ad-sub-btn{display:block;text-align:left;border:1px solid #dbe3ff;background:#f5f7ff;color:var(--app);border-radius:9px;padding:5px 9px;font-size:12px;font-weight:800;cursor:pointer;font-family:inherit;max-width:210px}
+.ad-sub-btn:hover{background:#ecefff;border-color:#bcc9ff}
+.ad-sub-btn b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:600;color:#6b7280;font-size:11px;line-height:1.5;margin-top:2px;white-space:normal}
 .ad-field{display:block;font-size:13px;font-weight:700;margin-bottom:12px}
 .ad-field input,.ad-field select,.ad-field textarea{display:block;width:100%;border:1px solid var(--line);
   border-radius:10px;padding:10px 12px;font-size:14px;margin-top:5px;font-family:inherit;box-sizing:border-box}
