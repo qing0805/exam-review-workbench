@@ -80,15 +80,15 @@ ck("非法账号名被拒", s == 400, (s, j))
 s, j = call("/api/auth/register", {"username": "validname", "password": "123"})
 ck("过短密码被拒", s == 400, (s, j))
 
-# 用令牌访问同步：即使请求里塞了别人的 uid，也只读自己账号的数据
-s, g = call("/api/sync?uid=QQ0TGEHPO", token=new_token)
-ck("新用户带别人的 uid 也读不到对方进度", s == 200 and not g.get("found"), (s, g))
-s, g = call("/api/sync?uid=FAKEUID99", token=li_token)
-ck("liaoqing 带错误 uid 仍读自己进度", s == 200 and g.get("found") and bool(g.get("data", {}).get("fx_log")), (s, g))
-
-# 新用户写入数据后，另一个账号读不到
+# 用令牌访问同步：即使请求里塞了别人的 uid，也只返回本账号的数据（不串号）
 s, w = call("/api/sync", {"uid": new_uid, "data": {"fx_log": "b64:eyJzMSI6W119", "fx_authprobe": "yes"}}, token=new_token)
 ck("新用户写入自己的进度", s == 200 and w.get("ok"), (s, w))
+s, g = call("/api/sync?uid=QQ0TGEHPO", token=new_token)
+ck("新用户带别人的 uid 只读到自己的进度", s == 200 and g.get("found")
+   and g.get("data", {}).get("fx_authprobe") == "yes", (s, g))
+s, g = call("/api/sync?uid=FAKEUID99", token=new_token)
+ck("带错误 uid 仍返回本账号数据", s == 200 and g.get("found")
+   and g.get("data", {}).get("fx_authprobe") == "yes", (s, g))
 s, g = call("/api/sync?uid=" + new_uid, token=li_token)
 ck("liaoqing 读不到新用户进度", s == 200 and not g.get("data", {}).get("fx_authprobe"), (s, g))
 

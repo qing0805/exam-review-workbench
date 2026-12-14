@@ -176,7 +176,7 @@ BASE_URL=http://localhost:3100 python3 tests/test_auth.py
 | `/api/auth/login` | POST | `{username,password}` → 令牌 + 用户信息；密码错误 401 |
 | `/api/auth/register` | POST | `{username,password}` → 新账号（2-20 位、密码≥4）并登录；重名 409 |
 | `/api/auth/me` | GET | 带 `Authorization: Bearer <令牌>` 查询当前账号 |
-| `/api/admin/users` | GET | 仅管理员：列出所有账号（含密码、进度码、记录数）；非管理员 403 |
+| `/api/admin/users` | GET | 仅管理员：列出所有账号（含密码、进度码、记录数）；令牌过期/账号失效 401（`code=need_login`），普通账号 403（`code=no_permission`），前端据此回登录页而不是留在后台报错 |
 | `/api/admin/user/add` | POST | 仅管理员：`{username,password,nickname?,role?}` 添加用户；重名 409 |
 | `/api/admin/user/update` | POST | 仅管理员：`{username,password?,nickname?,role?}` 改密码/昵称/角色；不能降级最后一个管理员 |
 | `/api/admin/user/delete` | POST | 仅管理员：`{username}` 删除用户并连带删除其云端进度；不能删自己 |

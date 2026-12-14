@@ -5551,6 +5551,26 @@ function authApplyUser(u){
   const chip=document.getElementById('auth-chip'); if(chip) chip.style.display=u?'inline-block':'none';
   const adm=document.getElementById('auth-chip-admin'); if(adm) adm.style.display=(u&&u.role==='admin')?'inline-block':'none';
 }
+/* 登录态失效统一收口：令牌过期 / 账号被删 / 角色被降级时，清掉本地账号并回到登录页说明原因，
+   不让用户停在一个「看着已登录、点什么都提示需要管理员权限」的后台里。 */
+function authSessionExpired(msg){
+  const cached=authCachedUser();
+  AUTH_USER=null; AUTH_UID='';
+  try{
+    localStorage.removeItem(LS_AUTH_TOKEN); localStorage.removeItem(LS_AUTH_USER);
+    localStorage.removeItem(LS_OWNER);
+  }catch(e){}
+  const adm=document.getElementById('admin-app'); if(adm) adm.style.display='none';
+  const app=document.querySelector('.app'); if(app) app.style.display='';
+  const chip=document.getElementById('auth-chip'); if(chip) chip.style.display='none';
+  const chipAdm=document.getElementById('auth-chip-admin'); if(chipAdm) chipAdm.style.display='none';
+  authTab('login');
+  if(cached&&cached.username){
+    const u=document.getElementById('auth-l-user'); if(u&&!u.value) u.value=cached.username;
+    const p=document.getElementById('auth-l-pass'); if(p) p.value='';
+  }
+  authShowGate(msg||'登录状态已过期，请重新登录');
+}
 /* 切账号时清空本机全部进度缓存，避免把上一个账号的做题记录带进新账号 */
 function authClearLocalProgress(){
   try{
@@ -5625,7 +5645,13 @@ function adEnter(){
   const app=document.querySelector('.app'); if(app) app.style.display='none';
   const gate=authGate(); if(gate) gate.style.display='none';
   const adm=document.getElementById('admin-app'); if(adm) adm.style.display='block';
-  const who=document.getElementById('ad-who-name'); if(who) who.textContent=(AUTH_USER&&(AUTH_USER.nickname||AUTH_USER.username))||'管理员';
+  const who=document.getElementById('ad-who-name');
+  if(who){
+    // 明确显示「当前是哪个账号在后台」，避免误以为普通账号也拿到了管理员权限
+    const nick=AUTH_USER?(AUTH_USER.nickname||AUTH_USER.username):'管理员';
+    const un=AUTH_USER&&AUTH_USER.username&&AUTH_USER.username!==nick?'（'+AUTH_USER.username+'）':'';
+    who.textContent=nick+un;
+  }
   adSwitch('users');
 }
 function adSwitch(page){
@@ -5636,7 +5662,14 @@ function adSwitch(page){
 }
 function adFetch(path,opts){
   return fetch(path,Object.assign({},opts||{},opts&&opts.headers?{}:{headers:syncHeaders()}))
-    .then(r=>r.json());
+    .then(r=>r.json().catch(()=>({ok:false,error:'服务返回异常（'+r.status+'）'}))
+      .then(j=>{
+        // 401/403：令牌过期、账号被删、被降级，都直接回登录页，而不是在后台里显示一行「需要管理员权限」
+        if(r.status===401||r.status===403||(j&&j.code==='need_login')){
+          authSessionExpired((j&&j.error)||'登录状态已过期，请重新登录');
+        }
+        return j;
+      }));
 }
 var _adUsers=[];
 function adLoadUsers(){
@@ -5875,7 +5908,7 @@ function authOpenAdmin(){
     '<div id="admin-list" style="font-size:13px">加载中…</div>'+
     '<div class="modal-btns" style="flex-wrap:wrap;gap:6px"><button class="btn btn-ghost" onclick="authOpenAdmin()">🔄 刷新</button><button class="btn btn-primary" onclick="closeCfg()">关闭</button></div></div></div>';
   box.style.display='block';
-  fetch('./api/admin/users',{headers:syncHeaders()}).then(r=>r.json()).then(j=>{
+  adFetch('./api/admin/users').then(j=>{
     const el=document.getElementById('admin-list'); if(!el) return;
     if(!j||!j.ok){ el.textContent=(j&&j.error)||'加载失败'; return; }
     let h='<div style="max-height:56vh;max-width:100%;overflow:auto"><table style="min-width:440px"><thead><tr><th>账号</th><th>密码</th><th>角色</th><th>进度码</th><th>记录数</th></tr></thead><tbody>';
@@ -5926,18 +5959,23 @@ function authBootstrap(){
     if(u&&u.role==='admin'){ adEnter(); }
     else bootApp();
   }
-  fetch('./api/auth/me',{headers:syncHeaders()}).then(r=>r.json()).then(j=>{
-    if(j&&j.ok&&j.user){ bootByRole(j.user); }
-    else{
-      // me 返回失败（网络抖动 / 服务端临时异常）时不要立刻清 token 弹回登录页：
-      // 只要本地还留着上次成功登录的账号与令牌，就按缓存继续，避免「登录后又被踢回登录界面」。
-      const c=authCachedUser();
-      if(c&&c.uid&&tok){ bootByRole(c); }
-      else{ authApplyUser(null); authShowGate(); }
-    }
-  }).catch(()=>{
-    // 离线兜底：用上次成功登录缓存的账号继续（PWA 离线可用）
+  fetch('./api/auth/me',{headers:syncHeaders()})
+    .then(r=>r.json().catch(()=>({ok:false,error:'服务返回异常'})).then(j=>({status:r.status,j})))
+    .then(res=>{
+    const status=res.status, j=res.j;
+    if(j&&j.ok&&j.user){ bootByRole(j.user); return; }
+    // 服务端明确说令牌无效/账号不存在：直接回登录页，缓存兜底只会让人进到一个「处处需要权限」的界面
+    if(status===401||status===403){ authSessionExpired((j&&j.error)||'登录状态已过期，请重新登录'); return; }
+    // me 因网络抖动失败时，普通用户可按缓存继续，避免「登录后又被踢回登录界面」
     const c=authCachedUser();
+    if(c&&c.role==='admin'){ authSessionExpired('登录状态已过期，请重新登录'); return; }
+    if(c&&c.uid&&tok){ bootByRole(c); }
+    else{ authApplyUser(null); authShowGate(); }
+  }).catch(()=>{
+    // 离线兜底：普通用户用上次登录的缓存继续（PWA 离线可用）
+    const c=authCachedUser();
+    // 管理员后台的数据全在服务端，离线进去只有空表和报错，直接回登录页更清楚
+    if(c&&c.role==='admin'){ authSessionExpired('网络异常，管理员后台需要联网，请重新登录'); return; }
     if(c&&c.uid&&tok){ bootByRole(c); }
     else authShowGate();
   });

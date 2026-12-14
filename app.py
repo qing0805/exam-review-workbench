@@ -393,10 +393,24 @@ def save_materials(mats):
 
 
 def require_admin():
-    """返回 (auth, None) 表示管理员；(None, Response) 表示拒绝。"""
+    """返回 (auth, None) 表示管理员；(None, Response) 表示拒绝。
+
+    区分两种情况，前端据此决定是「回登录页」还是「提示换账号」：
+      need_login    令牌缺失/过期/签名失效，账号被删或角色被降级 → 401
+      no_permission 令牌有效但当前账号不是管理员 → 403
+    """
     auth = auth_from_request()
-    if not auth or auth.get('r') != 'admin':
-        return None, (jsonify({'ok': False, 'error': '需要管理员权限'}), 403)
+    if not auth:
+        return None, (jsonify({'ok': False, 'code': 'need_login',
+                               'error': '登录状态已过期，请重新登录'}), 401)
+    if auth.get('r') != 'admin':
+        return None, (jsonify({'ok': False, 'code': 'no_permission',
+                               'error': '当前账号不是管理员，请用管理员账号登录'}), 403)
+    # 令牌里的 role 可能已过时：账号被删/被降级后旧令牌仍带 admin，这里以账号库为准
+    user = load_users().get(auth.get('u'))
+    if not user or user.get('role') != 'admin':
+        return None, (jsonify({'ok': False, 'code': 'need_login',
+                               'error': '管理员身份已失效，请重新登录'}), 401)
     return auth, None
 
 
@@ -652,9 +666,9 @@ def _save_subject_material(owner, uid, sid):
 
 @app.route('/api/admin/users')
 def api_admin_users():
-    auth = auth_from_request()
-    if not auth or auth.get('r') != 'admin':
-        return jsonify({'ok': False, 'error': '需要管理员权限'}), 403
+    _, err = require_admin()
+    if err:
+        return err
     out = []
     for name, user in load_users().items():
         records = 0
