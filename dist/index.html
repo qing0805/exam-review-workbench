@@ -835,6 +835,11 @@ body.mock-active .paper-btns .btn-change{display:none}
 .auth-card button.submit:active{transform:scale(.99)}
 #auth-err{min-height:18px;text-align:center;color:#dc2626;font-size:12px;margin-bottom:6px}
 .auth-foot{text-align:center;font-size:11px;color:#9ca3af;margin-top:16px;line-height:1.7}
+.auth-public{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:14px;padding:10px 12px;background:#eef2ff;border:1px dashed #a5b4fc;border-radius:11px;font-size:12px;color:#4338ca;cursor:pointer;transition:.2s}
+.auth-public:active{transform:scale(.99);background:#e0e7ff}
+.auth-public b{color:#3730a3}
+.auth-public-tag{background:#4f46e5;color:#fff;border-radius:6px;padding:2px 7px;font-size:11px;font-weight:800}
+.auth-public-go{margin-left:auto;color:#6366f1;font-size:11px;white-space:nowrap}
 .auth-chip{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.38);color:#fff;border-radius:20px;padding:5px 10px;font-size:12px;cursor:pointer;white-space:nowrap;max-width:130px;overflow:hidden;text-overflow:ellipsis}
 
 </style></head><body>
@@ -859,6 +864,11 @@ body.mock-active .paper-btns .btn-change{display:none}
       <input id="auth-r-pass2" type="password" placeholder="确认密码" autocomplete="new-password">
       <button class="submit" type="submit">注册并进入</button>
     </form>
+    <div class="auth-public" onclick="authFillPublic()">
+      <span class="auth-public-tag">公开体验账号</span>
+      <span>账号 <b>gk</b> · 密码 <b>gk123</b></span>
+      <span class="auth-public-go">点击填入 →</span>
+    </div>
     <div class="auth-foot">每人一个账号，学习进度各自独立 · 已有账号请直接登录</div>
   </div>
 </div><div class="app"><div class="menu-wrap" id="menu-wrap">
@@ -5091,6 +5101,13 @@ function authGate(){ return document.getElementById('auth-gate'); }
 function authShowGate(msg){ const g=authGate(); if(g) g.style.display='flex'; if(msg) authErr(msg); }
 function authHideGate(){ const g=authGate(); if(g) g.style.display='none'; }
 function authErr(msg){ const e=document.getElementById('auth-err'); if(e) e.textContent=msg||''; }
+function authFillPublic(){
+  authTab('login');
+  const u=document.getElementById('auth-l-user'), p=document.getElementById('auth-l-pass');
+  if(u) u.value='gk';
+  if(p) p.value='gk123';
+  authErr('已填入公开体验账号，点「登录」即可进入');
+}
 function authTab(which){
   const l=document.getElementById('auth-form-login'), r=document.getElementById('auth-form-reg');
   const tl=document.getElementById('auth-tab-login'), tr=document.getElementById('auth-tab-reg');
@@ -5253,7 +5270,7 @@ Object.assign(window, {state, getProfile, saveProfile, calcLevel, histPct, isVal
   syncUid, syncCollect, pushSync, pullSync, syncStatusText, openBackup, copyRestoreCode,
   copyPlainCode, syncShareUrl, b64enc, b64dec,
   useRestoreCode, exportBackup, importBackupFile,
-  authLogin, authRegister, authLogout, authTab, authUserMenu, authOpenAdmin, authBootstrap, bootApp, syncHeaders,
+  authLogin, authRegister, authLogout, authTab, authFillPublic, authUserMenu, authOpenAdmin, authBootstrap, bootApp, syncHeaders,
   renderSprint, renderMock, renderReport, renderAchieve, sprintItems, examCountdowns, sprintChecks, setSprintChecks, toggleSprintCheck,
   sprintEdit, saveSprintEdit, spEditItem, spSaveItem, spHideItem, spRestoreHidden, spDelCustom, spAddTask, spSaveNew, spResetToday,
   mockRun, mockResults, startMock, startMockFor, startMockDefault, mockFinish, mockAbandon, mockRestore, mockContinue, mockDrop, mockPause, mockResumeTimer, mockShowResult, mockPickSub, mockPickDur, mockTypeName, mockDelResult, mockClearResults,

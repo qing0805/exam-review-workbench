@@ -333,6 +333,14 @@ def seed_users():
             'created': int(time.time() * 1000),
         }
         changed = True
+    if 'gk' not in users:
+        # 公开体验账号：任何人可用 gk/gk123 登录，进度独立，互不影响
+        users['gk'] = {
+            'username': 'gk', 'password': 'gk123', 'pass_hash': pw_hash('gk123'),
+            'role': 'user', 'uid': 'PUBLICGK0001', 'nickname': '公开体验',
+            'created': int(time.time() * 1000),
+        }
+        changed = True
     if changed:
         save_users(users)
     return users

@@ -4202,6 +4202,13 @@ function authGate(){ return document.getElementById('auth-gate'); }
 function authShowGate(msg){ const g=authGate(); if(g) g.style.display='flex'; if(msg) authErr(msg); }
 function authHideGate(){ const g=authGate(); if(g) g.style.display='none'; }
 function authErr(msg){ const e=document.getElementById('auth-err'); if(e) e.textContent=msg||''; }
+function authFillPublic(){
+  authTab('login');
+  const u=document.getElementById('auth-l-user'), p=document.getElementById('auth-l-pass');
+  if(u) u.value='gk';
+  if(p) p.value='gk123';
+  authErr('已填入公开体验账号，点「登录」即可进入');
+}
 function authTab(which){
   const l=document.getElementById('auth-form-login'), r=document.getElementById('auth-form-reg');
   const tl=document.getElementById('auth-tab-login'), tr=document.getElementById('auth-tab-reg');
@@ -4364,7 +4371,7 @@ Object.assign(window, {state, getProfile, saveProfile, calcLevel, histPct, isVal
   syncUid, syncCollect, pushSync, pullSync, syncStatusText, openBackup, copyRestoreCode,
   copyPlainCode, syncShareUrl, b64enc, b64dec,
   useRestoreCode, exportBackup, importBackupFile,
-  authLogin, authRegister, authLogout, authTab, authUserMenu, authOpenAdmin, authBootstrap, bootApp, syncHeaders,
+  authLogin, authRegister, authLogout, authTab, authFillPublic, authUserMenu, authOpenAdmin, authBootstrap, bootApp, syncHeaders,
   renderSprint, renderMock, renderReport, renderAchieve, sprintItems, examCountdowns, sprintChecks, setSprintChecks, toggleSprintCheck,
   sprintEdit, saveSprintEdit, spEditItem, spSaveItem, spHideItem, spRestoreHidden, spDelCustom, spAddTask, spSaveNew, spResetToday,
   mockRun, mockResults, startMock, startMockFor, startMockDefault, mockFinish, mockAbandon, mockRestore, mockContinue, mockDrop, mockPause, mockResumeTimer, mockShowResult, mockPickSub, mockPickDur, mockTypeName, mockDelResult, mockClearResults,

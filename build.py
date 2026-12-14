@@ -950,6 +950,11 @@ body += '''<div id="auth-gate">
       <input id="auth-r-pass2" type="password" placeholder="确认密码" autocomplete="new-password">
       <button class="submit" type="submit">注册并进入</button>
     </form>
+    <div class="auth-public" onclick="authFillPublic()">
+      <span class="auth-public-tag">公开体验账号</span>
+      <span>账号 <b>gk</b> · 密码 <b>gk123</b></span>
+      <span class="auth-public-go">点击填入 →</span>
+    </div>
     <div class="auth-foot">每人一个账号，学习进度各自独立 · 已有账号请直接登录</div>
   </div>
 </div>'''
@@ -1029,6 +1034,11 @@ CSS += """
 .auth-card button.submit:active{transform:scale(.99)}
 #auth-err{min-height:18px;text-align:center;color:#dc2626;font-size:12px;margin-bottom:6px}
 .auth-foot{text-align:center;font-size:11px;color:#9ca3af;margin-top:16px;line-height:1.7}
+.auth-public{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:14px;padding:10px 12px;background:#eef2ff;border:1px dashed #a5b4fc;border-radius:11px;font-size:12px;color:#4338ca;cursor:pointer;transition:.2s}
+.auth-public:active{transform:scale(.99);background:#e0e7ff}
+.auth-public b{color:#3730a3}
+.auth-public-tag{background:#4f46e5;color:#fff;border-radius:6px;padding:2px 7px;font-size:11px;font-weight:800}
+.auth-public-go{margin-left:auto;color:#6366f1;font-size:11px;white-space:nowrap}
 .auth-chip{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.38);color:#fff;border-radius:20px;padding:5px 10px;font-size:12px;cursor:pointer;white-space:nowrap;max-width:130px;overflow:hidden;text-overflow:ellipsis}
 """
 
