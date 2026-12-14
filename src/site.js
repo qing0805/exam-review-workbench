@@ -3830,6 +3830,9 @@ showView=function(v){
 /* ---------------- 进度云备份（自动同步 + 恢复码） ---------------- */
 const SYNC_SC='5MCIOOJZOB';
 const LS_UID='fx_sync_uid', LS_TS='fx_sync_ts', LS_SIG='fx_sync_sig';
+/* 账号系统：登录后用账号绑定的 uid，优先于链接 u 参数与本地缓存，保证一人一份进度 */
+const LS_AUTH_TOKEN='fx_auth_token', LS_AUTH_USER='fx_auth_user';
+var AUTH_UID='', AUTH_USER=null;
 /* 默认码与链接绑定：电脑 / 手机 / 平板只要打开同一条链接，就自动读写同一份云端进度，
    不用在每台设备上复制「同进度链接」或手输恢复码。服务端把默认码映射到真实进度文件。
    链接里显式带 &u=恢复码 时仍优先用该码（兼容旧链接与「取回进度」）。 */
@@ -3846,6 +3849,7 @@ function bindUid(v){
   return v;
 }
 function syncUid(){
+  if(AUTH_UID) return AUTH_UID;   // 已登录账号优先，链接参数不能切到别人的进度
   try{
     const qu=new URLSearchParams(location.search).get('u');
     if(qu&&/^[A-Za-z0-9_-]{4,32}$/.test(qu)) return bindUid(qu);
@@ -3867,7 +3871,7 @@ function b64dec(s){
   for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
   return new TextDecoder().decode(bytes);
 }
-const SYNC_SKIP=/^fx_sync_/;   // 只跳过同步元数据；未交卷的卷子也上云，做到一半另一台能接着看
+const SYNC_SKIP=/^fx_(sync_|auth_)/;   // 同步元数据与登录态都不上云；未交卷的卷子也上云，做到一半另一台能接着看
 const SYNC_CORE=/^fx_(log|wrong|profile|config|daily|exams|board|mastery|origin_|pomo_|words_|level|sprint|mock|achv|prof_clean)/;
 function curSlim(v){
   // 卷子精简：去掉拍照原图（体积大）；已交卷的只留完成标记，避免另一台又冒出旧卷子
@@ -3885,7 +3889,7 @@ function syncCollect(fileMode, minimal){
     for(let i=0;i<localStorage.length;i++){
       const k=localStorage.key(i);
       if(!k||k.indexOf('fx_')!==0) continue;
-      if(k===LS_UID||k===LS_TS||k===LS_SIG||k===LS.ai) continue;
+      if(k===LS_UID||k===LS_TS||k===LS_SIG||k===LS.ai||k===LS_AUTH_TOKEN||k===LS_AUTH_USER) continue;
       let v=localStorage.getItem(k);
       if(!v) continue;
       if(!fileMode){
@@ -3907,6 +3911,12 @@ function syncSig(d){
   return s.length+'_'+h;
 }
 function syncApi(){ return './api/sync?sharecode='+SYNC_SC+'&uid='+encodeURIComponent(syncUid()); }
+/* 同步 / 账号接口统一带上登录令牌（服务端据此判定进度归属） */
+function syncHeaders(extra){
+  const h=Object.assign({},extra||{});
+  try{ const t=localStorage.getItem(LS_AUTH_TOKEN); if(t) h.Authorization='Bearer '+t; }catch(e){}
+  return h;
+}
 function syncLocalTs(){ try{ return Number(localStorage.getItem(LS_TS)||0)||0; }catch(e){ return 0; } }
 function syncHasRecords(v){
   try{
@@ -3941,7 +3951,7 @@ function pushSync(force, minimal){
     const body=JSON.stringify({uid:syncUid(),data:d});
     // 小包开启 keepalive：切到微信后台 / 关闭页面时浏览器也会把这次上传发完，
     // 换设备才能立刻拿到刚做的题。大包（自定义资料）超过浏览器 64KB 限制会自动降级。
-    fetch(syncApi(),{method:'POST',headers:{'Content-Type':'application/json'},
+    fetch(syncApi(),{method:'POST',headers:syncHeaders({'Content-Type':'application/json'}),
       body:body,keepalive:body.length<60000})
       .then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
       .then(j=>{
@@ -3952,7 +3962,7 @@ function pushSync(force, minimal){
 }
 function pullSync(quiet){
   syncPullDone=false;
-  fetch(syncApi()).then(r=>r.json()).then(j=>{
+  fetch(syncApi(),{headers:syncHeaders()}).then(r=>r.json()).then(j=>{
     // 云端确实没有这个码的数据 → 上传不会冲掉任何备份，且能让首次打开就完成一次备份。
     if(!j||!j.ok||!j.found||!j.data){ syncPullDone=true; syncBlockPush=false; if(!quiet) pushSync(true); return; }
     try{ localStorage.setItem('fx_sync_cloud_ts',String(j.ts||0)); }catch(e){}
@@ -3975,7 +3985,7 @@ function pullSync(quiet){
         const localDel=(function(){ try{ return JSON.parse(localStorage.getItem('fx_del_log')||'{}')||{}; }catch(e){ return {}; } })();
         const mergedDel=Object.assign({},localDel,cloudDel);
         Object.keys(j.data).forEach(k=>{
-          if(k.indexOf('fx_')===0&&k!==LS.ai&&k!==LS_UID&&k!==LS_TS&&k!==LS_SIG){
+          if(k.indexOf('fx_')===0&&k!==LS.ai&&k!==LS_UID&&k!==LS_TS&&k!==LS_SIG&&k!==LS_AUTH_TOKEN&&k!==LS_AUTH_USER){
             let v=j.data[k];
             if(typeof v==='string'&&v.indexOf('b64:')===0){ try{ v=b64dec(v.slice(4)); }catch(e){ return; } }
             if(k==='fx_del_log'){
@@ -4101,6 +4111,7 @@ function copyPlainCode(){
   else fallback();
 }
 function useRestoreCode(){
+  if(AUTH_UID){ alert('当前已登录账号「'+((AUTH_USER&&AUTH_USER.username)||'')+'」，进度与账号绑定。\n如需切换账号，请点右上角头像 → 退出登录，再登录其他账号。'); return; }
   const v=String((document.getElementById('bk-code-input')||{}).value||'').trim();
   if(!/^[A-Za-z0-9_-]{4,32}$/.test(v)){ alert('恢复码格式不对，请检查（4-32 位字母数字）'); return; }
   // 先禁止一切上传：切码瞬间本机可能是清缓存后的空数据，绝不能写到目标恢复码上。
@@ -4116,7 +4127,7 @@ function useRestoreCode(){
       if(j&&j.ok&&j.found&&j.data){
         const keepAI=localStorage.getItem(LS.ai);
         Object.keys(j.data).forEach(k=>{
-          if(k.indexOf('fx_')!==0||k===LS.ai||k===LS_UID||k===LS_TS||k===LS_SIG) return;
+          if(k.indexOf('fx_')!==0||k===LS.ai||k===LS_UID||k===LS_TS||k===LS_SIG||k===LS_AUTH_TOKEN||k===LS_AUTH_USER) return;
           let val=j.data[k];
           if(typeof val==='string'&&val.indexOf('b64:')===0){ try{ val=b64dec(val.slice(4)); }catch(e){ return; } }
           localStorage.setItem(k,val);
@@ -4129,7 +4140,7 @@ function useRestoreCode(){
     location.reload();
   };
   // 直接在当前页面取回并写入本机，再刷新；不依赖刷新后的异步拉取，消除竞态窗口
-  fetch('./api/sync?sharecode='+SYNC_SC+'&uid='+encodeURIComponent(v))
+  fetch('./api/sync?sharecode='+SYNC_SC+'&uid='+encodeURIComponent(v),{headers:syncHeaders()})
     .then(r=>r.json()).then(apply).catch(()=>apply(null));
 }
 function exportBackup(){
@@ -4148,7 +4159,7 @@ function importBackupFile(inp){
   r.onload=function(){
     try{
       const o=JSON.parse(r.result), d=o.data||o; let n=0;
-      Object.keys(d).forEach(k=>{ if(k.indexOf('fx_')===0&&k!==LS.ai&&k!==LS_UID&&k!==LS_TS&&k!==LS_SIG){ localStorage.setItem(k,d[k]); n++; } });
+      Object.keys(d).forEach(k=>{ if(k.indexOf('fx_')===0&&k!==LS.ai&&k!==LS_UID&&k!==LS_TS&&k!==LS_SIG&&k!==LS_AUTH_TOKEN&&k!==LS_AUTH_USER){ localStorage.setItem(k,d[k]); n++; } });
       if(!n) throw new Error('文件里没有进度数据');
       alert('已导入 '+n+' 项进度，正在刷新…'); location.reload();
     }catch(e){ alert('导入失败：'+e.message); }
@@ -4159,7 +4170,7 @@ function openBackup(){
   const box=document.getElementById('cfg-modal'); if(!box) return;
   box.innerHTML='<div class="modal-mask" onclick="if(event.target===this)closeCfg()"><div class="modal wide"><h3>☁️ 双设备同步 · 进度云备份</h3>'+
     '<div style="font-size:13px;line-height:1.8;max-height:68vh;overflow:auto">'+
-    '<b>✅ 电脑 / 手机 / 平板自动同步</b><br>只要打开<b>同一条链接</b>，就自动共用同一份云端进度，不用再复制同进度链接或手输恢复码。做题记录、错题本、熟练度、每日任务、背单词、番茄钟、主观题三遍闯关进度、自定义科目资料，以及<b>做到一半还没交卷的作答</b>都会同步：答题后 8 秒内上传、交卷立刻传、切到后台也传；另一台设备<b>每 12 秒自动检查一次</b>，不用切页面就能看到。<br>'+
+    '<b>✅ 电脑 / 手机 / 平板自动同步</b><br>登录<b>同一个账号</b>，就自动共用同一份云端进度（跨设备只需登录，不必复制恢复码）。做题记录、错题本、熟练度、每日任务、背单词、番茄钟、主观题三遍闯关进度、自定义科目资料，以及<b>做到一半还没交卷的作答</b>都会同步：答题后 8 秒内上传、交卷立刻传、切到后台也传；另一台设备<b>每 12 秒自动检查一次</b>，不用切页面就能看到。<br>'+
     '<div style="background:#f5f3ff;border-radius:8px;padding:8px 10px;margin:8px 0;font-size:12px;line-height:1.7">'+syncStatusHtml()+'</div>'+
     '<button class="btn btn-primary" style="font-size:12px;padding:6px 12px" onclick="pullSync(true);var b=this;b.textContent=\'🔄 正在检查…\';setTimeout(function(){b.textContent=\'🔄 立即同步\';},1200)">🔄 立即同步</button><br><br>'+
     '<b>🔗 备用：同进度链接</b><br>若某台设备之前用的是别的恢复码，把下面链接发到「文件传输助手」并打开，即可切回同一份进度。'+
@@ -4169,10 +4180,12 @@ function openBackup(){
     '<div style="font-size:24px;font-weight:800;letter-spacing:3px;color:#4f46e5;background:#f5f3ff;border-radius:10px;padding:10px 12px;margin:6px 0">'+esc(syncUid())+'</div>'+
     '<div style="font-size:12px;color:#6b7280">清缓存 / 换设备后可手输取回。<button class="btn btn-ghost" style="font-size:11px;padding:3px 8px;margin-left:6px" onclick="copyPlainCode()">复制码</button></div><br>'+
     '<b>最近备份：</b>'+esc(syncStatusText())+'<br><br>'+
-    '<b>🔄 已有旧恢复码？在这里切换</b>'+
-    '<div style="display:flex;gap:6px;margin-top:6px"><input id="bk-code-input" placeholder="输入旧恢复码" style="flex:1;min-width:0;padding:8px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:13px">'+
-    '<button class="btn btn-primary" onclick="useRestoreCode()" style="white-space:nowrap">取回进度</button></div>'+
-    '<div style="font-size:11px;color:#9ca3af;margin-top:4px">切换会用云端记录覆盖本机当前进度。</div><br>'+
+    (AUTH_UID
+      ? '<div class="note" style="font-size:12px">🔒 你已登录账号「'+esc((AUTH_USER&&AUTH_USER.username)||'')+'」，进度自动跟随账号，换设备只需登录同一账号即可。切换账号请点右上角头像 → 退出登录。</div><br>'
+      : '<b>🔄 已有旧恢复码？在这里切换</b>'+
+        '<div style="display:flex;gap:6px;margin-top:6px"><input id="bk-code-input" placeholder="输入旧恢复码" style="flex:1;min-width:0;padding:8px 10px;border:1px solid #d1d5db;border-radius:8px;font-size:13px">'+
+        '<button class="btn btn-primary" onclick="useRestoreCode()" style="white-space:nowrap">取回进度</button></div>'+
+        '<div style="font-size:11px;color:#9ca3af;margin-top:4px">切换会用云端记录覆盖本机当前进度。</div><br>')+
     '<b>⚠️ 云端不传</b><br>AI 阅卷的 API Key、<b>当前还没交卷的试卷</b>只在本机（换设备后这套卷子要重新做，已交卷的记录不受影响）。<br><br>'+
     '<label class="btn btn-ghost" style="display:inline-block;cursor:pointer;font-size:12px">📂 从文件导入备份<input type="file" accept=".json,application/json" style="display:none" onchange="importBackupFile(this)"></label>'+
     ' <button class="btn btn-ghost" style="font-size:12px;padding:6px 10px;vertical-align:middle" onclick="pushSync(true);alert(\'已手动备份 ✅\')">📥 立即备份</button>'+
@@ -4182,29 +4195,139 @@ function openBackup(){
     '<button class="btn btn-primary" style="flex:none;white-space:nowrap" onclick="closeCfg()">完成</button></div></div></div>';
   box.style.display='block';
 }
-initSync();
-
-/* 各面板分别兜底：从另一台设备同步来的数据若有个别字段缺失，
-   只影响那一个面板，不会让整个页面初始化中断（同步已在上面独立启动）。 */
+/* ---------------- 账号系统：登录 / 注册 / 管理员 / 进度隔离 ---------------- */
+function authCachedUser(){ try{ return JSON.parse(localStorage.getItem(LS_AUTH_USER)||'null'); }catch(e){ return null; } }
+function authToken(){ try{ return localStorage.getItem(LS_AUTH_TOKEN)||''; }catch(e){ return ''; } }
+function authGate(){ return document.getElementById('auth-gate'); }
+function authShowGate(msg){ const g=authGate(); if(g) g.style.display='flex'; if(msg) authErr(msg); }
+function authHideGate(){ const g=authGate(); if(g) g.style.display='none'; }
+function authErr(msg){ const e=document.getElementById('auth-err'); if(e) e.textContent=msg||''; }
+function authTab(which){
+  const l=document.getElementById('auth-form-login'), r=document.getElementById('auth-form-reg');
+  const tl=document.getElementById('auth-tab-login'), tr=document.getElementById('auth-tab-reg');
+  if(which==='reg'){ if(l)l.style.display='none'; if(r)r.style.display='block'; if(tl)tl.classList.remove('active'); if(tr)tr.classList.add('active'); }
+  else{ if(l)l.style.display='block'; if(r)r.style.display='none'; if(tr)tr.classList.remove('active'); if(tl)tl.classList.add('active'); }
+  authErr('');
+}
+function authApplyUser(u){
+  AUTH_USER=u||null; AUTH_UID=u?u.uid:'';
+  try{ if(u){ localStorage.setItem(LS_AUTH_USER,JSON.stringify(u)); }else{ localStorage.removeItem(LS_AUTH_USER); localStorage.removeItem(LS_AUTH_TOKEN); } }catch(e){}
+  const name=document.getElementById('auth-chip-name'); if(name) name.textContent=u?(u.nickname||u.username):'';
+  const chip=document.getElementById('auth-chip'); if(chip) chip.style.display=u?'inline-block':'none';
+  const adm=document.getElementById('auth-chip-admin'); if(adm) adm.style.display=(u&&u.role==='admin')?'inline-block':'none';
+}
+/* 切账号时清空本机全部进度缓存，避免把上一个账号的做题记录带进新账号 */
+function authClearLocalProgress(){
+  try{
+    const del=[];
+    for(let i=0;i<localStorage.length;i++){
+      const k=localStorage.key(i);
+      if(k&&k.indexOf('fx_')===0&&k!==LS_AUTH_TOKEN&&k!==LS_AUTH_USER) del.push(k);
+    }
+    del.forEach(k=>localStorage.removeItem(k));
+  }catch(e){}
+}
+function authAfterLogin(j){
+  try{ localStorage.setItem(LS_AUTH_TOKEN,j.token); }catch(e){}
+  authClearLocalProgress();       // 先清旧进度，再绑定新账号，云端拉取会灌入本账号数据
+  authApplyUser(j.user);
+  authHideGate();
+  bootApp();
+}
+function authLogin(ev){
+  if(ev) ev.preventDefault();
+  const u=(document.getElementById('auth-l-user')||{}).value||'';
+  const p=(document.getElementById('auth-l-pass')||{}).value||'';
+  authErr('登录中…');
+  fetch('./api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u,password:p})})
+    .then(r=>r.json()).then(j=>{ if(j&&j.ok&&j.token) authAfterLogin(j); else authErr((j&&j.error)||'登录失败'); })
+    .catch(()=>authErr('网络异常，请稍后重试'));
+  return false;
+}
+function authRegister(ev){
+  if(ev) ev.preventDefault();
+  const u=(document.getElementById('auth-r-user')||{}).value||'';
+  const p=(document.getElementById('auth-r-pass')||{}).value||'';
+  const p2=(document.getElementById('auth-r-pass2')||{}).value||'';
+  if(p!==p2){ authErr('两次密码不一致'); return false; }
+  authErr('注册中…');
+  fetch('./api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u,password:p})})
+    .then(r=>r.json()).then(j=>{ if(j&&j.ok&&j.token) authAfterLogin(j); else authErr((j&&j.error)||'注册失败'); })
+    .catch(()=>authErr('网络异常，请稍后重试'));
+  return false;
+}
+function authLogout(){ authApplyUser(null); authClearLocalProgress(); location.reload(); }
+function authUserMenu(){
+  if(!AUTH_USER) return;
+  const box=document.getElementById('cfg-modal'); if(!box) return;
+  const admBtn=(AUTH_USER.role==='admin')?'<button class="btn btn-primary" style="width:100%;margin-bottom:8px" onclick="authOpenAdmin()">🛡️ 管理后台（查看账号密码）</button>':'';
+  box.innerHTML='<div class="modal-mask" onclick="if(event.target===this)closeCfg()"><div class="modal"><h3>👤 我的账号</h3>'+
+    '<div style="font-size:13px;line-height:1.9">昵称：<b>'+esc(AUTH_USER.nickname||AUTH_USER.username)+'</b><br>账号：<b>'+esc(AUTH_USER.username)+'</b><br>角色：<b>'+(AUTH_USER.role==='admin'?'管理员':'普通用户')+'</b><br>进度码：<code>'+esc(AUTH_UID)+'</code></div><br>'+admBtn+
+    '<div class="modal-btns"><button class="btn btn-ghost" onclick="closeCfg()">关闭</button><button class="btn btn-primary" onclick="authLogout()">退出登录</button></div></div></div>';
+  box.style.display='block';
+}
+function authOpenAdmin(){
+  const box=document.getElementById('cfg-modal'); if(!box) return;
+  box.innerHTML='<div class="modal-mask" onclick="if(event.target===this)closeCfg()"><div class="modal wide"><h3>🛡️ 账号管理（管理员）</h3>'+
+    '<div id="admin-list" style="font-size:13px">加载中…</div>'+
+    '<div class="modal-btns" style="flex-wrap:wrap;gap:6px"><button class="btn btn-ghost" onclick="authOpenAdmin()">🔄 刷新</button><button class="btn btn-primary" onclick="closeCfg()">关闭</button></div></div></div>';
+  box.style.display='block';
+  fetch('./api/admin/users',{headers:syncHeaders()}).then(r=>r.json()).then(j=>{
+    const el=document.getElementById('admin-list'); if(!el) return;
+    if(!j||!j.ok){ el.textContent=(j&&j.error)||'加载失败'; return; }
+    let h='<div style="max-height:56vh;max-width:100%;overflow:auto"><table style="min-width:440px"><thead><tr><th>账号</th><th>密码</th><th>角色</th><th>进度码</th><th>记录数</th></tr></thead><tbody>';
+    (j.users||[]).forEach(u=>{ h+='<tr><td><b>'+esc(u.username)+'</b></td><td><code>'+esc(u.password)+'</code></td><td>'+(u.role==='admin'?'🛡️ 管理员':'用户')+'</td><td style="font-size:11px;white-space:nowrap">'+esc(u.uid)+'</td><td>'+(u.records||0)+'</td></tr>'; });
+    h+='</tbody></table></div><div style="font-size:11px;color:#9ca3af;margin-top:6px">共 '+((j.users||[]).length)+' 个账号 · 每个账号学习进度互相独立（表格可左右滑动）</div>';
+    el.innerHTML=h;
+  }).catch(()=>{ const el=document.getElementById('admin-list'); if(el) el.textContent='网络异常，请稍后重试'; });
+}
+/* 各面板分别兜底：从云端同步来的数据若有个别字段缺失，
+   只影响那一个面板，不会让整个页面初始化中断。 */
 function safeInit(name,fn){ try{ fn(); }catch(e){ try{ console.warn('[init] '+name,e); }catch(e2){} } }
-safeInit('refreshSUBJ',refreshSUBJ);
-safeInit('compactLog',compactLog);                // 已删除的记录（墓碑）从本地记录数组里清掉：首页套数/统计不再多算
-safeInit('backfillStudyMin',backfillStudyMin);    // 老记录补单套时长：删记录时才能把学习时长一起扣掉
-safeInit('pruneOrphanTime',pruneOrphanTime);      // 记录删光后残留的学习时长清掉（那天没番茄才算）
-safeInit('recalcTodaySets',recalcTodaySets);      // 今日套数按今天的有效记录重算，删过记录也不会多算
-safeInit('syncDerived',syncDerivedOnce);          // 档案条数跟记录对不上就按记录重建（修历史残留）
-safeInit('cleanZeroHistory',cleanZeroHistory);   // 清理历史 0 分空卷，恢复被误降的等级
-safeInit('rebuildMastery',rebuildMasteryOnce);    // 旧版漏统计客观题，按记录重建知识点熟练度
-safeInit('pruneWrong',pruneWrongOnce);            // 旧版删记录没连带删错题本，按剩余记录重建一次
-safeInit('buildSubjectDOM',buildSubjectDOM);
-safeInit('initState',initState);
-safeInit('pomoInit',pomoInit);
-safeInit('studyTicker',startStudyTicker);
-safeInit('mockRestore',mockRestore);
-safeInit('applyBoard',function(){ applyBoard(currentBoard()); });
-safeInit('renderAllPanels',renderAllPanels);
-safeInit('switchSubject',function(){ switchSubject(subjIds()[0]); });
-safeInit('showView',function(){ showView(BOARDS[currentBoard()].home); });
+var authBooted=false;
+function bootApp(){
+  if(authBooted) return; authBooted=true;
+  initSync();
+  safeInit('refreshSUBJ',refreshSUBJ);
+  safeInit('compactLog',compactLog);                // 已删除的记录（墓碑）从本地记录数组里清掉
+  safeInit('backfillStudyMin',backfillStudyMin);    // 老记录补单套时长
+  safeInit('pruneOrphanTime',pruneOrphanTime);      // 记录删光后残留的学习时长清掉
+  safeInit('recalcTodaySets',recalcTodaySets);      // 今日套数按今天的有效记录重算
+  safeInit('syncDerived',syncDerivedOnce);          // 档案条数跟记录对不上就按记录重建
+  safeInit('cleanZeroHistory',cleanZeroHistory);   // 清理历史 0 分空卷
+  safeInit('rebuildMastery',rebuildMasteryOnce);    // 按记录重建知识点熟练度
+  safeInit('pruneWrong',pruneWrongOnce);            // 按剩余记录重建错题本
+  safeInit('buildSubjectDOM',buildSubjectDOM);
+  safeInit('initState',initState);
+  safeInit('pomoInit',pomoInit);
+  safeInit('studyTicker',startStudyTicker);
+  safeInit('mockRestore',mockRestore);
+  safeInit('applyBoard',function(){ applyBoard(currentBoard()); });
+  safeInit('renderAllPanels',renderAllPanels);
+  safeInit('switchSubject',function(){ switchSubject(subjIds()[0]); });
+  safeInit('showView',function(){ showView(BOARDS[currentBoard()].home); });
+}
+function authBootstrap(){
+  // 测试 / 兼容性恢复码与分享码（TEST*、TST* 或 ?noauth=1）跳过登录门，不碰真实账号
+  try{
+    const q=new URLSearchParams(location.search), u=q.get('u')||'', sc=q.get('sharecode')||'';
+    if(q.get('noauth')==='1'||/^(TEST|TST)/i.test(u)||/^(TEST|TST)/i.test(sc)){
+      authApplyUser(null); authHideGate(); bootApp(); return;
+    }
+  }catch(e){}
+  const tok=authToken();
+  if(!tok){ authShowGate(); return; }
+  fetch('./api/auth/me',{headers:syncHeaders()}).then(r=>r.json()).then(j=>{
+    if(j&&j.ok&&j.user){ authApplyUser(j.user); authHideGate(); bootApp(); }
+    else{ authApplyUser(null); authShowGate(); }
+  }).catch(()=>{
+    // 离线兜底：用上次成功登录缓存的账号继续（PWA 离线可用）
+    const c=authCachedUser();
+    if(c&&c.uid){ authApplyUser(c); authHideGate(); bootApp(); }
+    else authShowGate();
+  });
+}
+authBootstrap();
 
 
 // 暴露到 window 便于脚本调用/调试
@@ -4228,6 +4351,7 @@ Object.assign(window, {state, getProfile, saveProfile, calcLevel, histPct, isVal
   syncUid, syncCollect, pushSync, pullSync, syncStatusText, openBackup, copyRestoreCode,
   copyPlainCode, syncShareUrl, b64enc, b64dec,
   useRestoreCode, exportBackup, importBackupFile,
+  authLogin, authRegister, authLogout, authTab, authUserMenu, authOpenAdmin, authBootstrap, bootApp, syncHeaders,
   renderSprint, renderMock, renderReport, renderAchieve, sprintItems, examCountdowns, sprintChecks, setSprintChecks, toggleSprintCheck,
   sprintEdit, saveSprintEdit, spEditItem, spSaveItem, spHideItem, spRestoreHidden, spDelCustom, spAddTask, spSaveNew, spResetToday,
   mockRun, mockResults, startMock, startMockFor, startMockDefault, mockFinish, mockAbandon, mockRestore, mockContinue, mockDrop, mockPause, mockResumeTimer, mockShowResult, mockPickSub, mockPickDur, mockTypeName, mockDelResult, mockClearResults,

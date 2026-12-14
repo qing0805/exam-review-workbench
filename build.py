@@ -928,6 +928,31 @@ def subj_block(sid, tcls, pcls, name):
 """
 
 body = ''
+# 登录 / 注册遮罩（默认显示；登录成功后由 authHideGate 隐藏；测试恢复码自动跳过）
+body += '''<div id="auth-gate">
+  <div class="auth-card">
+    <div class="auth-logo">📚</div>
+    <h1>清的期末复习工作台</h1>
+    <div class="auth-sub">登录后进入你的专属复习空间</div>
+    <div class="auth-tabs">
+      <button id="auth-tab-login" class="active" onclick="authTab('login')">登录</button>
+      <button id="auth-tab-reg" onclick="authTab('reg')">注册</button>
+    </div>
+    <div id="auth-err"></div>
+    <form id="auth-form-login" onsubmit="return authLogin(event)">
+      <input id="auth-l-user" placeholder="账号" autocomplete="username">
+      <input id="auth-l-pass" type="password" placeholder="密码" autocomplete="current-password">
+      <button class="submit" type="submit">登 录</button>
+    </form>
+    <form id="auth-form-reg" style="display:none" onsubmit="return authRegister(event)">
+      <input id="auth-r-user" placeholder="账号（2-20 位字母数字）" autocomplete="username">
+      <input id="auth-r-pass" type="password" placeholder="密码（至少 4 位）" autocomplete="new-password">
+      <input id="auth-r-pass2" type="password" placeholder="确认密码" autocomplete="new-password">
+      <button class="submit" type="submit">注册并进入</button>
+    </form>
+    <div class="auth-foot">每人一个账号，学习进度各自独立 · 已有账号请直接登录</div>
+  </div>
+</div>'''
 body += '<div class="app">'
 # 顶栏
 body += f'''<div class="menu-wrap" id="menu-wrap">
@@ -936,6 +961,7 @@ body += f'''<div class="menu-wrap" id="menu-wrap">
     <div class="tb-left"><div class="tb-title"><span class="dot"></span><span id="page-title">学习总览</span></div>
       <div class="tb-sub" id="tb-sub">📚 期末冲刺 · 26-27学年第一学期</div></div>
     <div class="tb-right"><button class="focus-pill" id="tb-focus" onclick="showView('pomo')" style="display:none">🍅 <span id="tb-focus-time">00:00</span></button><button class="install-btn" id="install-btn" onclick="installApp()" title="安装到手机桌面">📲 桌面</button><span class="tb-exam" id="tb-exam">🎯 未设考试</span>
+      <button class="auth-chip" id="auth-chip" onclick="authUserMenu()" style="display:none" title="我的账号">👤 <span id="auth-chip-name"></span></button>
       <button class="menu-btn" id="menu-btn" aria-label="菜单"><i></i><i></i><i></i></button></div>
   </div>
   <div class="board-switch" id="board-switch">
@@ -985,6 +1011,26 @@ if('serviceWorker' in navigator){ window.addEventListener('load',function(){
   navigator.serviceWorker.register('./sw.js?sharecode=5MCIOOJZOB').catch(function(){});
 });}
 </script>"""
+
+CSS += """
+/* ===== 账号登录 / 注册 ===== */
+#auth-gate{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px 18px;
+  background:linear-gradient(135deg,#1e3a8a,#2563eb 55%,#7c3aed);overflow:auto}
+.auth-card{width:100%;max-width:390px;background:#fff;border-radius:22px;padding:30px 24px 26px;box-shadow:0 22px 60px rgba(0,0,0,.3)}
+.auth-logo{text-align:center;font-size:42px;line-height:1}
+.auth-card h1{font-size:19px;text-align:center;margin:10px 0 2px;color:#1e3a8a;font-weight:800}
+.auth-sub{text-align:center;font-size:12px;color:#6b7280;margin-bottom:18px}
+.auth-tabs{display:flex;background:#f1f3f8;border-radius:11px;padding:4px;margin-bottom:14px}
+.auth-tabs button{flex:1;border:none;background:none;padding:10px;border-radius:8px;font-size:14px;font-weight:800;color:#6b7280;cursor:pointer;transition:.2s}
+.auth-tabs button.active{background:#fff;color:#4f46e5;box-shadow:0 2px 8px rgba(0,0,0,.09)}
+.auth-card input{width:100%;padding:12px 14px;border:1px solid #d1d5db;border-radius:11px;font-size:14px;margin-bottom:10px;outline:none;box-sizing:border-box}
+.auth-card input:focus{border-color:#4f46e5;box-shadow:0 0 0 3px rgba(79,70,229,.13)}
+.auth-card button.submit{width:100%;padding:13px;border:none;border-radius:11px;background:#4f46e5;color:#fff;font-size:15px;font-weight:800;cursor:pointer;letter-spacing:2px}
+.auth-card button.submit:active{transform:scale(.99)}
+#auth-err{min-height:18px;text-align:center;color:#dc2626;font-size:12px;margin-bottom:6px}
+.auth-foot{text-align:center;font-size:11px;color:#9ca3af;margin-top:16px;line-height:1.7}
+.auth-chip{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.38);color:#fff;border-radius:20px;padding:5px 10px;font-size:12px;cursor:pointer;white-space:nowrap;max-width:130px;overflow:hidden;text-overflow:ellipsis}
+"""
 
 head = """<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">

@@ -5,12 +5,15 @@
 3) /api/grade  拍照代码题 -> 调用 OpenAI 兼容视觉模型判分
 4) /api/sync   按恢复码跨设备同步进度（数据目录默认 data/，可用 DATA_DIR 覆盖）
 """
-import os, io, json, re, base64, mimetypes, time
+import os, io, json, re, base64, mimetypes, time, hashlib, hmac, secrets
 import requests
 from flask import Flask, request, jsonify, send_from_directory, Response
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 SITE_DIR = os.environ.get('SITE_DIR', os.path.join(ROOT, 'dist'))  # 构建产物目录
+# 线上目录没有 dist/ 子目录，index.html 直接放在根目录，自动回退
+if not os.path.isfile(os.path.join(SITE_DIR, 'index.html')):
+    SITE_DIR = ROOT
 app = Flask(__name__, static_folder=None)
 app.config['MAX_CONTENT_LENGTH'] = 24 * 1024 * 1024  # 24MB
 
@@ -219,15 +222,246 @@ except Exception:
     pass
 
 
+# ---------- 用户账号系统：一人一号一密码，进度按账号隔离，管理员可查看全部账号 ----------
+USERS_FILE = os.path.join(DATA_DIR, 'users.json')
+SECRET_FILE = os.path.join(DATA_DIR, 'auth_secret.json')
+TOKEN_TTL = 30 * 24 * 3600  # 登录态 30 天
+USERNAME_RE = re.compile(r'^[\w\u4e00-\u9fa5]{2,20}$', re.UNICODE)
+
+
+def pw_hash(password, salt=None):
+    salt = salt or secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac('sha256', str(password).encode('utf-8'),
+                                 bytes.fromhex(salt), 120000)
+    return 'pbkdf2$' + salt + '$' + digest.hex()
+
+
+def pw_verify(password, stored):
+    try:
+        alg, salt, hexdigest = stored.split('$')
+        if alg != 'pbkdf2':
+            return False
+        digest = hashlib.pbkdf2_hmac('sha256', str(password).encode('utf-8'),
+                                     bytes.fromhex(salt), 120000)
+        return hmac.compare_digest(digest.hex(), hexdigest)
+    except Exception:
+        return False
+
+
+def auth_secret():
+    try:
+        if os.path.isfile(SECRET_FILE):
+            return open(SECRET_FILE, encoding='utf-8').read().strip()
+    except Exception:
+        pass
+    secret = secrets.token_hex(32)
+    try:
+        with open(SECRET_FILE, 'w', encoding='utf-8') as f:
+            f.write(secret)
+    except Exception:
+        pass
+    return secret
+
+
+AUTH_SECRET = auth_secret()
+
+
+def b64u(raw):
+    return base64.urlsafe_b64encode(raw).decode('ascii').rstrip('=')
+
+
+def unb64u(s):
+    return base64.urlsafe_b64decode(s + '=' * (-len(s) % 4))
+
+
+def token_make(user):
+    payload = {'u': user['username'], 'r': user['role'], 'uid': user['uid'],
+               'e': int(time.time()) + TOKEN_TTL}
+    raw = json.dumps(payload, separators=(',', ':'), ensure_ascii=False).encode('utf-8')
+    part = b64u(raw)
+    sig = b64u(hmac.new(AUTH_SECRET.encode(), part.encode('utf-8'), hashlib.sha256).digest())
+    return part + '.' + sig
+
+
+def token_parse(token):
+    try:
+        part, sig = token.split('.', 1)
+        expect = b64u(hmac.new(AUTH_SECRET.encode(), part.encode('utf-8'), hashlib.sha256).digest())
+        if not hmac.compare_digest(sig, expect):
+            return None
+        payload = json.loads(unb64u(part).decode('utf-8'))
+        if int(payload.get('e', 0)) < int(time.time()):
+            return None
+        return payload
+    except Exception:
+        return None
+
+
+def load_users():
+    if os.path.isfile(USERS_FILE):
+        try:
+            obj = json.load(open(USERS_FILE, encoding='utf-8'))
+            if isinstance(obj, dict):
+                return obj
+        except Exception:
+            pass
+    return {}
+
+
+def save_users(users):
+    tmp = USERS_FILE + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(users, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, USERS_FILE)
+
+
+def seed_users():
+    """首次运行预置：清的现有进度绑定到 liaoqing/root；另建管理员账号。"""
+    users = load_users()
+    changed = False
+    if 'liaoqing' not in users:
+        users['liaoqing'] = {
+            'username': 'liaoqing', 'password': 'root', 'pass_hash': pw_hash('root'),
+            'role': 'user', 'uid': 'QQ0TGEHPO', 'nickname': '清',
+            'created': int(time.time() * 1000),
+        }
+        changed = True
+    if 'admin' not in users:
+        users['admin'] = {
+            'username': 'admin', 'password': 'admin123', 'pass_hash': pw_hash('admin123'),
+            'role': 'admin', 'uid': 'ADMINFX0001', 'nickname': '管理员',
+            'created': int(time.time() * 1000),
+        }
+        changed = True
+    if changed:
+        save_users(users)
+    return users
+
+
+seed_users()
+
+
+def auth_from_request():
+    header = request.headers.get('Authorization', '')
+    if header.startswith('Bearer '):
+        return token_parse(header[7:].strip())
+    # 兼容 query/body 传令牌（部分老浏览器 fetch 头受限时兜底）
+    token = request.values.get('token', '') if request.method == 'GET' else ''
+    if not token and request.is_json:
+        token = str((request.get_json(silent=True) or {}).get('token', ''))
+    return token_parse(token) if token else None
+
+
+def public_user(user):
+    return {'username': user['username'], 'role': user['role'],
+            'uid': user['uid'], 'nickname': user.get('nickname', user['username'])}
+
+
+def new_uid(users):
+    alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+    used = {u.get('uid') for u in users.values()}
+    while True:
+        uid = ''.join(secrets.choice(alphabet) for _ in range(10))
+        if uid not in used and not os.path.isfile(os.path.join(DATA_DIR, 'sync_' + uid + '.json')):
+            return uid
+
+
+@app.route('/api/auth/config')
+def api_auth_config():
+    return jsonify({'ok': True, 'auth': True})
+
+
+@app.route('/api/auth/login', methods=['POST', 'OPTIONS'])
+def api_auth_login():
+    if request.method == 'OPTIONS':
+        return Response(status=204)
+    p = request.get_json(silent=True) or {}
+    username = str(p.get('username', '')).strip()
+    password = str(p.get('password', ''))
+    user = load_users().get(username)
+    if not user or not pw_verify(password, user.get('pass_hash', '')):
+        return jsonify({'ok': False, 'error': '账号或密码错误'}), 401
+    return jsonify({'ok': True, 'token': token_make(user), 'user': public_user(user)})
+
+
+@app.route('/api/auth/register', methods=['POST', 'OPTIONS'])
+def api_auth_register():
+    if request.method == 'OPTIONS':
+        return Response(status=204)
+    p = request.get_json(silent=True) or {}
+    username = str(p.get('username', '')).strip()
+    password = str(p.get('password', ''))
+    if not USERNAME_RE.match(username):
+        return jsonify({'ok': False, 'error': '账号需 2-20 位字母、数字、下划线或中文'}), 400
+    if len(password) < 4:
+        return jsonify({'ok': False, 'error': '密码至少 4 位'}), 400
+    users = load_users()
+    if username in users:
+        return jsonify({'ok': False, 'error': '该账号已存在，请直接登录'}), 409
+    user = {
+        'username': username, 'password': password, 'pass_hash': pw_hash(password),
+        'role': 'user', 'uid': new_uid(users), 'nickname': username,
+        'created': int(time.time() * 1000),
+    }
+    users[username] = user
+    save_users(users)
+    return jsonify({'ok': True, 'token': token_make(user), 'user': public_user(user)})
+
+
+@app.route('/api/auth/me')
+def api_auth_me():
+    auth = auth_from_request()
+    if not auth:
+        return jsonify({'ok': False, 'error': '未登录或登录已过期'}), 401
+    user = load_users().get(auth.get('u', ''))
+    if not user:
+        return jsonify({'ok': False, 'error': '账号不存在'}), 401
+    return jsonify({'ok': True, 'user': public_user(user)})
+
+
+@app.route('/api/admin/users')
+def api_admin_users():
+    auth = auth_from_request()
+    if not auth or auth.get('r') != 'admin':
+        return jsonify({'ok': False, 'error': '需要管理员权限'}), 403
+    out = []
+    for name, user in load_users().items():
+        records = 0
+        try:
+            path = os.path.join(DATA_DIR, 'sync_' + user['uid'] + '.json')
+            obj = json.load(open(path, encoding='utf-8'))
+            raw = (obj.get('data') or {}).get('fx_log', '')
+            if isinstance(raw, str) and raw.startswith('b64:'):
+                raw = base64.b64decode(raw[4:]).decode('utf-8')
+            log = json.loads(raw or '{}') if isinstance(raw, str) else (raw or {})
+            if isinstance(log, dict):
+                records = sum(len(v) for v in log.values() if isinstance(v, list))
+        except Exception:
+            pass
+        out.append({
+            'username': name, 'password': user.get('password', ''),
+            'role': user.get('role', 'user'), 'uid': user.get('uid', ''),
+            'nickname': user.get('nickname', name), 'records': records,
+            'created': user.get('created', 0),
+        })
+    return jsonify({'ok': True, 'users': out})
+
+
 @app.route('/api/sync', methods=['GET', 'POST', 'OPTIONS'])
 def api_sync():
     if request.method == 'OPTIONS':
         return Response(status=204)
-    if request.method == 'GET':
-        uid = str(request.args.get('uid', '')).strip()
+    # 已登录：一律使用账号绑定的 uid，忽略请求里带的 uid，
+    # 这样即使别人知道恢复码也读不到/改不到别的账号进度，做到真正隔离。
+    auth = auth_from_request()
+    if auth and auth.get('uid'):
+        uid = str(auth['uid']).strip()
     else:
-        uid = str((request.get_json(silent=True) or {}).get('uid', '')).strip()
-    uid = SYNC_ALIAS.get(uid, uid)
+        if request.method == 'GET':
+            uid = str(request.args.get('uid', '')).strip()
+        else:
+            uid = str((request.get_json(silent=True) or {}).get('uid', '')).strip()
+        uid = SYNC_ALIAS.get(uid, uid)
     if not UID_RE.match(uid):
         return jsonify({'error': '恢复码不合法'}), 400
     path = os.path.join(DATA_DIR, 'sync_' + uid + '.json')
