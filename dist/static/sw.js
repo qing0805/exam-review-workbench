@@ -1,6 +1,6 @@
 /* 考试复习工作台 - Service Worker（离线可用 + 可安装到桌面） */
 const SC = '5MCIOOJZOB';
-const CACHE = 'qing-fx-v65';
+const CACHE = 'qing-fx-v66';
 const ASSETS = [
   './?sharecode='+SC, './index.html?sharecode='+SC,
   './manifest.json?sharecode='+SC,

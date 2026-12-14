@@ -924,7 +924,8 @@ def api_materials_list():
     out = []
     for mid, m in mats.items():
         out.append({
-            'id': mid, 'name': m.get('name', ''), 'text': m.get('text', ''),
+            'id': mid, 'name': m.get('name', ''), 'short': m.get('short', ''),
+            'text': m.get('text', ''),
             'chars': m.get('chars', len(m.get('text', ''))),
             'created': m.get('created', 0), 'updated': m.get('updated', 0),
             'source': m.get('source') or None,
@@ -942,9 +943,10 @@ def api_admin_material_save():
         return err
     p = request.get_json(silent=True) or {}
     name = str(p.get('name', '')).strip()
+    short = str(p.get('short', '')).strip()[:12]
     text = str(p.get('text', ''))
     if not name:
-        return jsonify({'ok': False, 'error': '请填写资料名称'}), 400
+        return jsonify({'ok': False, 'error': '请填写科目名称'}), 400
     if len(text) < 10:
         return jsonify({'ok': False, 'error': '资料正文至少 10 个字'}), 400
     mats = load_materials()
@@ -952,12 +954,13 @@ def api_admin_material_save():
     now = int(time.time() * 1000)
     if mid and mid in mats:
         mats[mid]['name'] = name
+        mats[mid]['short'] = short
         mats[mid]['text'] = text
         mats[mid]['chars'] = len(text)
         mats[mid]['updated'] = now
     else:
         mid = 'm_' + secrets.token_hex(6)
-        mats[mid] = {'name': name, 'text': text, 'chars': len(text),
+        mats[mid] = {'name': name, 'short': short, 'text': text, 'chars': len(text),
                      'author': auth.get('u', 'admin'), 'created': now, 'updated': now}
     save_materials(mats)
     return jsonify({'ok': True, 'id': mid})

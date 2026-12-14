@@ -6,12 +6,26 @@ const CN = ['一','二','三','四','五','六'];
 const DEFAULT_SUBJ = {s1:{name:'大数据采集与预处理技术A',short:'大数据采集',c:'c1'}, s2:{name:'Spark 大数据计算',short:'Spark',c:'c2'}, s3:{name:'神经网络与深度学习',short:'神经网络',c:'c3'}, s4:{name:'Python程序设计',short:'Python',c:'c4'}};
 // 科目注册表（含内置四科 + 用户自定义科），存 localStorage
 const LS_SUBJ='fx_subjects';
+/* 用户主动移除的内置科目：记下来后不再自动补回，随时可在「公共科目」里重新添加 */
+const LS_REMOVED_SUBJ='fx_removed_subj';
+function removedSubjList(){
+  const a=jget(LS_REMOVED_SUBJ,[]);
+  return Array.isArray(a)?a:[];
+}
+function markSubjRemoved(sid){ const a=removedSubjList(); if(a.indexOf(sid)<0){ a.push(sid); jset(LS_REMOVED_SUBJ,a); } }
+function unmarkSubjRemoved(sid){ const a=removedSubjList().filter(x=>x!==sid); jset(LS_REMOVED_SUBJ,a); }
 function getSubjects(){
+  const rm=removedSubjList();
   let s=jget(LS_SUBJ,null);
-  if(!s||typeof s!=='object'){ s=Object.assign({},DEFAULT_SUBJ); jset(LS_SUBJ,s); return s; }
-  // 内置科目自动补齐：老用户升级后 fx_subjects 里没有新内置科（如 s4 Python），补进来且不动自建科与已有数据
+  if(!s||typeof s!=='object'){
+    s={};
+    Object.keys(DEFAULT_SUBJ).forEach(sid=>{ if(rm.indexOf(sid)<0) s[sid]=Object.assign({},DEFAULT_SUBJ[sid]); });
+    jset(LS_SUBJ,s); return s;
+  }
+  // 内置科目自动补齐：老用户升级后 fx_subjects 里没有新内置科（如 s4 Python），补进来且不动自建科与已有数据；
+  // 但用户明确选过「不需要」的科目不再补回，否则永远删不掉。
   let changed=false;
-  Object.keys(DEFAULT_SUBJ).forEach(sid=>{ if(!(sid in s)){ s[sid]=Object.assign({},DEFAULT_SUBJ[sid]); changed=true; } });
+  Object.keys(DEFAULT_SUBJ).forEach(sid=>{ if(!(sid in s)&&rm.indexOf(sid)<0){ s[sid]=Object.assign({},DEFAULT_SUBJ[sid]); changed=true; } });
   if(changed) jset(LS_SUBJ,s);
   return s;
 }
@@ -2181,12 +2195,13 @@ function openSubjectMgr(){
     const ex=getExamCfg(sid);
     rows+='<div class="mgr-row"><div class="mgr-info"><b>'+esc(SUBJ[sid].name)+'</b><div class="mgr-sub">'+cnt+' 题 · '+(ex.examDate?'考期 '+esc(ex.examDate):'未设考试')+'</div></div>'+
       '<button class="btn btn-mini" onclick="openExamCfg()">考试</button>'+
-      (sid in BANK_SEED?'<span class="mgr-seed">内置</span>':'<button class="btn btn-mini danger" onclick="removeSubject(\''+sid+'\')">删除</button>')+'</div>';
+      (sid in BANK_SEED?'<span class="mgr-seed">内置</span>':'')+
+      '<button class="btn btn-mini danger" onclick="removeSubject(\''+sid+'\')">移除</button></div>';
   });
   box.innerHTML='<div class="modal-mask" onclick="if(event.target===this)closeMgr()"><div class="modal wide"><h3>⚙️ 科目管理</h3>'+
-    '<div class="modal-hint">当前 '+subjIds().length+' 科。添加新科目：填入名称并粘贴复习资料，系统自动生成配套练习题。</div>'+
+    '<div class="modal-hint">当前 '+subjIds().length+' 科。「我的科目」可以自己添加或从下面的公共科目里选；不需要的科目可随时移除。</div>'+
     '<div class="mgr-list">'+rows+'</div>'+
-    '<div class="mgr-add"><div class="mgr-add-title">＋ 添加新科目</div>'+
+    '<div class="mgr-add"><div class="mgr-add-title">＋ 添加我自己的科目</div>'+
       '<label>科目名称<input id="ns-name" type="text" placeholder="如：数据结构"></label>'+
       '<label>简短名称<input id="ns-short" type="text" placeholder="如：数据结构"></label>'+
       '<label>复习资料（上传文档 或 粘贴文本）'+
@@ -2194,13 +2209,13 @@ function openSubjectMgr(){
         '<button type="button" class="btn btn-ghost" style="width:100%;margin-top:5px" onclick="document.getElementById(\'doc-file\').click()">📄 上传文档（docx / pdf / txt / md）</button></span>'+
         '<span id="doc-hint" class="modal-hint" style="display:block;margin-top:5px">上传后自动解析文字，或直接在下方粘贴。</span>'+
         '<textarea id="ns-text" rows="6" placeholder="粘贴该科目的复习资料，如：概念定义、知识点、简答题要点、公式等。系统会自动解析并生成练习题。"></textarea></label>'+
-      '<div class="modal-hint">生成方式：按段落/换行拆分知识点 → 自动生成单选、填空、判断、简答四类题（含答案解析与出处，均来自你的资料）。</div>'+
+      '<div class="modal-hint">自己添加的科目只有你自己能看到。按段落/换行拆分知识点 → 自动生成单选、填空、判断、简答四类题（含答案解析与出处，均来自你的资料）。</div>'+
       '<button class="btn btn-primary" style="width:100%;margin-top:12px" onclick="addSubject()">✨ 添加科目并生成练习题</button></div>'+
     '<div style="margin-top:16px;padding:14px;background:var(--c1l);border-radius:12px">'+
       '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">'+
-        '<div style="font-size:13px;font-weight:800">📚 复习资料 · 选择要练的课程</div>'+
+        '<div style="font-size:13px;font-weight:800">📚 公共科目 · 管理员共享</div>'+
         '<button class="btn btn-mini" onclick="loadGlobalMaterialsForImport()">刷新</button></div>'+
-      '<div class="modal-hint" style="margin:6px 0 8px">只有点「需要」的课程才会按资料生成练习题；点「不需要」就不生成任何题目，也不占空间。</div>'+
+      '<div class="modal-hint" style="margin:6px 0 8px">管理员添加的科目都在这里。需要的点「需要」才会生成练习题；不需要的保持「＋ 需要」或点「不需要」移除，不占空间、不生成题目。</div>'+
       '<div id="global-mat-list" class="modal-hint" style="max-height:220px;overflow:auto">加载中…</div></div>'+
     '<div class="modal-btns"><button class="btn btn-ghost" onclick="closeMgr()">关闭</button></div></div></div>';
   box.style.display='block';
@@ -2214,40 +2229,66 @@ function matJoinedSid(id){
   const map=matMap(), sid=map[id];
   return (sid&&(sid in SUBJ))?sid:'';
 }
+var _userMats=[];
+/* 管理员共享的科目里，找出当前用户「已需要」的 sid：
+   1) 之前绑定过的映射；2) 同名科目已在「我的科目」里（含默认 4 科）也视为已需要 */
+function matSidOf(m){
+  const map=matMap();
+  if(map[m.id]&&(map[m.id] in SUBJ)) return map[m.id];
+  const hit=Object.keys(SUBJ).find(k=>SUBJ[k].name===m.name);
+  if(hit){ map[m.id]=hit; matSaveMap(map); return hit; }
+  return '';
+}
 function loadGlobalMaterialsForImport(){
   const el=document.getElementById('global-mat-list'); if(!el) return;
-  if(!AUTH_USER){ el.textContent='登录后可选择课程资料。'; return; }
+  if(!AUTH_USER){ el.textContent='登录后可选择科目。'; return; }
   adFetch('./api/materials').then(j=>{
-    if(!j||!j.ok||!j.materials){ el.textContent='资料库加载失败，请稍后重试'; return; }
-    if(!j.materials.length){ el.textContent='管理员还没有添加共享资料。'; return; }
+    if(!j||!j.ok||!j.materials){ el.textContent='公共科目加载失败，请稍后重试'; return; }
+    _userMats=j.materials;
+    if(!j.materials.length){ el.textContent='管理员还没有添加公共科目。'; return; }
     el.innerHTML=j.materials.map(m=>{
-      const sid=matJoinedSid(m.id);
+      const sid=matSidOf(m);
       const cnt=sid?(bankOf(sid).sections||[]).reduce((a,s)=>a+(s.questions||[]).length,0):0;
       return '<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)">'+
         '<div style="flex:1;min-width:0">'+
-          '<div style="font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">📄 '+esc(m.name)+'</div>'+
+          '<div style="font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">📘 '+esc(m.name)+'</div>'+
           '<div style="font-size:11px;color:#98a2b3;margin-top:2px">'+(m.chars||0)+' 字'+
-            (sid?' · 已生成 '+cnt+' 道题':' · 未生成练题')+'</div></div>'+
+            (sid?' · 已添加 · 共 '+cnt+' 道题':' · 未添加')+'</div></div>'+
         (sid
           ? '<button class="btn btn-mini" style="white-space:nowrap;background:#dcfce7;color:#15803d;border-color:#bbf7d0" onclick="matLeave(\''+esc(m.id)+'\')">✓ 需要 · 移除</button>'
           : '<button class="btn btn-mini" style="white-space:nowrap" onclick="matJoin(\''+esc(m.id)+'\')">＋ 需要</button>')+
         '</div>';
     }).join('');
-  }).catch(()=>{ el.textContent='资料库加载失败，请稍后重试'; });
+  }).catch(()=>{ el.textContent='公共科目加载失败，请稍后重试'; });
 }
+/* 用户点「需要」：已有同名科目直接绑定；之前移除过的内置科目直接恢复；否则按资料生成新科目 */
 function matJoin(id){
   adFetch('./api/materials').then(j=>{
     const m=(j&&j.materials||[]).find(x=>x.id===id);
-    if(!m){ adToast&&adToast('资料不存在，请刷新后重试'); return; }
+    if(!m){ adToast&&adToast('科目不存在，请刷新后重试'); return; }
     const map=matMap();
     const exist=Object.keys(SUBJ).find(k=>SUBJ[k].name===m.name);
-    if(exist){ map[id]=exist; matSaveMap(map); loadGlobalMaterialsForImport(); adToast&&adToast('「'+m.name+'」已在你的课程里'); return; }
+    if(exist){ map[id]=exist; matSaveMap(map); loadGlobalMaterialsForImport(); adToast&&adToast('「'+m.name+'」已在你的科目里'); return; }
+    // 之前选过「不需要」的内置科目：恢复原科目（题库是内置的，不必重新生成）
+    const seedSid=Object.keys(DEFAULT_SUBJ).find(k=>DEFAULT_SUBJ[k].name===m.name);
+    if(seedSid){
+      unmarkSubjRemoved(seedSid);
+      const subj=getSubjects();
+      subj[seedSid]=Object.assign({},DEFAULT_SUBJ[seedSid]);
+      saveSubjects(subj); refreshSUBJ();
+      map[id]=seedSid; matSaveMap(map);
+      buildSubjectDOM(); initState(); renderAllPanels();
+      loadGlobalMaterialsForImport();
+      const n=(bankOf(seedSid).sections||[]).reduce((a,s)=>a+(s.questions||[]).length,0);
+      adToast&&adToast('已添加「'+m.name+'」，共 '+n+' 道练习题');
+      return;
+    }
     if((m.text||'').length<20){ adToast&&adToast('这份资料内容太少，无法生成题目'); return; }
     const bank=autoGenBank(m.text,m.name);
     if(!bank||!bank.sections||!bank.sections.length){ adToast&&adToast('没能从资料里解析出知识点，请换一份资料'); return; }
     const sid=genId();
     const subj=getSubjects(), colors=['c1','c2','c3','c4'];
-    subj[sid]={name:m.name,short:(m.name||'').slice(0,6),c:colors[subjIds().length%4]};
+    subj[sid]={name:m.name,short:((m.short||m.name||'').slice(0,6)),c:colors[subjIds().length%4]};
     saveSubjects(subj); refreshSUBJ();
     jset('fx_bank_'+sid,bank);
     jset('fx_cfg_'+sid,bank.sections.map(s=>({type:s.type,name:s.name,count:s.questions.length,per:s.per})));
@@ -2256,23 +2297,33 @@ function matJoin(id){
     const n=bank.sections.reduce((a,s)=>a+s.questions.length,0);
     buildSubjectDOM(); initState(); renderAllPanels();
     loadGlobalMaterialsForImport();
-    adToast&&adToast('已加入「'+m.name+'」，生成 '+n+' 道练习题');
+    adToast&&adToast('已添加「'+m.name+'」，生成 '+n+' 道练习题');
   }).catch(()=>{ adToast&&adToast('网络异常，请稍后重试'); });
 }
-function matLeave(id){
-  const map=matMap(), sid=map[id];
-  if(!sid||!(sid in SUBJ)){ delete map[id]; matSaveMap(map); loadGlobalMaterialsForImport(); adToast&&adToast('已设为不需要，不会生成练习'); return; }
-  if(sid in BANK_SEED){ adToast&&adToast('内置科目不能移除'); return; }
-  const name=SUBJ[sid].name;
-  if(!confirm('不再练「'+name+'」？该课程的题库与做题记录会一起删除，之后可以重新加入。')) return;
-  delete map[id]; matSaveMap(map);
+/* 把某个科目从当前账号彻底移除（题库缓存、记录、错题一并清理，云端记录加墓碑） */
+function purgeSubject(sid){
   const subj=getSubjects(); delete subj[sid]; saveSubjects(subj); refreshSUBJ();
   ['fx_bank_','fx_cfg_','fx_review_','fx_cur_','fx_scope_','fx_sweep_','fx_origin_','fx_reinf_','fx_heat_scope_']
     .forEach(k=>localStorage.removeItem(k+sid));
   const log=jget(LS.log,{}); addTombstones((log[sid]||[]).map(r=>delTombKey(sid,r))); delete log[sid]; jset(LS.log,log);
   const w=jget(LS.wrong,{}); delete w[sid]; jset(LS.wrong,w);
-  buildSubjectDOM(); initState(); renderAllPanels(); loadGlobalMaterialsForImport();
-  adToast&&adToast('已移除「'+name+'」，不会再生成该课程的练习');
+  buildSubjectDOM(); initState(); renderAllPanels();
+}
+function matLeave(id){
+  const m=(_userMats||[]).find(x=>x.id===id)||{id:id,name:''};
+  const map=matMap();
+  const sid=matSidOf(m)||matMap()[id]||'';
+  if(!sid||!(sid in SUBJ)){
+    delete map[id]; matSaveMap(map); loadGlobalMaterialsForImport();
+    adToast&&adToast('已设为不需要，不会生成练习'); return;
+  }
+  const name=SUBJ[sid].name;
+  if(!confirm('不再练「'+name+'」？该科目的题库、做题记录会从你的账号移除，之后可在「公共科目」里重新添加。')) return;
+  delete map[id]; matSaveMap(map);
+  if(sid in BANK_SEED) markSubjRemoved(sid);   // 内置科目：记住「不需要」，不再自动补回
+  purgeSubject(sid);
+  loadGlobalMaterialsForImport();
+  adToast&&adToast('已移除「'+name+'」，不会再生成该科目的练习');
 }
 /* 兼容旧入口 */
 function importGlobalMaterial(id){ matJoin(id); }
@@ -2522,12 +2573,12 @@ function addSubject(){
   showView('subjects'); switchSubject(sid);
 }
 function removeSubject(sid){
-  if(!confirm('确定删除该科目及其题库、做题记录吗？')) return;
-  const subj=getSubjects(); delete subj[sid]; saveSubjects(subj); refreshSUBJ();
-  ['fx_bank_','fx_cfg_','fx_review_','fx_cur_'].forEach(k=>localStorage.removeItem(k+sid));
-  const log=jget(LS.log,{}); addTombstones((log[sid]||[]).map(r=>delTombKey(sid,r))); delete log[sid]; jset(LS.log,log);
-  const w=jget(LS.wrong,{}); delete w[sid]; jset(LS.wrong,w);
-  closeMgr(); buildSubjectDOM(); initState(); renderAllPanels(); showView('dash');
+  const name=(SUBJ[sid]||{}).name||'该科目';
+  if(!confirm('不再练「'+name+'」？该科目的题库与做题记录会从你的账号移除，之后可在「公共科目」里重新添加。')) return;
+  if(sid in BANK_SEED) markSubjRemoved(sid);   // 内置科目：记住「不需要」，刷新后不再自动补回
+  const map=matMap(); Object.keys(map).forEach(k=>{ if(map[k]===sid) delete map[k]; }); matSaveMap(map);
+  purgeSubject(sid);
+  closeMgr(); showView('dash');
 }
 
 function goExam(sid){ showView('subjects'); switchSubject(sid); switchTab(sid,sid+'-exam'); renderPaper(sid); window.scrollTo({top:0,behavior:'smooth'}); }
@@ -4109,7 +4160,7 @@ function b64dec(s){
   return new TextDecoder().decode(bytes);
 }
 const SYNC_SKIP=/^fx_(sync_|auth_)/;   // 同步元数据与登录态都不上云；未交卷的卷子也上云，做到一半另一台能接着看
-const SYNC_CORE=/^fx_(log|wrong|profile|config|daily|exams|board|mastery|origin_|pomo_|words_|level|sprint|mock|achv|prof_clean)/;
+const SYNC_CORE=/^fx_(log|wrong|profile|config|daily|exams|board|mastery|origin_|pomo_|words_|level|sprint|mock|achv|prof_clean|subjects|removed_subj|mat_map)/;
 function curSlim(v){
   // 卷子精简：去掉拍照原图（体积大）；已交卷的只留完成标记，避免另一台又冒出旧卷子
   try{
@@ -4213,8 +4264,9 @@ function pushSync(force, minimal){
 function pullSync(quiet){
   syncPullDone=false;
   fetch(syncApi(),{headers:syncHeaders()}).then(r=>r.json()).then(j=>{
-    // 云端确实没有这个码的数据 → 上传不会冲掉任何备份，且能让首次打开就完成一次备份。
-    if(!j||!j.ok||!j.found||!j.data){ syncPullDone=true; syncBlockPush=false; if(!quiet) pushSync(true); return; }
+    // 云端确实没有这个码的数据 → 上传不会冲掉任何备份。
+    // 即使 quiet（刚登录）也立刻推一次：这样新登录的账号马上把默认科目/资料选择同步上去，管理后台立刻能看到。
+    if(!j||!j.ok||!j.found||!j.data){ syncPullDone=true; syncBlockPush=false; pushSync(true); return; }
     try{ localStorage.setItem('fx_sync_cloud_ts',String(j.ts||0)); }catch(e){}
     const cloudHas=syncHasRecords(j.data['fx_log']);
     const localHas=syncHasRecords(localStorage.getItem('fx_log'));
@@ -4644,7 +4696,7 @@ function adRenderUsers(){
       '<button class="btn btn-mini danger" onclick="adDeleteUser(\''+esc(u.username)+'\')">删除</button>'+
       '</div></td></tr>';
   });
-  h+='</tbody></table><div style="font-size:11px;color:#9ca3af;margin-top:8px">共 '+list.length+' 个用户 · 每个账号进度独立 · 点账号名或「查看」可看详情，科目可收进资料库</div>';
+  h+='</tbody></table><div style="font-size:11px;color:#9ca3af;margin-top:8px">共 '+list.length+' 个用户 · 每个账号进度独立 · 点账号名或「查看」可看详情，科目可收进公共科目</div>';
   box.innerHTML=h;
 }
 function adCloseModal(){ const b=document.getElementById('ad-modal'); if(b) b.style.display='none'; }
@@ -4659,7 +4711,7 @@ function adFmtTime(ms,empty){
   if(new Date(now).getFullYear()===d.getFullYear()) return (d.getMonth()+1)+'-'+p(d.getDate())+' '+hm;
   return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());
 }
-/* 账号详情：基本信息 + 已有科目（可逐门收进资料库）+ 重置/删除入口 */
+/* 账号详情：基本信息 + 已有科目（可逐门收进公共科目）+ 重置/删除入口 */
 function adUserDetail(username){
   const box=document.getElementById('ad-modal'); if(!box) return;
   const u=(_adUsers||[]).find(x=>x.username===username);
@@ -4682,36 +4734,36 @@ function adUserDetail(username){
     if(!j||!j.ok){ el.textContent=(j&&j.error)||'加载失败'; return; }
     const subs=j.subjects||[];
     if(!subs.length){ el.innerHTML='这个账号还没有添加科目。'; return; }
-    el.innerHTML='<table class="ad-table"><thead><tr><th>科目</th><th>题库</th><th>已做</th><th>正确率</th><th>可导出</th><th>资料库</th></tr></thead><tbody>'+
+    el.innerHTML='<table class="ad-table"><thead><tr><th>科目</th><th>题库</th><th>已做</th><th>正确率</th><th>可导出</th><th>公共科目</th></tr></thead><tbody>'+
       subs.map(s=>'<tr><td><span class="u-name">'+esc(s.name)+'</span></td>'+
         '<td>'+(s.bank||0)+' 题</td><td>'+(s.done||0)+' 题</td><td>'+(s.acc||0)+'%</td>'+
         '<td>'+(s.qcount||0)+' 题</td>'+
         '<td>'+(s.inLibrary?'<span class="ad-role admin">已收录</span>'
-          :'<button class="btn btn-mini" onclick="adImportSubject(\''+esc(username)+'\',\''+esc(s.sid)+'\',true)">收进资料库</button>')+'</td></tr>').join('')+
+          :'<button class="btn btn-mini" onclick="adImportSubject(\''+esc(username)+'\',\''+esc(s.sid)+'\',true)">收进公共科目</button>')+'</td></tr>').join('')+
       '</tbody></table>'+
-      '<div style="margin-top:8px"><button class="btn btn-mini" onclick="adImportUserSubjects(\''+esc(username)+'\',true)">全部收进资料库</button></div>';
+      '<div style="margin-top:8px"><button class="btn btn-mini" onclick="adImportUserSubjects(\''+esc(username)+'\',true)">全部收进公共科目</button></div>';
   }).catch(()=>{ const el=document.getElementById('ad-detail-sub'); if(el) el.textContent='网络异常，请稍后重试'; });
 }
-/* 管理员查看某个账号「已经有的科目」，并可把课程内容收进资料库 */
+/* 管理员查看某个账号「已经有的科目」，并可把课程内容收进公共科目 */
 function adUserSubjects(username){
   const box=document.getElementById('ad-modal'); if(!box) return;
   box.innerHTML='<div class="modal-mask" onclick="if(event.target===this)adCloseModal()"><div class="modal wide"><h3>📚 '+esc(username)+' 已有的科目</h3>'+
     '<div id="ad-sub-body" class="modal-hint">加载中…</div>'+
     '<div class="modal-btns"><button class="btn btn-ghost" onclick="adCloseModal()">关闭</button>'+
-    '<button class="btn btn-primary" onclick="adImportUserSubjects(\''+esc(username)+'\',true)">全部收进资料库</button></div></div></div>';
+    '<button class="btn btn-primary" onclick="adImportUserSubjects(\''+esc(username)+'\',true)">全部收进公共科目</button></div></div></div>';
   box.style.display='block';
   adFetch('./api/admin/user/subjects?username='+encodeURIComponent(username)).then(j=>{
     const el=document.getElementById('ad-sub-body'); if(!el) return;
     if(!j||!j.ok){ el.textContent=(j&&j.error)||'加载失败'; return; }
     const subs=j.subjects||[];
     if(!subs.length){ el.textContent='这个账号还没有添加科目。'; return; }
-    el.innerHTML='<table class="ad-table"><thead><tr><th>科目</th><th>题库</th><th>已做</th><th>正确率</th><th>可导出题目</th><th>资料库</th></tr></thead><tbody>'+
+    el.innerHTML='<table class="ad-table"><thead><tr><th>科目</th><th>题库</th><th>已做</th><th>正确率</th><th>可导出题目</th><th>公共科目</th></tr></thead><tbody>'+
       subs.map(s=>'<tr><td><span class="u-name">'+esc(s.name)+'</span></td>'+
         '<td>'+(s.bank||0)+' 题</td><td>'+(s.done||0)+' 题</td><td>'+(s.acc||0)+'%</td>'+
         '<td>'+(s.qcount||0)+' 题</td>'+
         '<td>'+(s.inLibrary?'<span class="ad-role admin">已收录</span>'
-          :'<button class="btn btn-mini" onclick="adImportSubject(\''+esc(username)+'\',\''+esc(s.sid)+'\')">收进资料库</button>')+'</td></tr>').join('')+
-      '</tbody></table><div style="font-size:11px;color:#9ca3af;margin-top:8px">收进资料库后，其他用户可在「科目管理 → 复习资料」里选择「需要」这门课再练题。</div>';
+          :'<button class="btn btn-mini" onclick="adImportSubject(\''+esc(username)+'\',\''+esc(s.sid)+'\')">收进公共科目</button>')+'</td></tr>').join('')+
+      '</tbody></table><div style="font-size:11px;color:#9ca3af;margin-top:8px">收进公共科目后，其他用户可在「科目管理 → 复习资料」里选择「需要」这门课再练题。</div>';
   }).catch(()=>{ const el=document.getElementById('ad-sub-body'); if(el) el.textContent='网络异常，请稍后重试'; });
 }
 function adImportSubject(username,sid,detail){
@@ -4719,7 +4771,7 @@ function adImportSubject(username,sid,detail){
   adFetch('./api/admin/import-subject',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:username,sid:sid})})
     .then(j=>{
       if(!j||!j.ok){ adToast((j&&j.error)||'导入失败'); return; }
-      adToast('已收进资料库：'+j.material.name+'（'+j.material.questions+' 题）');
+      adToast('已收进公共科目：'+j.material.name+'（'+j.material.questions+' 题）');
       adLoadMaterials(); adLoadUsers();
       if(detail) adUserDetail(username); else adUserSubjects(username);
     }).catch(()=>adToast('网络异常，导入失败'));
@@ -4730,7 +4782,7 @@ function adImportUserSubjects(username,refresh){
     .then(j=>{
       if(!j||!j.ok){ adToast((j&&j.error)||'导入失败'); return; }
       const n=(j.imported||[]).length;
-      adToast(n?('已收进资料库 '+n+' 门课程'):'没有可导入的科目');
+      adToast(n?('已收进公共科目 '+n+' 门课程'):'没有可导入的科目');
       adLoadMaterials(); adLoadUsers();
       if(refresh) adUserSubjects(username);
     }).catch(()=>adToast('网络异常，导入失败'));
@@ -4745,12 +4797,12 @@ function adImportFromUsers(){
     subs.forEach(s=>{
       rows.push('<tr><td><span class="u-name">'+esc(u.username)+'</span></td><td>'+esc(s.name)+'</td>'+
         '<td>'+(s.bank||0)+' 题</td><td>'+(s.done||0)+' 题</td><td>'+(s.acc||0)+'%</td>'+
-        '<td><button class="btn btn-mini" onclick="adImportSubject(\''+esc(u.username)+'\',\''+esc(s.sid)+'\')">收进资料库</button></td></tr>');
+        '<td><button class="btn btn-mini" onclick="adImportSubject(\''+esc(u.username)+'\',\''+esc(s.sid)+'\')">收进公共科目</button></td></tr>');
     });
   });
-  box.innerHTML='<div class="modal-mask" onclick="if(event.target===this)adCloseModal()"><div class="modal wide"><h3>⤓ 从用户账号导入已有课程</h3>'+
+  box.innerHTML='<div class="modal-mask" onclick="if(event.target===this)adCloseModal()"><div class="modal wide"><h3>⤓ 从用户账号导入已有科目</h3>'+
     (rows.length
-      ? '<div class="modal-hint" style="margin-bottom:8px">这些是各账号里已经在练的课程，收进资料库后所有用户都能选择是否需要。</div>'+
+      ? '<div class="modal-hint" style="margin-bottom:8px">这些是各账号里已经在练的科目，收进公共科目后所有用户都能选择是否需要。</div>'+
         '<table class="ad-table"><thead><tr><th>账号</th><th>科目</th><th>题库</th><th>已做</th><th>正确率</th><th>操作</th></tr></thead><tbody>'+rows.join('')+'</tbody></table>'
       : '<div class="modal-hint">还没有任何账号添加过科目。</div>')+
     '<div class="modal-btns"><button class="btn btn-ghost" onclick="adCloseModal()">关闭</button></div></div></div>';
@@ -4822,17 +4874,17 @@ function adRenderMaterials(){
   const q=((document.getElementById('ad-mat-search')||{}).value||'').trim().toLowerCase();
   const list=_adMats.filter(m=>!q||(m.name||'').toLowerCase().indexOf(q)>=0);
   if(!list.length){
-    box.innerHTML='<div class="ad-empty">'+(q?'没有匹配的资料':'还没有资料，点右上角「添加资料」或「从账号导入」')+'</div>';
+    box.innerHTML='<div class="ad-empty">'+(q?'没有匹配的科目':'还没有公共科目，点右上角「添加科目」或「从账号导入」')+'</div>';
     return;
   }
-  let h='<table class="ad-table"><thead><tr><th>资料名称</th><th>内容量</th><th>更新时间</th><th>操作</th></tr></thead><tbody>';
+  let h='<table class="ad-table"><thead><tr><th>科目名称</th><th>内容量</th><th>更新时间</th><th>操作</th></tr></thead><tbody>';
   list.forEach(m=>{
     const preview=String(m.text||'').replace(/\s+/g,' ').slice(0,60);
     const qn=(m.source&&m.source.questions)||0;
     const src=(m.source&&m.source.username)
       ? '<div class="ad-src">👤 来自 '+esc(m.source.username)+' 的课程</div>'
       : '';
-    h+='<tr><td><span class="u-name">'+esc(m.name)+'</span>'+src+'<div class="ad-mat-text">'+esc(preview)+'…</div></td>'+
+    h+='<tr><td><span class="u-name">'+esc(m.name)+'</span>'+(m.short?'<span class="ad-src" style="margin-left:6px">简称 '+esc(m.short)+'</span>':'')+src+'<div class="ad-mat-text">'+esc(preview)+'…</div></td>'+
       '<td>'+(m.chars||0)+' 字'+(qn?'<div style="font-size:11px;color:#98a2b3">'+qn+' 题</div>':'')+'</td>'+
       '<td style="font-size:12px;color:#6b7280;white-space:nowrap">'+adFmtTime(m.updated||m.created,'—')+'</td>'+
       '<td><div class="ad-acts">'+
@@ -4842,7 +4894,7 @@ function adRenderMaterials(){
       '<button class="btn btn-mini danger" onclick="adDeleteMaterial(\''+esc(m.id)+'\')">删除</button>'+
       '</div></td></tr>';
   });
-  h+='</tbody></table><div style="font-size:11px;color:#9ca3af;margin-top:8px">共 '+list.length+' 份资料 · 所有用户可在科目管理中导入 · 「复制」可基于旧资料快速建新资料</div>';
+  h+='</tbody></table><div style="font-size:11px;color:#9ca3af;margin-top:8px">共 '+list.length+' 个公共科目 · 所有用户可在「科目管理」里按需添加或移除 · 「复制」可基于旧科目快速建新科目</div>';
   box.innerHTML=h;
 }
 function adViewMaterial(id){
@@ -4853,15 +4905,17 @@ function adViewMaterial(id){
     '<div class="modal-btns"><button class="btn btn-primary" onclick="adCloseModal()">关闭</button></div></div></div>';
   box.style.display='block';
 }
-function adEditMaterial(id,draftName,draftText){
+function adEditMaterial(id,draftName,draftText,draftShort){
   const m=id?_adMats.find(x=>x.id===id):null;
   const nm=m?m.name:(draftName||'');
   const tx=m?m.text:(draftText||'');
+  const sh=m?(m.short||''):(draftShort||'');
   const isDraft=!m&&!!(draftName||draftText);
   const box=document.getElementById('ad-modal'); if(!box) return;
-  box.innerHTML='<div class="modal-mask" onclick="if(event.target===this)adCloseModal()"><div class="modal wide"><h3>'+(m?'✏️ 编辑资料':(isDraft?'📋 复制为新资料':'＋ 添加资料'))+'</h3>'+
-    '<label class="ad-field">资料名称<input id="ad-m-name" value="'+esc(nm)+'" placeholder="如：数据结构期末复习提纲"></label>'+
-    '<label class="ad-field">资料正文<textarea id="ad-m-text" placeholder="粘贴复习资料文本，用户导入后系统会自动生成练习题">'+esc(tx)+'</textarea></label>'+
+  box.innerHTML='<div class="modal-mask" onclick="if(event.target===this)adCloseModal()"><div class="modal wide"><h3>'+(m?'✏️ 编辑科目':(isDraft?'📋 复制为新科目':'＋ 添加科目'))+'</h3>'+
+    '<label class="ad-field">科目名称<input id="ad-m-name" value="'+esc(nm)+'" placeholder="如：数据结构"></label>'+
+    '<label class="ad-field">简称（可选，显示在用户科目标签上，最多 6 字）<input id="ad-m-short" value="'+esc(sh)+'" placeholder="如：数据结构"></label>'+
+    '<label class="ad-field">资料正文（用户选择「需要」后据此自动生成练习题）<textarea id="ad-m-text" placeholder="粘贴该科目的复习资料文本，至少 10 个字">'+esc(tx)+'</textarea></label>'+
     '<div class="ad-hint">也可上传文档解析：'+
       '<input type="file" id="ad-m-file" accept=".docx,.pdf,.txt,.md" style="display:inline-block;margin:6px 0" onchange="adParseDoc(event)">'+
       '<span id="ad-m-doc-hint"></span></div>'+
@@ -4871,7 +4925,7 @@ function adEditMaterial(id,draftName,draftText){
 }
 function adDuplicateMaterial(id){
   const m=_adMats.find(x=>x.id===id); if(!m){ adToast('资料不存在'); return; }
-  adEditMaterial(null,m.name+'（副本）',m.text);
+  adEditMaterial(null,m.name+'（副本）',m.text,m.short||'');
 }
 function adParseDoc(ev){
   const file=ev.target.files&&ev.target.files[0]; if(!file) return;
@@ -4888,20 +4942,21 @@ function adParseDoc(ev){
 }
 function adSaveMaterial(id){
   const name=(document.getElementById('ad-m-name')||{}).value||'';
+  const short=(document.getElementById('ad-m-short')||{}).value||'';
   const text=(document.getElementById('ad-m-text')||{}).value||'';
-  const payload={name:name,text:text}; if(id) payload.id=id;
+  const payload={name:name,short:short,text:text}; if(id) payload.id=id;
   adFetch('./api/admin/materials',{method:'POST',headers:syncHeaders({'Content-Type':'application/json'}),body:JSON.stringify(payload)})
     .then(j=>{
       if(!j||!j.ok){ adToast((j&&j.error)||'保存失败'); return; }
       adCloseModal();
-      adToast(id?'已保存':'已添加资料');
+      adToast(id?'已保存':'已添加科目');
       const s=document.getElementById('ad-mat-search'); if(s) s.value='';
       adLoadMaterials();
     })
     .catch(()=>adToast('网络异常'));
 }
 function adDeleteMaterial(id){
-  if(!confirm('确定删除这份资料吗？用户将无法再导入它。')) return;
+  if(!confirm('确定删除这个公共科目吗？所有用户将无法再添加它。')) return;
   adFetch('./api/admin/materials/delete',{method:'POST',headers:syncHeaders({'Content-Type':'application/json'}),body:JSON.stringify({id:id})})
     .then(j=>{
       if(!j||!j.ok){ adToast((j&&j.error)||'删除失败'); return; }

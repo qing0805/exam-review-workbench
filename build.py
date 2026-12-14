@@ -1057,7 +1057,7 @@ body += '''<div id="admin-app">
   </div>
   <div class="ad-tabs">
     <button class="ad-tab active" data-ad="users" onclick="adSwitch('users')">👥 用户管理</button>
-    <button class="ad-tab" data-ad="materials" onclick="adSwitch('materials')">📚 复习资料</button>
+    <button class="ad-tab" data-ad="materials" onclick="adSwitch('materials')">📚 公共科目</button>
   </div>
   <div class="ad-wrap">
     <div class="ad-page on" id="ad-users">
@@ -1072,13 +1072,13 @@ body += '''<div id="admin-app">
     </div>
     <div class="ad-page" id="ad-materials">
       <div class="ad-card">
-        <h3>📚 全局复习资料库</h3>
+        <h3>📚 公共科目</h3>
         <div class="ad-toolbar">
-          <input class="ad-search" id="ad-mat-search" placeholder="搜索资料名称" oninput="adRenderMaterials()">
+          <input class="ad-search" id="ad-mat-search" placeholder="搜索科目名称" oninput="adRenderMaterials()">
           <button class="btn btn-ghost" onclick="adImportFromUsers()" style="flex:none">⤓ 从账号导入</button>
-          <button class="btn btn-primary" onclick="adEditMaterial()" style="flex:none">＋ 添加资料</button>
+          <button class="btn btn-primary" onclick="adEditMaterial()" style="flex:none">＋ 添加科目</button>
         </div>
-        <div class="ad-hint">资料会共享给所有用户：他们在「科目管理」里对每份资料选「需要」才会生成题目，选「不需要」就不生成。上面「从账号导入」可以把某个账号已经在练的课程直接收进来。</div>
+        <div class="ad-hint">这里添加的科目会出现在所有用户的「科目管理 → 公共科目」里，用户选「需要」才生成练习题，选「不需要」就不生成、可随时移除；用户自己也能添加自己的科目。上面「从账号导入」可以把某个账号已经在练的课程直接收进来。</div>
         <div id="ad-mat-list"><div class="ad-empty">加载中…</div></div>
       </div>
     </div>
