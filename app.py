@@ -349,6 +349,36 @@ def seed_users():
 seed_users()
 
 
+# ---------- 管理员维护的全局复习资料库（所有用户可读取、导入生成科目） ----------
+MATERIALS_FILE = os.path.join(DATA_DIR, 'materials.json')
+
+
+def load_materials():
+    if os.path.isfile(MATERIALS_FILE):
+        try:
+            obj = json.load(open(MATERIALS_FILE, encoding='utf-8'))
+            if isinstance(obj, dict):
+                return obj
+        except Exception:
+            pass
+    return {}
+
+
+def save_materials(mats):
+    tmp = MATERIALS_FILE + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(mats, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, MATERIALS_FILE)
+
+
+def require_admin():
+    """返回 (auth, None) 表示管理员；(None, Response) 表示拒绝。"""
+    auth = auth_from_request()
+    if not auth or auth.get('r') != 'admin':
+        return None, (jsonify({'ok': False, 'error': '需要管理员权限'}), 403)
+    return auth, None
+
+
 def auth_from_request():
     header = request.headers.get('Authorization', '')
     if header.startswith('Bearer '):
@@ -453,6 +483,165 @@ def api_admin_users():
             'created': user.get('created', 0),
         })
     return jsonify({'ok': True, 'users': out})
+
+
+@app.route('/api/admin/user/add', methods=['POST', 'OPTIONS'])
+def api_admin_user_add():
+    if request.method == 'OPTIONS':
+        return Response(status=204)
+    _, err = require_admin()
+    if err:
+        return err
+    p = request.get_json(silent=True) or {}
+    username = str(p.get('username', '')).strip()
+    password = str(p.get('password', ''))
+    role = 'admin' if p.get('role') == 'admin' else 'user'
+    nickname = str(p.get('nickname', '')).strip() or username
+    if not USERNAME_RE.match(username):
+        return jsonify({'ok': False, 'error': '账号需 2-20 位字母、数字、下划线或中文'}), 400
+    if len(password) < 4:
+        return jsonify({'ok': False, 'error': '密码至少 4 位'}), 400
+    users = load_users()
+    if username in users:
+        return jsonify({'ok': False, 'error': '该账号已存在'}), 409
+    users[username] = {
+        'username': username, 'password': password, 'pass_hash': pw_hash(password),
+        'role': role, 'uid': new_uid(users), 'nickname': nickname,
+        'created': int(time.time() * 1000),
+    }
+    save_users(users)
+    return jsonify({'ok': True, 'user': public_user(users[username])})
+
+
+@app.route('/api/admin/user/update', methods=['POST', 'OPTIONS'])
+def api_admin_user_update():
+    if request.method == 'OPTIONS':
+        return Response(status=204)
+    _, err = require_admin()
+    if err:
+        return err
+    p = request.get_json(silent=True) or {}
+    username = str(p.get('username', '')).strip()
+    users = load_users()
+    if username not in users:
+        return jsonify({'ok': False, 'error': '账号不存在'}), 404
+    u = users[username]
+    if 'password' in p and str(p.get('password') or ''):
+        pw = str(p.get('password'))
+        if len(pw) < 4:
+            return jsonify({'ok': False, 'error': '密码至少 4 位'}), 400
+        u['password'] = pw
+        u['pass_hash'] = pw_hash(pw)
+    if 'nickname' in p:
+        u['nickname'] = str(p.get('nickname') or u['username']).strip() or u['username']
+    if 'role' in p:
+        # 不允许把最后一个管理员降级，避免无人可管理
+        new_role = 'admin' if p.get('role') == 'admin' else 'user'
+        if u.get('role') == 'admin' and new_role != 'admin':
+            admins = [n for n, x in users.items() if x.get('role') == 'admin']
+            if len(admins) <= 1:
+                return jsonify({'ok': False, 'error': '至少要保留一个管理员'}), 400
+        u['role'] = new_role
+    save_users(users)
+    return jsonify({'ok': True, 'user': public_user(u)})
+
+
+@app.route('/api/admin/user/delete', methods=['POST', 'OPTIONS'])
+def api_admin_user_delete():
+    if request.method == 'OPTIONS':
+        return Response(status=204)
+    auth, err = require_admin()
+    if err:
+        return err
+    p = request.get_json(silent=True) or {}
+    username = str(p.get('username', '')).strip()
+    users = load_users()
+    if username not in users:
+        return jsonify({'ok': False, 'error': '账号不存在'}), 404
+    if username == auth.get('u'):
+        return jsonify({'ok': False, 'error': '不能删除当前登录的管理员自己'}), 400
+    u = users[username]
+    if u.get('role') == 'admin':
+        admins = [n for n, x in users.items() if x.get('role') == 'admin']
+        if len(admins) <= 1:
+            return jsonify({'ok': False, 'error': '至少要保留一个管理员'}), 400
+    uid = u.get('uid', '')
+    del users[username]
+    save_users(users)
+    # 连带删除该账号的云端进度与别名
+    for fn in ['sync_' + uid + '.json']:
+        try:
+            path = os.path.join(DATA_DIR, fn)
+            if os.path.isfile(path):
+                os.remove(path)
+        except Exception:
+            pass
+    return jsonify({'ok': True})
+
+
+@app.route('/api/materials', methods=['GET'])
+def api_materials_list():
+    """任何登录用户都能读取全局资料库（含正文），用于导入生成科目。"""
+    auth = auth_from_request()
+    if not auth:
+        return jsonify({'ok': False, 'error': '未登录'}), 401
+    mats = load_materials()
+    out = []
+    for mid, m in mats.items():
+        out.append({
+            'id': mid, 'name': m.get('name', ''), 'text': m.get('text', ''),
+            'chars': m.get('chars', len(m.get('text', ''))),
+            'created': m.get('created', 0), 'updated': m.get('updated', 0),
+        })
+    out.sort(key=lambda x: x.get('updated', 0), reverse=True)
+    return jsonify({'ok': True, 'materials': out})
+
+
+@app.route('/api/admin/materials', methods=['POST', 'OPTIONS'])
+def api_admin_material_save():
+    if request.method == 'OPTIONS':
+        return Response(status=204)
+    auth, err = require_admin()
+    if err:
+        return err
+    p = request.get_json(silent=True) or {}
+    name = str(p.get('name', '')).strip()
+    text = str(p.get('text', ''))
+    if not name:
+        return jsonify({'ok': False, 'error': '请填写资料名称'}), 400
+    if len(text) < 10:
+        return jsonify({'ok': False, 'error': '资料正文至少 10 个字'}), 400
+    mats = load_materials()
+    mid = str(p.get('id', '')).strip()
+    now = int(time.time() * 1000)
+    if mid and mid in mats:
+        mats[mid]['name'] = name
+        mats[mid]['text'] = text
+        mats[mid]['chars'] = len(text)
+        mats[mid]['updated'] = now
+    else:
+        mid = 'm_' + secrets.token_hex(6)
+        mats[mid] = {'name': name, 'text': text, 'chars': len(text),
+                     'author': auth.get('u', 'admin'), 'created': now, 'updated': now}
+    save_materials(mats)
+    return jsonify({'ok': True, 'id': mid})
+
+
+@app.route('/api/admin/materials/delete', methods=['POST', 'OPTIONS'])
+def api_admin_material_delete():
+    if request.method == 'OPTIONS':
+        return Response(status=204)
+    _, err = require_admin()
+    if err:
+        return err
+    p = request.get_json(silent=True) or {}
+    mid = str(p.get('id', '')).strip()
+    mats = load_materials()
+    if mid not in mats:
+        return jsonify({'ok': False, 'error': '资料不存在'}), 404
+    del mats[mid]
+    save_materials(mats)
+    return jsonify({'ok': True})
 
 
 @app.route('/api/sync', methods=['GET', 'POST', 'OPTIONS'])

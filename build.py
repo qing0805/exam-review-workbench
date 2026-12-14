@@ -96,6 +96,30 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Micr
 .app{position:relative;max-width:520px;min-height:100vh;margin:0 auto;background:var(--bg);
   box-shadow:0 0 40px rgba(31,39,51,.12);padding-bottom:78px;overflow:hidden}
 @media(max-width:560px){.app{box-shadow:none;max-width:100%}}
+/* 电脑端适配：宽屏放宽容器、内容多列，顶栏与导航横向铺开 */
+@media(min-width:900px){
+  body{background:#eef1f7}
+  .app{max-width:960px;border-radius:20px;margin:18px auto;padding-bottom:24px;overflow:visible}
+  .topbar{border-radius:20px 20px 0 0;padding:18px 28px}
+  .tb-title{font-size:23px}
+  .view{padding:24px 28px 30px}
+  .pg-head h2{font-size:22px}
+  .dash-cards{grid-template-columns:repeat(4,1fr);gap:16px}
+  .dc-num{font-size:34px}
+  .grid2{grid-template-columns:1fr 1fr;gap:16px}
+  .card{padding:20px;border-radius:18px}
+  .chart-card{min-height:260px}
+  /* 桌面端底部导航改成顶部居中横条 */
+  .tabbar{position:sticky;top:0;bottom:auto;left:auto;transform:none;max-width:960px;width:100%;
+    border-radius:0 0 16px 16px;border-top:none;border-bottom:1px solid var(--line);
+    padding:10px 4px;box-shadow:0 3px 16px rgba(31,39,51,.06);z-index:25}
+  .tabbar-item{flex-direction:row;gap:8px;padding:10px 0;font-size:14px}
+  .tabbar-item .ti-ico{font-size:18px}
+}
+@media(min-width:620px) and (max-width:899px){
+  .app{max-width:100%;border-radius:0;overflow:visible}
+  .dash-cards{grid-template-columns:repeat(4,1fr)}
+}
 
 /* 顶栏 */
 .topbar{position:sticky;top:0;z-index:30;background:linear-gradient(120deg,#4f46e5,#6d5ce7 55%,#7c3aed);
@@ -1009,6 +1033,43 @@ body += tab_html
 body += '<div id="cfg-modal" style="display:none"></div>'
 body += '<div id="mgr-modal" style="display:none"></div>'
 body += '</div><!-- /app -->'
+
+# 管理员独立后台：登录后 role=admin 时显示，完全不渲染用户的刷题视图
+body += '''<div id="admin-app">
+  <div class="ad-top">
+    <div class="ad-brand"><span class="ad-shield">🛡️</span><span>考试复习 · 管理后台</span></div>
+    <div class="ad-who"><span id="ad-who-name">管理员</span><button class="ad-logout" onclick="authLogout()">退出登录</button></div>
+  </div>
+  <div class="ad-tabs">
+    <button class="ad-tab active" data-ad="users" onclick="adSwitch('users')">👥 用户管理</button>
+    <button class="ad-tab" data-ad="materials" onclick="adSwitch('materials')">📚 复习资料</button>
+  </div>
+  <div class="ad-wrap">
+    <div class="ad-page on" id="ad-users">
+      <div class="ad-card">
+        <h3>👥 全部用户</h3>
+        <div class="ad-toolbar">
+          <input class="ad-search" id="ad-user-search" placeholder="搜索账号 / 昵称" oninput="adRenderUsers()">
+          <button class="btn btn-primary" onclick="adEditUser()" style="flex:none">＋ 添加用户</button>
+        </div>
+        <div id="ad-user-list"><div class="ad-empty">加载中…</div></div>
+      </div>
+    </div>
+    <div class="ad-page" id="ad-materials">
+      <div class="ad-card">
+        <h3>📚 全局复习资料库</h3>
+        <div class="ad-toolbar">
+          <input class="ad-search" id="ad-mat-search" placeholder="搜索资料名称" oninput="adRenderMaterials()">
+          <button class="btn btn-primary" onclick="adEditMaterial()" style="flex:none">＋ 添加资料</button>
+        </div>
+        <div class="ad-hint">这里的资料会共享给所有用户：他们在「科目管理」里可一键导入并自动生成练习题。</div>
+        <div id="ad-mat-list"><div class="ad-empty">加载中…</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="ad-modal" style="display:none"></div>
+<div class="ad-toast" id="ad-toast"></div>'''
 body += '<script>\n'+js+'\n</script>\n'
 # 注册 Service Worker（PWA 可安装 + 离线）
 body += """<script>
@@ -1040,6 +1101,65 @@ CSS += """
 .auth-public-tag{background:#4f46e5;color:#fff;border-radius:6px;padding:2px 7px;font-size:11px;font-weight:800}
 .auth-public-go{margin-left:auto;color:#6366f1;font-size:11px;white-space:nowrap}
 .auth-chip{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.38);color:#fff;border-radius:20px;padding:5px 10px;font-size:12px;cursor:pointer;white-space:nowrap;max-width:130px;overflow:hidden;text-overflow:ellipsis}
+
+/* ===== 管理员独立后台（不加载用户界面） ===== */
+#admin-app{display:none;min-height:100vh;background:#f2f4f9;padding-bottom:40px}
+.ad-top{background:linear-gradient(120deg,#0f172a,#334155 60%,#475569);color:#fff;padding:16px 20px;
+  display:flex;align-items:center;justify-content:space-between;gap:12px;position:sticky;top:0;z-index:20;box-shadow:0 4px 18px rgba(15,23,42,.25)}
+.ad-top .ad-brand{font-size:18px;font-weight:800;display:flex;align-items:center;gap:9px}
+.ad-top .ad-brand .ad-shield{width:34px;height:34px;border-radius:10px;background:rgba(255,255,255,.16);display:flex;align-items:center;justify-content:center;font-size:19px}
+.ad-top .ad-who{font-size:12px;opacity:.9;display:flex;align-items:center;gap:10px}
+.ad-top .ad-logout{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);color:#fff;
+  border-radius:9px;padding:6px 12px;font-size:12px;cursor:pointer;font-weight:700}
+.ad-top .ad-logout:active{transform:scale(.96)}
+.ad-tabs{display:flex;gap:6px;background:#e9ecf3;padding:10px 14px 0;position:sticky;top:66px;z-index:19}
+.ad-tab{flex:1;border:none;background:none;padding:11px 6px;border-radius:11px 11px 0 0;font-size:13px;font-weight:800;
+  color:var(--sub);cursor:pointer;transition:.18s}
+.ad-tab.active{background:#fff;color:var(--app);box-shadow:0 -2px 10px rgba(31,39,51,.05)}
+.ad-wrap{max-width:1040px;margin:0 auto;padding:18px 14px}
+.ad-page{display:none}.ad-page.on{display:block;animation:fade .25s}
+.ad-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:14px;box-shadow:var(--shadow)}
+.ad-card h3{font-size:16px;margin:0 0 14px;display:flex;align-items:center;gap:8px}
+.ad-toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.ad-toolbar .btn{flex:none}
+.ad-search{flex:1;min-width:160px;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:13px;font-family:inherit}
+.ad-table{width:100%;border-collapse:collapse;font-size:13px}
+.ad-table th,.ad-table td{border-bottom:1px solid var(--line);padding:10px 8px;text-align:left;vertical-align:middle}
+.ad-table th{color:var(--sub);font-size:12px;font-weight:700;background:#fafbff}
+.ad-table td .u-name{font-weight:800}
+.ad-role{display:inline-block;border-radius:6px;padding:2px 8px;font-size:11px;font-weight:700}
+.ad-role.admin{background:#fef3c7;color:#b45309}.ad-role.user{background:var(--c1l);color:var(--c1)}
+.ad-acts{display:flex;gap:5px;flex-wrap:wrap}
+.ad-empty{text-align:center;color:var(--sub);padding:28px 10px;font-size:13px}
+.ad-mat-text{font-size:12px;color:var(--sub);line-height:1.6}
+.ad-field{display:block;font-size:13px;font-weight:700;margin-bottom:12px}
+.ad-field input,.ad-field select,.ad-field textarea{display:block;width:100%;border:1px solid var(--line);
+  border-radius:10px;padding:10px 12px;font-size:14px;margin-top:5px;font-family:inherit;box-sizing:border-box}
+.ad-field textarea{resize:vertical;min-height:150px;line-height:1.7}
+.ad-hint{font-size:11px;color:var(--sub);margin:-4px 0 12px;line-height:1.6}
+.ad-toast{position:fixed;left:50%;top:80px;transform:translateX(-50%);z-index:100;background:#111827;color:#fff;
+  font-size:13px;padding:10px 18px;border-radius:22px;box-shadow:0 6px 22px rgba(0,0,0,.28);display:none;max-width:90vw;text-align:center}
+@media(min-width:900px){
+  #admin-app{padding-bottom:0}
+  .ad-wrap{padding:24px 28px}
+  .ad-tabs{justify-content:center;gap:12px}
+  .ad-tab{flex:none;padding:13px 30px}
+  .ad-table{font-size:14px}
+  .ad-grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  /* 用户工作台宽屏：这些规则放在最后，覆盖前面的手机端定义 */
+  .app{max-width:960px;border-radius:20px;margin:18px auto;padding-bottom:24px;overflow:visible}
+  .topbar{border-radius:20px 20px 0 0;padding:18px 28px}
+  .tb-title{font-size:23px}
+  .view{padding:24px 28px 30px}
+  .pg-head h2{font-size:22px}
+  .dash-cards{grid-template-columns:repeat(4,1fr);gap:16px}
+  .grid2{grid-template-columns:1fr 1fr;gap:16px}
+  .card{padding:20px;border-radius:18px}
+  .tabbar{position:sticky;top:0;bottom:auto;left:auto;transform:none;max-width:960px;width:100%;
+    border-radius:0 0 16px 16px;border-top:none;border-bottom:1px solid var(--line);
+    padding:10px 4px;box-shadow:0 3px 16px rgba(31,39,51,.06);z-index:25}
+  .tabbar-item{flex-direction:row;gap:8px;padding:10px 0;font-size:14px}
+}
 """
 
 head = """<!DOCTYPE html>
