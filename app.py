@@ -296,8 +296,10 @@ def unb64u(s):
 
 
 def token_make(user):
+    # v = 密码版本：改密码后旧令牌立即失效（老账号没有该字段时按 0 处理，不影响已有登录）
     payload = {'u': user['username'], 'r': user['role'], 'uid': user['uid'],
-               'e': int(time.time()) + TOKEN_TTL}
+               'e': int(time.time()) + TOKEN_TTL,
+               'v': int(user.get('pwd_ver', 0) or 0)}
     raw = json.dumps(payload, separators=(',', ':'), ensure_ascii=False).encode('utf-8')
     part = b64u(raw)
     sig = b64u(hmac.new(AUTH_SECRET.encode(), part.encode('utf-8'), hashlib.sha256).digest())
@@ -415,14 +417,37 @@ def require_admin():
 
 
 def auth_from_request():
+    """解析并校验令牌：签名/过期之外，还要求账号仍存在、进度码未变、密码未改。
+
+    这样管理员在后台删号、改密、改角色后，旧令牌立刻失效，不会出现「人已删还能同步」。
+    """
     header = request.headers.get('Authorization', '')
+    token = ''
     if header.startswith('Bearer '):
-        return token_parse(header[7:].strip())
-    # 兼容 query/body 传令牌（部分老浏览器 fetch 头受限时兜底）
-    token = request.values.get('token', '') if request.method == 'GET' else ''
+        token = header[7:].strip()
+    if not token:
+        # 兼容 query/body 传令牌（部分老浏览器 fetch 头受限时兜底）
+        token = request.values.get('token', '') if request.method == 'GET' else ''
     if not token and request.is_json:
         token = str((request.get_json(silent=True) or {}).get('token', ''))
-    return token_parse(token) if token else None
+    if not token:
+        return None
+    auth = token_parse(token)
+    if not auth:
+        return None
+    user = load_users().get(auth.get('u', ''))
+    if not user:
+        return None
+    if str(user.get('uid', '')) != str(auth.get('uid', '')):
+        return None
+    if int(user.get('pwd_ver', 0) or 0) != int(auth.get('v', 0) or 0):
+        return None
+    # 角色以账号库为准：令牌签发后被降级的管理员立即失去管理权限
+    auth = dict(auth)
+    auth['r'] = user.get('role', 'user')
+    auth['uid'] = user.get('uid', '')
+    auth['u'] = user.get('username', auth.get('u', ''))
+    return auth
 
 
 def public_user(user):
@@ -684,11 +709,18 @@ def api_admin_users():
             subjects = _subjects_digest(uid)
         except Exception:
             subjects = []
+        last_sync = 0
+        try:
+            sp = os.path.join(DATA_DIR, 'sync_' + uid + '.json')
+            if uid and os.path.isfile(sp):
+                last_sync = int(os.path.getmtime(sp) * 1000)
+        except Exception:
+            pass
         out.append({
             'username': name, 'password': user.get('password', ''),
             'role': user.get('role', 'user'), 'uid': uid,
             'nickname': user.get('nickname', name), 'records': records,
-            'created': user.get('created', 0),
+            'created': user.get('created', 0), 'lastSync': last_sync,
             'subjects': subjects, 'subjectCount': len(subjects),
         })
     return jsonify({'ok': True, 'users': out})
@@ -780,7 +812,7 @@ def api_admin_user_add():
     users[username] = {
         'username': username, 'password': password, 'pass_hash': pw_hash(password),
         'role': role, 'uid': new_uid(users), 'nickname': nickname,
-        'created': int(time.time() * 1000),
+        'created': int(time.time() * 1000), 'pwd_ver': 0,
     }
     save_users(users)
     return jsonify({'ok': True, 'user': public_user(users[username])})
@@ -790,7 +822,7 @@ def api_admin_user_add():
 def api_admin_user_update():
     if request.method == 'OPTIONS':
         return Response(status=204)
-    _, err = require_admin()
+    auth, err = require_admin()
     if err:
         return err
     p = request.get_json(silent=True) or {}
@@ -805,11 +837,15 @@ def api_admin_user_update():
             return jsonify({'ok': False, 'error': '密码至少 4 位'}), 400
         u['password'] = pw
         u['pass_hash'] = pw_hash(pw)
+        # 改密后旧令牌全部失效：管理员重置密码后，对方设备需要重新登录
+        u['pwd_ver'] = int(time.time() * 1000)
     if 'nickname' in p:
         u['nickname'] = str(p.get('nickname') or u['username']).strip() or u['username']
     if 'role' in p:
         # 不允许把最后一个管理员降级，避免无人可管理
         new_role = 'admin' if p.get('role') == 'admin' else 'user'
+        if username == auth.get('u') and new_role != u.get('role'):
+            return jsonify({'ok': False, 'error': '不能修改自己的角色，请让另一个管理员操作'}), 400
         if u.get('role') == 'admin' and new_role != 'admin':
             admins = [n for n, x in users.items() if x.get('role') == 'admin']
             if len(admins) <= 1:

@@ -915,6 +915,13 @@ body.mock-active .paper-btns .btn-change{display:none}
 .ad-acts{display:flex;gap:5px;flex-wrap:wrap}
 .sm-only{display:none}
 @media(max-width:700px){
+  .ad-top{padding:12px 12px;gap:8px}
+  .ad-top .ad-brand{font-size:14px;gap:7px;min-width:0;letter-spacing:-.2px}
+  .ad-top .ad-brand>span{white-space:nowrap}
+  .ad-top .ad-brand .ad-shield{width:28px;height:28px;font-size:16px;flex:none}
+  .ad-top .ad-who{font-size:11px;gap:6px;white-space:nowrap;flex:none}
+  .ad-top .ad-logout{padding:5px 9px;white-space:nowrap}
+  .ad-tabs{top:52px}
   .ad-wrap{padding:12px 10px}
   .ad-card{padding:12px;overflow-x:auto}
   #ad-users .ad-table{min-width:100%}
@@ -940,6 +947,14 @@ body.mock-active .paper-btns .btn-change{display:none}
 .ad-sub-btn{display:block;text-align:left;border:1px solid #dbe3ff;background:#f5f7ff;color:var(--app);border-radius:9px;padding:5px 9px;font-size:12px;font-weight:800;cursor:pointer;font-family:inherit;max-width:210px}
 .ad-sub-btn:hover{background:#ecefff;border-color:#bcc9ff}
 .ad-sub-btn b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:600;color:#6b7280;font-size:11px;line-height:1.5;margin-top:2px;white-space:normal}
+.ad-sub-btn.ad-sub-empty{font-weight:600;color:#9aa4b8;background:#f8fafc;border-color:#e5e9f2;font-size:11px;padding:6px 9px}
+.ad-link{cursor:pointer;color:#4338ca;text-decoration:underline dotted;text-underline-offset:3px}
+.ad-link:hover{color:#6d28d9}
+.ad-kv{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;margin-bottom:14px}
+.ad-kv>div{background:#f7f9fc;border:1px solid #e9edf5;border-radius:10px;padding:8px 10px;font-size:12px;color:#6b7280;min-width:0}
+.ad-kv b{display:block;color:#1f2937;font-size:13px;margin-top:3px;word-break:break-all}
+.ad-sub-title{font-size:13px;font-weight:800;color:#374151;margin:2px 0 8px}
+.ad-field-tip{font-size:11px;font-weight:500;color:#9ca3af;margin-top:4px}
 .ad-field{display:block;font-size:13px;font-weight:700;margin-bottom:12px}
 .ad-field input,.ad-field select,.ad-field textarea{display:block;width:100%;border:1px solid var(--line);
   border-radius:10px;padding:10px 12px;font-size:14px;margin-top:5px;font-family:inherit;box-sizing:border-box}
@@ -5684,30 +5699,79 @@ function adRenderUsers(){
   const box=document.getElementById('ad-user-list'); if(!box) return;
   const q=((document.getElementById('ad-user-search')||{}).value||'').trim().toLowerCase();
   const list=_adUsers.filter(u=>!q||(u.username||'').toLowerCase().indexOf(q)>=0||(u.nickname||'').toLowerCase().indexOf(q)>=0);
-  if(!list.length){ box.innerHTML='<div class="ad-empty">没有匹配的用户</div>'; return; }
-  let h='<table class="ad-table"><thead><tr><th>账号</th><th>角色</th><th>已有科目</th><th>记录</th><th>操作</th></tr></thead><tbody>';
+  if(!list.length){
+    box.innerHTML='<div class="ad-empty">'+(q?'没有匹配的用户':'还没有用户，点右上角「添加用户」')+'</div>';
+    return;
+  }
+  let h='<table class="ad-table"><thead><tr><th>账号</th><th>角色</th><th>已有科目</th><th>记录 / 最近同步</th><th>操作</th></tr></thead><tbody>';
   list.forEach(u=>{
     const subs=u.subjects||[];
     const subCell=subs.length
       ? '<button class="ad-sub-btn" onclick="adUserSubjects(\''+esc(u.username)+'\')">📚 '+subs.length+' 门<b>'+
         subs.map(s=>esc(s.short||s.name)).join(' · ')+'</b></button>'
-      : '<span style="color:#b3bccb">还没有科目</span>';
-    h+='<tr><td><span class="u-name">'+esc(u.username)+'</span>'+
+      : '<button class="ad-sub-btn ad-sub-empty" title="查看该账号科目" onclick="adUserSubjects(\''+esc(u.username)+'\')">暂无科目</button>';
+    h+='<tr><td><span class="u-name ad-link" onclick="adUserDetail(\''+esc(u.username)+'\')">'+esc(u.username)+'</span>'+
       (u.nickname&&u.nickname!==u.username?'<div style="font-size:11px;color:#98a2b3">'+esc(u.nickname)+'</div>':'')+
       '<div style="font-size:11px;color:#98a2b3">密码 '+esc(u.password||'—')+'</div></td>'+
       '<td><span class="ad-role '+(u.role==='admin'?'admin':'user')+'">'+(u.role==='admin'?'管理员':'用户')+'</span>'+
       '<div style="font-size:11px;color:#98a2b3;margin-top:2px">'+esc(u.uid)+'</div></td>'+
-      '<td>'+subCell+'</td><td>'+(u.records||0)+' 套</td>'+
+      '<td>'+subCell+'</td><td>'+(u.records||0)+' 套'+
+      '<div style="font-size:11px;color:#98a2b3;margin-top:2px">'+adFmtTime(u.lastSync,'从未同步')+'</div></td>'+
       '<td><div class="ad-acts">'+
+      '<button class="btn btn-mini" onclick="adUserDetail(\''+esc(u.username)+'\')">查看</button>'+
       '<button class="btn btn-mini" onclick="adEditUser(\''+esc(u.username)+'\')"><span class="sm-hide">编辑 / </span>改密</button>'+
       '<button class="btn btn-mini" onclick="adResetUserProgress(\''+esc(u.username)+'\')"><span class="sm-hide">重置进度</span><span class="sm-only">重置</span></button>'+
       '<button class="btn btn-mini danger" onclick="adDeleteUser(\''+esc(u.username)+'\')">删除</button>'+
       '</div></td></tr>';
   });
-  h+='</tbody></table><div style="font-size:11px;color:#9ca3af;margin-top:8px">共 '+list.length+' 个用户 · 每个账号进度独立 · 点科目名可把该账号已有的课程收进资料库</div>';
+  h+='</tbody></table><div style="font-size:11px;color:#9ca3af;margin-top:8px">共 '+list.length+' 个用户 · 每个账号进度独立 · 点账号名或「查看」可看详情，科目可收进资料库</div>';
   box.innerHTML=h;
 }
 function adCloseModal(){ const b=document.getElementById('ad-modal'); if(b) b.style.display='none'; }
+/* 时间显示：刚刚 / n 分钟前 / 今天 HH:MM / MM-DD HH:MM / YYYY-MM-DD */
+function adFmtTime(ms,empty){
+  const n=Number(ms)||0; if(!n) return empty||'—';
+  const d=new Date(n), now=Date.now(), diff=now-n, p=x=>String(x).padStart(2,'0');
+  if(diff<60000) return '刚刚';
+  if(diff<3600000) return Math.floor(diff/60000)+' 分钟前';
+  const hm=p(d.getHours())+':'+p(d.getMinutes());
+  if(new Date(now).toDateString()===d.toDateString()) return '今天 '+hm;
+  if(new Date(now).getFullYear()===d.getFullYear()) return (d.getMonth()+1)+'-'+p(d.getDate())+' '+hm;
+  return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());
+}
+/* 账号详情：基本信息 + 已有科目（可逐门收进资料库）+ 重置/删除入口 */
+function adUserDetail(username){
+  const box=document.getElementById('ad-modal'); if(!box) return;
+  const u=(_adUsers||[]).find(x=>x.username===username);
+  if(!u){ adToast('账号不存在'); return; }
+  const kv=[['账号',u.username],['昵称',u.nickname||'—'],
+    ['角色',u.role==='admin'?'管理员':'普通用户'],['密码',u.password||'—'],
+    ['进度码',u.uid],['创建时间',adFmtTime(u.created,'—')],
+    ['做题记录',(u.records||0)+' 套'],['最近同步',adFmtTime(u.lastSync,'从未同步')]];
+  box.innerHTML='<div class="modal-mask" onclick="if(event.target===this)adCloseModal()"><div class="modal wide"><h3>👤 '+esc(u.username)+' 的账号详情</h3>'+
+    '<div class="ad-kv">'+kv.map(r=>'<div><span>'+esc(r[0])+'</span><b>'+esc(String(r[1]))+'</b></div>').join('')+'</div>'+
+    '<div class="ad-sub-title">📚 已有科目</div>'+
+    '<div id="ad-detail-sub" class="modal-hint">加载中…</div>'+
+    '<div class="modal-btns"><button class="btn btn-ghost" onclick="adEditUser(\''+esc(u.username)+'\')">✏️ 编辑</button>'+
+    '<button class="btn btn-ghost" onclick="adResetUserProgress(\''+esc(u.username)+'\')">↺ 重置进度</button>'+
+    '<button class="btn btn-ghost" style="color:#dc2626" onclick="adDeleteUser(\''+esc(u.username)+'\')">🗑 删除</button>'+
+    '<button class="btn btn-primary" onclick="adCloseModal()">关闭</button></div></div></div>';
+  box.style.display='block';
+  adFetch('./api/admin/user/subjects?username='+encodeURIComponent(username)).then(j=>{
+    const el=document.getElementById('ad-detail-sub'); if(!el) return;
+    if(!j||!j.ok){ el.textContent=(j&&j.error)||'加载失败'; return; }
+    const subs=j.subjects||[];
+    if(!subs.length){ el.innerHTML='这个账号还没有添加科目。'; return; }
+    el.innerHTML='<table class="ad-table"><thead><tr><th>科目</th><th>题库</th><th>已做</th><th>正确率</th><th>可导出</th><th>资料库</th></tr></thead><tbody>'+
+      subs.map(s=>'<tr><td><span class="u-name">'+esc(s.name)+'</span></td>'+
+        '<td>'+(s.bank||0)+' 题</td><td>'+(s.done||0)+' 题</td><td>'+(s.acc||0)+'%</td>'+
+        '<td>'+(s.qcount||0)+' 题</td>'+
+        '<td>'+(s.inLibrary?'<span class="ad-role admin">已收录</span>'
+          :'<button class="btn btn-mini" onclick="adImportSubject(\''+esc(username)+'\',\''+esc(s.sid)+'\',true)">收进资料库</button>')+'</td></tr>').join('')+
+      '</tbody></table>'+
+      '<div style="margin-top:8px"><button class="btn btn-mini" onclick="adImportUserSubjects(\''+esc(username)+'\',true)">全部收进资料库</button></div>';
+  }).catch(()=>{ const el=document.getElementById('ad-detail-sub'); if(el) el.textContent='网络异常，请稍后重试'; });
+}
 /* 管理员查看某个账号「已经有的科目」，并可把课程内容收进资料库 */
 function adUserSubjects(username){
   const box=document.getElementById('ad-modal'); if(!box) return;
@@ -5730,13 +5794,14 @@ function adUserSubjects(username){
       '</tbody></table><div style="font-size:11px;color:#9ca3af;margin-top:8px">收进资料库后，其他用户可在「科目管理 → 复习资料」里选择「需要」这门课再练题。</div>';
   }).catch(()=>{ const el=document.getElementById('ad-sub-body'); if(el) el.textContent='网络异常，请稍后重试'; });
 }
-function adImportSubject(username,sid){
+function adImportSubject(username,sid,detail){
   adToast('正在整理题目…');
   adFetch('./api/admin/import-subject',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:username,sid:sid})})
     .then(j=>{
       if(!j||!j.ok){ adToast((j&&j.error)||'导入失败'); return; }
       adToast('已收进资料库：'+j.material.name+'（'+j.material.questions+' 题）');
-      adLoadMaterials(); adUserSubjects(username);
+      adLoadMaterials(); adLoadUsers();
+      if(detail) adUserDetail(username); else adUserSubjects(username);
     }).catch(()=>adToast('网络异常，导入失败'));
 }
 function adImportUserSubjects(username,refresh){
@@ -5774,11 +5839,13 @@ function adImportFromUsers(){
 function adEditUser(username){
   const box=document.getElementById('ad-modal'); if(!box) return;
   const u=username?_adUsers.find(x=>x.username===username):null;
+  const isSelf=!!(u&&AUTH_USER&&u.username===AUTH_USER.username);
   box.innerHTML='<div class="modal-mask" onclick="if(event.target===this)adCloseModal()"><div class="modal"><h3>'+(u?'✏️ 编辑用户 · '+esc(u.username):'＋ 添加用户')+'</h3>'+
     '<label class="ad-field">账号'+(u?'<input value="'+esc(u.username)+'" disabled>':'<input id="ad-u-name" placeholder="2-20 位字母数字或中文">')+'</label>'+
     '<label class="ad-field">'+(u?'新密码（留空则不修改）':'密码')+'<input id="ad-u-pass" type="text" placeholder="'+(u?'留空保持不变':'至少 4 位')+'"></label>'+
     '<label class="ad-field">昵称<input id="ad-u-nick" value="'+esc(u?u.nickname:'')+'" placeholder="显示名称"></label>'+
-    '<label class="ad-field">角色<select id="ad-u-role"><option value="user"'+(u&&u.role!=='admin'?' selected':'')+'>普通用户</option><option value="admin"'+(u&&u.role==='admin'?' selected':'')+'>管理员</option></select></label>'+
+    '<label class="ad-field">角色<select id="ad-u-role"'+(isSelf?' disabled':'')+'><option value="user"'+(u&&u.role!=='admin'?' selected':'')+'>普通用户</option><option value="admin"'+(u&&u.role==='admin'?' selected':'')+'>管理员</option></select>'+
+    (isSelf?'<div class="ad-field-tip">不能修改自己的角色；改自己的密码后需要重新登录</div>':'')+'</label>'+
     '<div class="modal-btns"><button class="btn btn-ghost" onclick="adCloseModal()">取消</button>'+
     '<button class="btn btn-primary" onclick="adSaveUser('+(u?'true':'false')+',\''+(u?esc(u.username):'')+'\')">保存</button></div></div></div>';
   box.style.display='block';
@@ -5796,8 +5863,16 @@ function adSaveUser(isEdit,oldName){
     path='./api/admin/user/add';
     payload={username:(document.getElementById('ad-u-name')||{}).value||'',password:pass,nickname:nick,role:role};
   }
+  const selfPass=!!(isEdit&&pass&&AUTH_USER&&oldName===AUTH_USER.username);
   adFetch(path,{method:'POST',headers:syncHeaders({'Content-Type':'application/json'}),body:JSON.stringify(payload)})
-    .then(j=>{ if(j&&j.ok){ adCloseModal(); adToast(isEdit?'已保存':'已添加用户'); adLoadUsers(); } else adToast((j&&j.error)||'保存失败'); })
+    .then(j=>{
+      if(!j||!j.ok){ adToast((j&&j.error)||'保存失败'); return; }
+      adCloseModal();
+      adToast(isEdit?'已保存':'已添加用户');
+      const s=document.getElementById('ad-user-search'); if(s) s.value='';
+      if(selfPass){ authSessionExpired('密码已修改，请用新密码重新登录'); return; }
+      adLoadUsers();
+    })
     .catch(()=>adToast('网络异常'));
 }
 function adResetUserProgress(username){
@@ -5826,22 +5901,28 @@ function adRenderMaterials(){
   const box=document.getElementById('ad-mat-list'); if(!box) return;
   const q=((document.getElementById('ad-mat-search')||{}).value||'').trim().toLowerCase();
   const list=_adMats.filter(m=>!q||(m.name||'').toLowerCase().indexOf(q)>=0);
-  if(!list.length){ box.innerHTML='<div class="ad-empty">'+(q?'没有匹配的资料':'还没有资料，点右上角「添加资料」')+'</div>'; return; }
-  let h='<table class="ad-table"><thead><tr><th>资料名称</th><th>字数</th><th>操作</th></tr></thead><tbody>';
+  if(!list.length){
+    box.innerHTML='<div class="ad-empty">'+(q?'没有匹配的资料':'还没有资料，点右上角「添加资料」或「从账号导入」')+'</div>';
+    return;
+  }
+  let h='<table class="ad-table"><thead><tr><th>资料名称</th><th>内容量</th><th>更新时间</th><th>操作</th></tr></thead><tbody>';
   list.forEach(m=>{
     const preview=String(m.text||'').replace(/\s+/g,' ').slice(0,60);
+    const qn=(m.source&&m.source.questions)||0;
     const src=(m.source&&m.source.username)
-      ? '<div class="ad-src">👤 来自 '+esc(m.source.username)+' 的课程'+(m.source.questions?' · '+m.source.questions+' 题':'')+'</div>'
+      ? '<div class="ad-src">👤 来自 '+esc(m.source.username)+' 的课程</div>'
       : '';
     h+='<tr><td><span class="u-name">'+esc(m.name)+'</span>'+src+'<div class="ad-mat-text">'+esc(preview)+'…</div></td>'+
-      '<td>'+(m.chars||0)+'</td>'+
+      '<td>'+(m.chars||0)+' 字'+(qn?'<div style="font-size:11px;color:#98a2b3">'+qn+' 题</div>':'')+'</td>'+
+      '<td style="font-size:12px;color:#6b7280;white-space:nowrap">'+adFmtTime(m.updated||m.created,'—')+'</td>'+
       '<td><div class="ad-acts">'+
       '<button class="btn btn-mini" onclick="adViewMaterial(\''+esc(m.id)+'\')">查看</button>'+
       '<button class="btn btn-mini" onclick="adEditMaterial(\''+esc(m.id)+'\')">编辑</button>'+
+      '<button class="btn btn-mini" onclick="adDuplicateMaterial(\''+esc(m.id)+'\')">复制</button>'+
       '<button class="btn btn-mini danger" onclick="adDeleteMaterial(\''+esc(m.id)+'\')">删除</button>'+
       '</div></td></tr>';
   });
-  h+='</tbody></table><div style="font-size:11px;color:#9ca3af;margin-top:8px">共 '+list.length+' 份资料 · 所有用户可在科目管理中导入</div>';
+  h+='</tbody></table><div style="font-size:11px;color:#9ca3af;margin-top:8px">共 '+list.length+' 份资料 · 所有用户可在科目管理中导入 · 「复制」可基于旧资料快速建新资料</div>';
   box.innerHTML=h;
 }
 function adViewMaterial(id){
@@ -5852,18 +5933,25 @@ function adViewMaterial(id){
     '<div class="modal-btns"><button class="btn btn-primary" onclick="adCloseModal()">关闭</button></div></div></div>';
   box.style.display='block';
 }
-function adEditMaterial(id){
+function adEditMaterial(id,draftName,draftText){
   const m=id?_adMats.find(x=>x.id===id):null;
+  const nm=m?m.name:(draftName||'');
+  const tx=m?m.text:(draftText||'');
+  const isDraft=!m&&!!(draftName||draftText);
   const box=document.getElementById('ad-modal'); if(!box) return;
-  box.innerHTML='<div class="modal-mask" onclick="if(event.target===this)adCloseModal()"><div class="modal wide"><h3>'+(m?'✏️ 编辑资料':'＋ 添加资料')+'</h3>'+
-    '<label class="ad-field">资料名称<input id="ad-m-name" value="'+esc(m?m.name:'')+'" placeholder="如：数据结构期末复习提纲"></label>'+
-    '<label class="ad-field">资料正文<textarea id="ad-m-text" placeholder="粘贴复习资料文本，用户导入后系统会自动生成练习题">'+esc(m?m.text:'')+'</textarea></label>'+
+  box.innerHTML='<div class="modal-mask" onclick="if(event.target===this)adCloseModal()"><div class="modal wide"><h3>'+(m?'✏️ 编辑资料':(isDraft?'📋 复制为新资料':'＋ 添加资料'))+'</h3>'+
+    '<label class="ad-field">资料名称<input id="ad-m-name" value="'+esc(nm)+'" placeholder="如：数据结构期末复习提纲"></label>'+
+    '<label class="ad-field">资料正文<textarea id="ad-m-text" placeholder="粘贴复习资料文本，用户导入后系统会自动生成练习题">'+esc(tx)+'</textarea></label>'+
     '<div class="ad-hint">也可上传文档解析：'+
       '<input type="file" id="ad-m-file" accept=".docx,.pdf,.txt,.md" style="display:inline-block;margin:6px 0" onchange="adParseDoc(event)">'+
       '<span id="ad-m-doc-hint"></span></div>'+
     '<div class="modal-btns"><button class="btn btn-ghost" onclick="adCloseModal()">取消</button>'+
     '<button class="btn btn-primary" onclick="adSaveMaterial('+(m?'\''+esc(m.id)+'\'':'null')+')">保存</button></div></div></div>';
   box.style.display='block';
+}
+function adDuplicateMaterial(id){
+  const m=_adMats.find(x=>x.id===id); if(!m){ adToast('资料不存在'); return; }
+  adEditMaterial(null,m.name+'（副本）',m.text);
 }
 function adParseDoc(ev){
   const file=ev.target.files&&ev.target.files[0]; if(!file) return;
@@ -5883,13 +5971,24 @@ function adSaveMaterial(id){
   const text=(document.getElementById('ad-m-text')||{}).value||'';
   const payload={name:name,text:text}; if(id) payload.id=id;
   adFetch('./api/admin/materials',{method:'POST',headers:syncHeaders({'Content-Type':'application/json'}),body:JSON.stringify(payload)})
-    .then(j=>{ if(j&&j.ok){ adCloseModal(); adToast(id?'已保存':'已添加资料'); adLoadMaterials(); } else adToast((j&&j.error)||'保存失败'); })
+    .then(j=>{
+      if(!j||!j.ok){ adToast((j&&j.error)||'保存失败'); return; }
+      adCloseModal();
+      adToast(id?'已保存':'已添加资料');
+      const s=document.getElementById('ad-mat-search'); if(s) s.value='';
+      adLoadMaterials();
+    })
     .catch(()=>adToast('网络异常'));
 }
 function adDeleteMaterial(id){
   if(!confirm('确定删除这份资料吗？用户将无法再导入它。')) return;
   adFetch('./api/admin/materials/delete',{method:'POST',headers:syncHeaders({'Content-Type':'application/json'}),body:JSON.stringify({id:id})})
-    .then(j=>{ if(j&&j.ok){ adToast('已删除'); adLoadMaterials(); } else adToast((j&&j.error)||'删除失败'); })
+    .then(j=>{
+      if(!j||!j.ok){ adToast((j&&j.error)||'删除失败'); return; }
+      adToast('已删除');
+      const s=document.getElementById('ad-mat-search'); if(s) s.value='';
+      adLoadMaterials();
+    })
     .catch(()=>adToast('网络异常'));
 }
 

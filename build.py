@@ -1152,6 +1152,13 @@ CSS += """
 .ad-acts{display:flex;gap:5px;flex-wrap:wrap}
 .sm-only{display:none}
 @media(max-width:700px){
+  .ad-top{padding:12px 12px;gap:8px}
+  .ad-top .ad-brand{font-size:14px;gap:7px;min-width:0;letter-spacing:-.2px}
+  .ad-top .ad-brand>span{white-space:nowrap}
+  .ad-top .ad-brand .ad-shield{width:28px;height:28px;font-size:16px;flex:none}
+  .ad-top .ad-who{font-size:11px;gap:6px;white-space:nowrap;flex:none}
+  .ad-top .ad-logout{padding:5px 9px;white-space:nowrap}
+  .ad-tabs{top:52px}
   .ad-wrap{padding:12px 10px}
   .ad-card{padding:12px;overflow-x:auto}
   #ad-users .ad-table{min-width:100%}
@@ -1177,6 +1184,14 @@ CSS += """
 .ad-sub-btn{display:block;text-align:left;border:1px solid #dbe3ff;background:#f5f7ff;color:var(--app);border-radius:9px;padding:5px 9px;font-size:12px;font-weight:800;cursor:pointer;font-family:inherit;max-width:210px}
 .ad-sub-btn:hover{background:#ecefff;border-color:#bcc9ff}
 .ad-sub-btn b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:600;color:#6b7280;font-size:11px;line-height:1.5;margin-top:2px;white-space:normal}
+.ad-sub-btn.ad-sub-empty{font-weight:600;color:#9aa4b8;background:#f8fafc;border-color:#e5e9f2;font-size:11px;padding:6px 9px}
+.ad-link{cursor:pointer;color:#4338ca;text-decoration:underline dotted;text-underline-offset:3px}
+.ad-link:hover{color:#6d28d9}
+.ad-kv{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;margin-bottom:14px}
+.ad-kv>div{background:#f7f9fc;border:1px solid #e9edf5;border-radius:10px;padding:8px 10px;font-size:12px;color:#6b7280;min-width:0}
+.ad-kv b{display:block;color:#1f2937;font-size:13px;margin-top:3px;word-break:break-all}
+.ad-sub-title{font-size:13px;font-weight:800;color:#374151;margin:2px 0 8px}
+.ad-field-tip{font-size:11px;font-weight:500;color:#9ca3af;margin-top:4px}
 .ad-field{display:block;font-size:13px;font-weight:700;margin-bottom:12px}
 .ad-field input,.ad-field select,.ad-field textarea{display:block;width:100%;border:1px solid var(--line);
   border-radius:10px;padding:10px 12px;font-size:14px;margin-top:5px;font-family:inherit;box-sizing:border-box}
