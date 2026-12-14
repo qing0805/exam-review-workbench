@@ -13,6 +13,8 @@
 <style>
 
 /* ===== 小程序式外壳 ===== */
+.workspace,.main-view{display:block}
+.side-head,.side-foot{display:none}
 :root{--app:#4f46e5;--app2:#7c3aed;--ink:#1f2733;--sub:#667085;--line:#eceef4;--bg:#f2f4f9;--card:#fff;
   --c1:#2563eb;--c1l:#eff4ff;--c2:#ea580c;--c2l:#fff4ed;--c3:#7c3aed;--c3l:#f5f0ff;--c4:#059669;--c4l:#ecfdf5;
   --ok:#16a34a;--okl:#eafbf0;--shadow:0 2px 14px rgba(31,39,51,.06);}
@@ -321,6 +323,9 @@ pre code{background:none;color:inherit;padding:0}
 .chip{font-size:10px;padding:2px 7px;border-radius:20px;background:#f1f5f9;color:#64748b}
 .chip.src{background:#eef2ff;color:#4f46e5}.chip.cl{background:#ecfdf5;color:#059669}.chip.vr{background:#fff7ed;color:#ea580c}.chip.shuf{background:#f0f9ff;color:#0369a1}
 .selfscore{margin-top:9px;padding:10px 11px;background:#fffbeb;border-radius:10px;font-size:12px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.self-banner{background:#fff7ed;border:1px solid #fdba74;border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:12px;font-weight:700;color:#9a3412;display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.self-banner .sb-btns{display:flex;gap:6px;flex-wrap:wrap}
+.self-banner .btn{padding:6px 10px;font-size:12px;border-radius:9px}
 .selfscore.need{background:#fef2f2;border:1px dashed #fca5a5}
 .selfscore input{width:66px;border:1px solid #d7dbe4;border-radius:8px;padding:6px 8px;font-size:14px;font-weight:800;text-align:center;font-family:inherit}
 .selfscore button{border:none;background:#fde68a;border-radius:8px;padding:6px 10px;cursor:pointer;font-size:12px;font-weight:700;font-family:inherit}
@@ -987,6 +992,31 @@ body.mock-active .paper-btns .btn-change{display:none}
   .board-btn{flex:0 0 auto;padding:8px 18px;font-size:13px}
   .board-btn .bb-sub{opacity:.85}
 }
+/* ===== 电脑端网页式布局：首页/做题/专注/统计导航固定在左侧，主内容在右 ===== */
+@media(min-width:1000px){
+  body{background:linear-gradient(180deg,#eef1f8,#e7ebf5);min-height:100vh}
+  .app{max-width:1260px;margin:24px auto;padding-bottom:0;background:#eef1f7;border:1px solid #e2e7f1;
+    border-radius:24px;overflow:visible;box-shadow:0 18px 60px rgba(30,41,59,.12)}
+  .topbar{border-radius:24px 24px 0 0;padding:20px 30px}
+  .workspace{display:grid;grid-template-columns:236px minmax(0,1fr);gap:20px;align-items:start;padding:20px 24px 26px}
+  .main-view{min-width:0;background:#f7f8fc;border:1px solid #e7eaf2;border-radius:20px;
+    padding:24px 26px 28px;min-height:calc(100vh - 240px);box-shadow:inset 0 1px 0 #fff}
+  .main-view .view{padding:0}
+  .tabbar{order:-1;display:flex;flex-direction:column;gap:8px;position:sticky;top:24px;bottom:auto;left:auto;right:auto;
+    transform:none;width:auto;max-width:none;border:1px solid var(--line);border-radius:20px;padding:14px;
+    background:#fff;box-shadow:0 8px 28px rgba(31,39,51,.07);z-index:5}
+  .side-head{display:flex;flex-direction:column;gap:2px;padding:4px 8px 12px;border-bottom:1px solid var(--line);margin-bottom:4px}
+  .side-head b{font-size:15px;color:#1f2937;letter-spacing:.2px}
+  .side-head span{font-size:11px;color:#94a3b8}
+  .tabbar-item{flex:none;width:100%;flex-direction:row;justify-content:flex-start;align-items:center;gap:12px;
+    padding:13px 14px;border-radius:12px;font-size:15px;font-weight:700;color:#475569;text-align:left;transition:.15s}
+  .tabbar-item:hover{background:#f5f7ff;color:var(--app)}
+  .tabbar-item.active{background:linear-gradient(120deg,#eef2ff,#f5f3ff);color:var(--app);box-shadow:inset 0 0 0 1px #e0e7ff}
+  .tabbar-item .ti-ico{font-size:20px;filter:none;opacity:1;transform:none}
+  .side-foot{display:block;margin-top:8px;padding:10px 8px 2px;border-top:1px dashed var(--line);font-size:11px;color:#94a3b8;line-height:1.6}
+  .toTop,.floatSubmit{right:calc((100vw - min(1260px, 100vw - 48px))/2 + 30px)}
+  .toTop{bottom:56px}.floatSubmit{bottom:104px}
+}
 
 </style></head><body>
 <div id="auth-gate">
@@ -1033,15 +1063,15 @@ body.mock-active .paper-btns .btn-change{display:none}
 </div>
 <div class="menu-mask" id="menu-mask"></div>
 <div class="menu-panel">
-  <div class="menu-hint" id="menu-hint">全部功能 · 底部导航以外的页面</div>
+  <div class="menu-hint" id="menu-hint">全部功能 · 快捷导航以外的页面</div>
   <div class="menu-board-switch" id="menu-board-switch">
     <button class="mbs-btn active" data-board="final">📚 期末复习</button>
     <button class="mbs-btn add" data-ky-add="1">＋ 添加考研板块</button>
   </div>
   <div class="menu-grid" id="menu-grid"><button class="menu-item" data-view="today"><span class="mi-ico">📅</span><span class="mi-txt">每日任务</span></button><button class="menu-item" data-view="progress"><span class="mi-ico">📈</span><span class="mi-txt">做题进度</span></button><button class="menu-item" data-view="mastery"><span class="mi-ico">🎯</span><span class="mi-txt">熟练度</span></button><button class="menu-item" data-view="history"><span class="mi-ico">🗂</span><span class="mi-txt">做题记录</span></button><button class="menu-item" data-view="wrong"><span class="mi-ico">📕</span><span class="mi-txt">错题本</span><span class="mi-badge" id="mb-wrong" style="display:none">0</span></button><button class="menu-item" data-view="mgr"><span class="mi-ico">⚙️</span><span class="mi-txt">科目管理</span></button><button class="menu-item" data-view="ai"><span class="mi-ico">🤖</span><span class="mi-txt">AI阅卷</span></button><button class="menu-item" data-view="help"><span class="mi-ico">❓</span><span class="mi-txt">使用说明</span></button></div>
-  <div class="menu-foot" id="menu-foot">首页 / 做题 / 专注 / 统计 → 用底部导航直达</div>
+  <div class="menu-foot" id="menu-foot">首页 / 做题 / 专注 / 统计 → 用快捷导航直达</div>
 </div>
-</div><div class="view on" id="view-dash"><div class="pg-head"><h2>学习总览</h2><span class="pg-sub">按得分自动升级难度</span></div><div id="dash-box"></div></div><div class="view" id="view-today"><div class="pg-head"><h2>每日任务</h2><span class="pg-sub">按考试倒计时安排</span></div><div id="today-box"></div></div><div class="view" id="view-subjects"><div class="pg-head"><h2>分科练习</h2><span class="pg-sub">客观题反复练原题 · 开放题三遍后变式</span></div><div class="subj-switch" id="subj-switch"></div><div id="subjects-wrap"></div></div><div class="view" id="view-progress"><div class="pg-head"><h2>学习进度</h2><span class="pg-sub">做题与成绩趋势</span></div><div id="progress-box"></div></div><div class="view" id="view-mastery"><div class="pg-head"><h2>知识熟练度</h2><span class="pg-sub">红=薄弱 绿=掌握</span></div><div id="mastery-box"></div></div><div class="view" id="view-history"><div class="pg-head"><h2>做题记录</h2><span class="pg-sub">交卷自动保存 · 含全部作答回看</span></div><div id="history-box"></div></div><div class="view" id="view-wrong"><div class="pg-head"><h2>我的错题本</h2><span class="pg-sub">按科目分类 · 反复错标红 · 按知识点记</span></div><div id="wrong-box"></div></div><div class="view" id="view-words"><div id="words-box"></div></div><div class="view" id="view-pomo"><div id="pomo-box"></div></div><div class="view" id="view-stats"><div id="stats-box"></div></div><div class="view" id="view-kyhome"><div id="kyhome-box"></div></div><div class="view" id="view-sprint"><div id="sprint-box"></div></div><div class="view" id="view-mock"><div id="mock-box"></div></div><div class="view" id="view-report"><div id="report-box"></div></div><div class="view" id="view-achieve"><div id="achieve-box"></div></div><button id="floatSubmit" class="floatSubmit" onclick="floatSubmitClick()" style="display:none"><b>交卷</b><span>0/0</span></button><button class="toTop" onclick="window.scrollTo({top:0,behavior:'smooth'})">↑</button><nav class="tabbar" id="tabbar"><button class="tabbar-item" data-view="dash"><span class="ti-ico">🏠</span><span>首页</span></button><button class="tabbar-item" data-view="subjects"><span class="ti-ico">✏️</span><span>做题</span></button><button class="tabbar-item" data-view="pomo"><span class="ti-ico">🍅</span><span>专注</span></button><button class="tabbar-item" data-view="stats"><span class="ti-ico">📊</span><span>统计</span></button></nav><div id="cfg-modal" style="display:none"></div><div id="mgr-modal" style="display:none"></div></div><!-- /app --><div id="admin-app">
+</div><div class="workspace"><div class="main-view"><div class="view on" id="view-dash"><div class="pg-head"><h2>学习总览</h2><span class="pg-sub">按得分自动升级难度</span></div><div id="dash-box"></div></div><div class="view" id="view-today"><div class="pg-head"><h2>每日任务</h2><span class="pg-sub">按考试倒计时安排</span></div><div id="today-box"></div></div><div class="view" id="view-subjects"><div class="pg-head"><h2>分科练习</h2><span class="pg-sub">客观题反复练原题 · 开放题三遍后变式</span></div><div class="subj-switch" id="subj-switch"></div><div id="subjects-wrap"></div></div><div class="view" id="view-progress"><div class="pg-head"><h2>学习进度</h2><span class="pg-sub">做题与成绩趋势</span></div><div id="progress-box"></div></div><div class="view" id="view-mastery"><div class="pg-head"><h2>知识熟练度</h2><span class="pg-sub">红=薄弱 绿=掌握</span></div><div id="mastery-box"></div></div><div class="view" id="view-history"><div class="pg-head"><h2>做题记录</h2><span class="pg-sub">交卷自动保存 · 含全部作答回看</span></div><div id="history-box"></div></div><div class="view" id="view-wrong"><div class="pg-head"><h2>我的错题本</h2><span class="pg-sub">按科目分类 · 反复错标红 · 按知识点记</span></div><div id="wrong-box"></div></div><div class="view" id="view-words"><div id="words-box"></div></div><div class="view" id="view-pomo"><div id="pomo-box"></div></div><div class="view" id="view-stats"><div id="stats-box"></div></div><div class="view" id="view-kyhome"><div id="kyhome-box"></div></div><div class="view" id="view-sprint"><div id="sprint-box"></div></div><div class="view" id="view-mock"><div id="mock-box"></div></div><div class="view" id="view-report"><div id="report-box"></div></div><div class="view" id="view-achieve"><div id="achieve-box"></div></div></div><!-- /main-view --><nav class="tabbar" id="tabbar"><div class="side-head"><b>📚 复习工作台</b><span>快捷导航</span></div><button class="tabbar-item" data-view="dash"><span class="ti-ico">🏠</span><span>首页</span></button><button class="tabbar-item" data-view="subjects"><span class="ti-ico">✏️</span><span>做题</span></button><button class="tabbar-item" data-view="pomo"><span class="ti-ico">🍅</span><span>专注</span></button><button class="tabbar-item" data-view="stats"><span class="ti-ico">📊</span><span>统计</span></button><div class="side-foot">每日任务、错题本、做题记录等更多功能，点右上角 ☰ 打开。</div></nav></div><!-- /workspace --><button id="floatSubmit" class="floatSubmit" onclick="floatSubmitClick()" style="display:none"><b>交卷</b><span>0/0</span></button><button class="toTop" onclick="window.scrollTo({top:0,behavior:'smooth'})">↑</button><div id="cfg-modal" style="display:none"></div><div id="mgr-modal" style="display:none"></div></div><!-- /app --><div id="admin-app">
   <div class="ad-top">
     <div class="ad-brand"><span class="ad-shield">🛡️</span><span>考试复习 · 管理后台</span></div>
     <div class="ad-who"><span id="ad-who-name">管理员</span><button class="ad-logout" onclick="authLogout()">退出登录</button></div>
@@ -1229,7 +1259,7 @@ function ansDisplay(q){
 function todayStr(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function nowStr(){ const d=new Date(); return todayStr()+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
 function jget(k,def){ try{ const r=localStorage.getItem(k); return r?JSON.parse(r):def; }catch(e){ return def; } }
-function jset(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} }
+function jset(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); window.__fxDirty=true; window.__fxRev=(window.__fxRev||0)+1; }catch(e){} }
 /* 旧卷子/历史记录里可能存着旧版题干（复习资料把「正确答案」连题目一起带进来），
    展示时统一截掉答案段、去掉内联的「A. 对 B. 错」，避免题目里提前把答案说一遍。 */
 function cleanStem(s){
@@ -1903,9 +1933,9 @@ function renderQ(sid,sec,q,si,qi,st){
   const key=si+'_'+qi;
   let h='<div class="q" id="q-'+sid+'-'+key+'"><div class="stem">'+(qi+1)+'. '+cleanStem(q.stem)+' <span class="score-tag">'+sec.per+'分</span></div>';
   h+=metaTags(q);
-  h+=answerControl(sid,key,sec.type,q,st);
-  // 主观题自评 + 填空题改判：交卷后都给入口，避免"开放题只能靠机器判、判错没处说理"
+  // 主观题自评 + 填空题改判：交卷后放在作答区上方，手机端一眼就能看到
   if(st.submitted&&(q.subjective||sec.type==='blank')) h+=selfScoreBox(sid,key,sec.per,st,sec.type==='blank',st.correct[key]===true);
+  h+=answerControl(sid,key,sec.type,q,st);
   h+=ansBox(sec,q,key,st);
   return h+'</div>';
 }
@@ -2022,6 +2052,14 @@ function renderPaper(sid){
     '<button class="btn btn-change" onclick="changePaper(\''+sid+'\')">🔄 换一批</button>'+
     '<button class="btn btn-drill" onclick="wrongDrill(\''+sid+'\')">🎯 错题变式练</button>'+
     '<button class="btn btn-ghost" onclick="redoPaper(\''+sid+'\')">↺ 重做</button></div></div>';
+  if(st.submitted){
+    const ung=ungradedCount(st);
+    if(ung>0){
+      h+='<div class="self-banner"><span>📝 已交卷，还有 <b>'+ung+'</b> 道开放题待自评（对照答案给分后才计入总分和错题）</span>'+
+        '<span class="sb-btns"><button type="button" class="btn btn-primary" onclick="jumpUngraded(\''+sid+'\')">去自评 →</button>'+
+        '<button type="button" class="btn btn-ghost" onclick="autoSelfByAI(\''+sid+'\')">🤖 全部 AI 判分</button></span></div>';
+    }
+  }
   h+=routeCardHTML(sid);
   h+=gateCardHTML(sid);
   st.sections.forEach((sec,si)=>{ h+='<div class="sec-banner">'+CN[si]+'、'+sec.name+'（'+sec.questions.length+' × '+sec.per+' = '+(sec.questions.length*sec.per)+' 分）</div>'; sec.questions.forEach((q,qi)=>{ h+=renderQ(sid,sec,q,si,qi,st); }); });
@@ -2358,7 +2396,7 @@ function switchScope(sid,scope){
     if(scopeOf(sid)!=='sweep'){ enterSweep(sid,'all'); setScope(sid,'sweep'); }
     renderPaper(sid); renderAllPanels(); window.scrollTo({top:0,behavior:'smooth'}); return;
   }
-  if(scope===scopeOf(sid)&&state[sid]&&!state[sid].submitted){ return; }
+  if(scope===scopeOf(sid)&&state[sid]&&(state[sid].scope||'all')===scope&&!state[sid].submitted){ return; }
   const st=state[sid];
   const hasProgress=st&&!st.submitted&&doneCount(st).d>0;
   if(hasProgress&&!confirm('切换到「'+scopeLabel(scope)+'」会重新组卷，当前作答清空，继续吗？')) return;
@@ -5033,8 +5071,8 @@ const BOARDS={
   final:{
     id:'final', name:'期末复习', home:'dash',
     sub:'📚 期末冲刺 · 26-27学年第一学期',
-    hint:'全部功能 · 底部导航以外的页面',
-    foot:'首页 / 做题 / 专注 / 统计 → 用底部导航直达',
+    hint:'全部功能 · 快捷导航以外的页面',
+    foot:'首页 / 做题 / 专注 / 统计 → 用快捷导航直达',
     tabs:[['dash','🏠','首页'],['subjects','✏️','做题'],['pomo','🍅','专注'],['stats','📊','统计']],
     menu:[['sprint','🚀','每日冲刺'],['mock','⏱️','模拟考场'],['report','📋','学习报告'],['achieve','🏆','成就徽章'],
           ['today','📅','每日任务'],['progress','📈','做题进度'],['mastery','🎯','熟练度'],
@@ -5116,7 +5154,7 @@ function applyBoard(b){
   if(!BOARDS[b]) return;
   saveBoard(b);
   const c=BOARDS[b];
-  const tab=document.getElementById('tabbar'); if(tab) tab.innerHTML=c.tabs.map(tabItemHTML).join('');
+  const tab=document.getElementById('tabbar'); if(tab) tab.innerHTML='<div class="side-head"><b>📚 复习工作台</b><span>快捷导航</span></div>'+c.tabs.map(tabItemHTML).join('')+'<div class="side-foot">每日任务、错题本、做题记录等更多功能，点右上角 ☰ 打开。</div>';
   const mg=document.getElementById('menu-grid');
   if(mg){ mg.innerHTML=c.menu.map(menuItemHTML).join('');
     mg.style.gridTemplateColumns='repeat('+Math.min(4,Math.max(1,c.menu.length))+',1fr)'; }
@@ -5326,6 +5364,9 @@ function pushSync(force, minimal){
     if(force) setTimeout(function(){ pushSync(true,minimal); },600);
     return;
   }
+  // 定时检查时若本机没有任何新改动，直接跳过：不再每 8 秒把整包进度重新编码一遍拖慢页面
+  if(!force && !window.__fxDirty) return;
+  const rev=window.__fxRev||0;
   const d=syncCollect(false,!!minimal), sig=syncSig(d)+(minimal?'_min':'');
   if(!force){ try{ if(localStorage.getItem(LS_SIG)===sig) return; }catch(e){} }
   try{
@@ -5336,14 +5377,23 @@ function pushSync(force, minimal){
       body:body,keepalive:body.length<60000})
       .then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
       .then(j=>{
-        if(j&&j.ok){ try{ localStorage.setItem(LS_SIG,syncSig(syncCollect(false,false))); localStorage.setItem(LS_TS,String(j.ts||Date.now())); syncPullDone=true; }catch(e){} }
+        if(j&&j.ok){ try{
+          if(!minimal) localStorage.setItem(LS_SIG,sig);
+          localStorage.setItem(LS_TS,String(j.ts||Date.now()));
+          localStorage.setItem('fx_sync_cloud_ts',String(j.ts||Date.now()));
+          if((window.__fxRev||0)===rev) window.__fxDirty=false;
+          syncPullDone=true;
+        }catch(e){} }
       })
       .catch(()=>{ if(!minimal) pushSync(true,true); });
   }catch(e){}
 }
 function pullSync(quiet){
   syncPullDone=false;
-  fetch(syncApi(),{headers:syncHeaders()}).then(r=>r.json()).then(j=>{
+  const since=quiet?(Number(localStorage.getItem('fx_sync_cloud_ts')||0)||0):0;
+  fetch(syncApi()+(since?'&since='+since:''),{headers:syncHeaders()}).then(r=>r.json()).then(j=>{
+    // 云端无变化：只返回小包，不下载也无需重绘
+    if(j&&j.ok&&j.notModified){ syncPullDone=true; return; }
     // 云端确实没有这个码的数据 → 上传不会冲掉任何备份。
     // 即使 quiet（刚登录）也立刻推一次：这样新登录的账号马上把默认科目/资料选择同步上去，管理后台立刻能看到。
     if(!j||!j.ok||!j.found||!j.data){ syncPullDone=true; syncBlockPush=false; pushSync(true); return; }
@@ -5459,9 +5509,9 @@ function syncFlash(){
 }
 function initSync(quietFirst){
   pullSync(!!quietFirst);
-  setInterval(function(){ pushSync(false); }, 8000);
-  // 前台一直开着、从没切过页面的设备也要能收到另一台的新进度（原来只有切回前台才拉）
-  setInterval(function(){ if(!document.hidden) pullSync(true); }, 12000);
+  setInterval(function(){ pushSync(false); }, 30000);
+  // 前台常开时低频检查另一台设备的新进度（带 since 增量，没变化只回几十字节）
+  setInterval(function(){ if(!document.hidden) pullSync(true); }, 30000);
   document.addEventListener('visibilitychange',function(){
     if(document.hidden) pushSync(true);
     else pullSync();              // 切回前台自动拉另一台设备刚做的最新进度
@@ -5476,7 +5526,7 @@ function syncStatusText(){
 function syncStatusHtml(){
   const f=t=>t?new Date(t).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'—';
   let c=0; try{ c=Number(localStorage.getItem('fx_sync_cloud_ts')||0)||0; }catch(e){}
-  return '本机最近上传 <b>'+f(syncLocalTs())+'</b> · 云端最新 <b>'+f(c)+'</b><br>每 12 秒自动检查一次，答题 / 交卷也会立刻上传';
+  return '本机最近上传 <b>'+f(syncLocalTs())+'</b> · 云端最新 <b>'+f(c)+'</b><br>每 30 秒自动检查一次，答题 / 交卷也会立刻上传';
 }
 function copyRestoreCode(){
   const url=syncShareUrl();

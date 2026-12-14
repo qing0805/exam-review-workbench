@@ -149,7 +149,7 @@ function ansDisplay(q){
 function todayStr(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function nowStr(){ const d=new Date(); return todayStr()+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
 function jget(k,def){ try{ const r=localStorage.getItem(k); return r?JSON.parse(r):def; }catch(e){ return def; } }
-function jset(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} }
+function jset(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); window.__fxDirty=true; window.__fxRev=(window.__fxRev||0)+1; }catch(e){} }
 /* 旧卷子/历史记录里可能存着旧版题干（复习资料把「正确答案」连题目一起带进来），
    展示时统一截掉答案段、去掉内联的「A. 对 B. 错」，避免题目里提前把答案说一遍。 */
 function cleanStem(s){
@@ -823,9 +823,9 @@ function renderQ(sid,sec,q,si,qi,st){
   const key=si+'_'+qi;
   let h='<div class="q" id="q-'+sid+'-'+key+'"><div class="stem">'+(qi+1)+'. '+cleanStem(q.stem)+' <span class="score-tag">'+sec.per+'分</span></div>';
   h+=metaTags(q);
-  h+=answerControl(sid,key,sec.type,q,st);
-  // 主观题自评 + 填空题改判：交卷后都给入口，避免"开放题只能靠机器判、判错没处说理"
+  // 主观题自评 + 填空题改判：交卷后放在作答区上方，手机端一眼就能看到
   if(st.submitted&&(q.subjective||sec.type==='blank')) h+=selfScoreBox(sid,key,sec.per,st,sec.type==='blank',st.correct[key]===true);
+  h+=answerControl(sid,key,sec.type,q,st);
   h+=ansBox(sec,q,key,st);
   return h+'</div>';
 }
@@ -942,6 +942,14 @@ function renderPaper(sid){
     '<button class="btn btn-change" onclick="changePaper(\''+sid+'\')">🔄 换一批</button>'+
     '<button class="btn btn-drill" onclick="wrongDrill(\''+sid+'\')">🎯 错题变式练</button>'+
     '<button class="btn btn-ghost" onclick="redoPaper(\''+sid+'\')">↺ 重做</button></div></div>';
+  if(st.submitted){
+    const ung=ungradedCount(st);
+    if(ung>0){
+      h+='<div class="self-banner"><span>📝 已交卷，还有 <b>'+ung+'</b> 道开放题待自评（对照答案给分后才计入总分和错题）</span>'+
+        '<span class="sb-btns"><button type="button" class="btn btn-primary" onclick="jumpUngraded(\''+sid+'\')">去自评 →</button>'+
+        '<button type="button" class="btn btn-ghost" onclick="autoSelfByAI(\''+sid+'\')">🤖 全部 AI 判分</button></span></div>';
+    }
+  }
   h+=routeCardHTML(sid);
   h+=gateCardHTML(sid);
   st.sections.forEach((sec,si)=>{ h+='<div class="sec-banner">'+CN[si]+'、'+sec.name+'（'+sec.questions.length+' × '+sec.per+' = '+(sec.questions.length*sec.per)+' 分）</div>'; sec.questions.forEach((q,qi)=>{ h+=renderQ(sid,sec,q,si,qi,st); }); });
@@ -1278,7 +1286,7 @@ function switchScope(sid,scope){
     if(scopeOf(sid)!=='sweep'){ enterSweep(sid,'all'); setScope(sid,'sweep'); }
     renderPaper(sid); renderAllPanels(); window.scrollTo({top:0,behavior:'smooth'}); return;
   }
-  if(scope===scopeOf(sid)&&state[sid]&&!state[sid].submitted){ return; }
+  if(scope===scopeOf(sid)&&state[sid]&&(state[sid].scope||'all')===scope&&!state[sid].submitted){ return; }
   const st=state[sid];
   const hasProgress=st&&!st.submitted&&doneCount(st).d>0;
   if(hasProgress&&!confirm('切换到「'+scopeLabel(scope)+'」会重新组卷，当前作答清空，继续吗？')) return;
@@ -3953,8 +3961,8 @@ const BOARDS={
   final:{
     id:'final', name:'期末复习', home:'dash',
     sub:'📚 期末冲刺 · 26-27学年第一学期',
-    hint:'全部功能 · 底部导航以外的页面',
-    foot:'首页 / 做题 / 专注 / 统计 → 用底部导航直达',
+    hint:'全部功能 · 快捷导航以外的页面',
+    foot:'首页 / 做题 / 专注 / 统计 → 用快捷导航直达',
     tabs:[['dash','🏠','首页'],['subjects','✏️','做题'],['pomo','🍅','专注'],['stats','📊','统计']],
     menu:[['sprint','🚀','每日冲刺'],['mock','⏱️','模拟考场'],['report','📋','学习报告'],['achieve','🏆','成就徽章'],
           ['today','📅','每日任务'],['progress','📈','做题进度'],['mastery','🎯','熟练度'],
@@ -4036,7 +4044,7 @@ function applyBoard(b){
   if(!BOARDS[b]) return;
   saveBoard(b);
   const c=BOARDS[b];
-  const tab=document.getElementById('tabbar'); if(tab) tab.innerHTML=c.tabs.map(tabItemHTML).join('');
+  const tab=document.getElementById('tabbar'); if(tab) tab.innerHTML='<div class="side-head"><b>📚 复习工作台</b><span>快捷导航</span></div>'+c.tabs.map(tabItemHTML).join('')+'<div class="side-foot">每日任务、错题本、做题记录等更多功能，点右上角 ☰ 打开。</div>';
   const mg=document.getElementById('menu-grid');
   if(mg){ mg.innerHTML=c.menu.map(menuItemHTML).join('');
     mg.style.gridTemplateColumns='repeat('+Math.min(4,Math.max(1,c.menu.length))+',1fr)'; }
@@ -4246,6 +4254,9 @@ function pushSync(force, minimal){
     if(force) setTimeout(function(){ pushSync(true,minimal); },600);
     return;
   }
+  // 定时检查时若本机没有任何新改动，直接跳过：不再每 8 秒把整包进度重新编码一遍拖慢页面
+  if(!force && !window.__fxDirty) return;
+  const rev=window.__fxRev||0;
   const d=syncCollect(false,!!minimal), sig=syncSig(d)+(minimal?'_min':'');
   if(!force){ try{ if(localStorage.getItem(LS_SIG)===sig) return; }catch(e){} }
   try{
@@ -4256,14 +4267,23 @@ function pushSync(force, minimal){
       body:body,keepalive:body.length<60000})
       .then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
       .then(j=>{
-        if(j&&j.ok){ try{ localStorage.setItem(LS_SIG,syncSig(syncCollect(false,false))); localStorage.setItem(LS_TS,String(j.ts||Date.now())); syncPullDone=true; }catch(e){} }
+        if(j&&j.ok){ try{
+          if(!minimal) localStorage.setItem(LS_SIG,sig);
+          localStorage.setItem(LS_TS,String(j.ts||Date.now()));
+          localStorage.setItem('fx_sync_cloud_ts',String(j.ts||Date.now()));
+          if((window.__fxRev||0)===rev) window.__fxDirty=false;
+          syncPullDone=true;
+        }catch(e){} }
       })
       .catch(()=>{ if(!minimal) pushSync(true,true); });
   }catch(e){}
 }
 function pullSync(quiet){
   syncPullDone=false;
-  fetch(syncApi(),{headers:syncHeaders()}).then(r=>r.json()).then(j=>{
+  const since=quiet?(Number(localStorage.getItem('fx_sync_cloud_ts')||0)||0):0;
+  fetch(syncApi()+(since?'&since='+since:''),{headers:syncHeaders()}).then(r=>r.json()).then(j=>{
+    // 云端无变化：只返回小包，不下载也无需重绘
+    if(j&&j.ok&&j.notModified){ syncPullDone=true; return; }
     // 云端确实没有这个码的数据 → 上传不会冲掉任何备份。
     // 即使 quiet（刚登录）也立刻推一次：这样新登录的账号马上把默认科目/资料选择同步上去，管理后台立刻能看到。
     if(!j||!j.ok||!j.found||!j.data){ syncPullDone=true; syncBlockPush=false; pushSync(true); return; }
@@ -4379,9 +4399,9 @@ function syncFlash(){
 }
 function initSync(quietFirst){
   pullSync(!!quietFirst);
-  setInterval(function(){ pushSync(false); }, 8000);
-  // 前台一直开着、从没切过页面的设备也要能收到另一台的新进度（原来只有切回前台才拉）
-  setInterval(function(){ if(!document.hidden) pullSync(true); }, 12000);
+  setInterval(function(){ pushSync(false); }, 30000);
+  // 前台常开时低频检查另一台设备的新进度（带 since 增量，没变化只回几十字节）
+  setInterval(function(){ if(!document.hidden) pullSync(true); }, 30000);
   document.addEventListener('visibilitychange',function(){
     if(document.hidden) pushSync(true);
     else pullSync();              // 切回前台自动拉另一台设备刚做的最新进度
@@ -4396,7 +4416,7 @@ function syncStatusText(){
 function syncStatusHtml(){
   const f=t=>t?new Date(t).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'—';
   let c=0; try{ c=Number(localStorage.getItem('fx_sync_cloud_ts')||0)||0; }catch(e){}
-  return '本机最近上传 <b>'+f(syncLocalTs())+'</b> · 云端最新 <b>'+f(c)+'</b><br>每 12 秒自动检查一次，答题 / 交卷也会立刻上传';
+  return '本机最近上传 <b>'+f(syncLocalTs())+'</b> · 云端最新 <b>'+f(c)+'</b><br>每 30 秒自动检查一次，答题 / 交卷也会立刻上传';
 }
 function copyRestoreCode(){
   const url=syncShareUrl();

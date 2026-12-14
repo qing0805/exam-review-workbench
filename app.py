@@ -5,7 +5,7 @@
 3) /api/grade  拍照代码题 -> 调用 OpenAI 兼容视觉模型判分
 4) /api/sync   按恢复码跨设备同步进度（数据目录默认 data/，可用 DATA_DIR 覆盖）
 """
-import os, io, json, re, base64, mimetypes, time, hashlib, hmac, secrets
+import os, io, json, re, base64, mimetypes, time, hashlib, hmac, secrets, gzip, threading
 import requests
 from flask import Flask, request, jsonify, send_from_directory, Response
 
@@ -26,6 +26,23 @@ def _cors(resp):
     # 页面与脚本每次都向服务端校验，保证改版后打开链接立刻拿到最新版本
     if not request.path.startswith('/api/'):
         resp.headers['Cache-Control'] = 'no-cache'
+    # 大页面 / 同步数据压缩传输：首页约 800KB、同步包常达数百 KB，gzip 后只有 1/4 左右，
+    # 手机弱网下首屏和同步会明显快很多。
+    try:
+        ae = (request.headers.get('Accept-Encoding') or '').lower()
+        ct = (resp.mimetype or '').lower()
+        if (resp.status_code == 200 and 'gzip' in ae and not resp.headers.get('Content-Encoding')
+                and ct in ('text/html', 'application/json', 'application/javascript', 'text/javascript', 'text/css', 'image/svg+xml')):
+            if getattr(resp, 'direct_passthrough', False):
+                resp.direct_passthrough = False
+            data = resp.get_data()
+            if len(data) >= 1024:
+                resp.set_data(gzip.compress(data, compresslevel=5))
+                resp.headers['Content-Encoding'] = 'gzip'
+                resp.headers['Content-Length'] = str(len(resp.get_data()))
+                resp.headers['Vary'] = 'Accept-Encoding'
+    except Exception:
+        pass
     return resp
 
 
@@ -224,6 +241,18 @@ def api_grade():
 
 # ---------- 进度云备份（按恢复码存取，数据落在服务端磁盘） ----------
 DATA_DIR = os.environ.get('DATA_DIR', os.path.join(ROOT, 'data'))
+# 同一账号的进度写入加锁：手机和电脑同时交卷/保存时，避免两个请求共用同一个 .tmp 文件互相覆盖报 500
+_SYNC_LOCKS = {}
+_SYNC_LOCKS_GUARD = threading.Lock()
+
+
+def _sync_lock_for(uid):
+    with _SYNC_LOCKS_GUARD:
+        lk = _SYNC_LOCKS.get(uid)
+        if lk is None:
+            lk = threading.Lock()
+            _SYNC_LOCKS[uid] = lk
+        return lk
 try:
     os.makedirs(DATA_DIR, exist_ok=True)
 except Exception:
@@ -1029,10 +1058,26 @@ def api_sync():
         try:
             with open(path, 'r', encoding='utf-8') as f:
                 obj = json.load(f)
+            # 轮询优化：客户端带上已知版本 since，云端没变化时只回一个几十字节的 notModified，
+            # 不再反复传输几百 KB 的整包进度，人多了也不会把带宽和手机渲染拖慢。
+            try:
+                since = int(request.args.get('since') or 0)
+            except Exception:
+                since = 0
+            if since and int(obj.get('ts') or 0) <= since:
+                return jsonify({'ok': True, 'found': True, 'notModified': True, 'ts': obj.get('ts', 0)})
             return jsonify({'ok': True, 'found': True,
                             'ts': obj.get('ts', 0), 'data': obj.get('data', {})})
         except Exception:
             return jsonify({'ok': True, 'found': False})
+    # 同一账号同一时刻只处理一个保存请求，防止并发写入竞态
+    with _sync_lock_for(uid):
+        return _sync_save_locked(path)
+
+
+
+
+def _sync_save_locked(path):
     payload = request.get_json(silent=True) or {}
     data = payload.get('data')
     if not isinstance(data, dict):
@@ -1116,14 +1161,13 @@ def api_sync():
     if len(blob.encode('utf-8')) > 8 * 1024 * 1024:
         return jsonify({'error': '备份过大'}), 413
     try:
-        tmp = path + '.tmp'
+        tmp = path + '.tmp.%d.%d' % (os.getpid(), threading.get_ident())
         with open(tmp, 'w', encoding='utf-8') as f:
             f.write(blob)
         os.replace(tmp, path)
     except Exception as e:
         return jsonify({'error': '保存失败：' + str(e)}), 500
     return jsonify({'ok': True, 'ts': ts})
-
 
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 3000))

@@ -85,6 +85,8 @@ base_css = soup.find("style").get_text()
 
 CSS = r"""
 /* ===== 小程序式外壳 ===== */
+.workspace,.main-view{display:block}
+.side-head,.side-foot{display:none}
 :root{--app:#4f46e5;--app2:#7c3aed;--ink:#1f2733;--sub:#667085;--line:#eceef4;--bg:#f2f4f9;--card:#fff;
   --c1:#2563eb;--c1l:#eff4ff;--c2:#ea580c;--c2l:#fff4ed;--c3:#7c3aed;--c3l:#f5f0ff;--c4:#059669;--c4l:#ecfdf5;
   --ok:#16a34a;--okl:#eafbf0;--shadow:0 2px 14px rgba(31,39,51,.06);}
@@ -393,6 +395,9 @@ pre code{background:none;color:inherit;padding:0}
 .chip{font-size:10px;padding:2px 7px;border-radius:20px;background:#f1f5f9;color:#64748b}
 .chip.src{background:#eef2ff;color:#4f46e5}.chip.cl{background:#ecfdf5;color:#059669}.chip.vr{background:#fff7ed;color:#ea580c}.chip.shuf{background:#f0f9ff;color:#0369a1}
 .selfscore{margin-top:9px;padding:10px 11px;background:#fffbeb;border-radius:10px;font-size:12px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.self-banner{background:#fff7ed;border:1px solid #fdba74;border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:12px;font-weight:700;color:#9a3412;display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.self-banner .sb-btns{display:flex;gap:6px;flex-wrap:wrap}
+.self-banner .btn{padding:6px 10px;font-size:12px;border-radius:9px}
 .selfscore.need{background:#fef2f2;border:1px dashed #fca5a5}
 .selfscore input{width:66px;border:1px solid #d7dbe4;border-radius:8px;padding:6px 8px;font-size:14px;font-weight:800;text-align:center;font-family:inherit}
 .selfscore button{border:none;background:#fde68a;border-radius:8px;padding:6px 10px;cursor:pointer;font-size:12px;font-weight:700;font-family:inherit}
@@ -945,8 +950,9 @@ menu_html = "".join(
 
 # 底部导航＝每天要用的 5 个主页面（与顶部菜单零重复）
 TAB_ITEMS = [("dash","🏠","首页"),("subjects","✏️","做题"),("pomo","🍅","专注"),("stats","📊","统计")]
-tab_html = '<nav class="tabbar" id="tabbar">' + "".join(
-    f'<button class="tabbar-item" data-view="{v}"><span class="ti-ico">{ic}</span><span>{tx}</span></button>' for v,ic,tx in TAB_ITEMS) + '</nav>'
+tab_html = ('<nav class="tabbar" id="tabbar"><div class="side-head"><b>📚 复习工作台</b><span>快捷导航</span></div>'
+    + "".join(f'<button class="tabbar-item" data-view="{v}"><span class="ti-ico">{ic}</span><span>{tx}</span></button>' for v,ic,tx in TAB_ITEMS)
+    + '<div class="side-foot">每日任务、错题本、做题记录等更多功能，点右上角 ☰ 打开。</div></nav>')
 
 def subj_block(sid, tcls, pcls, name):
     return f"""
@@ -1015,16 +1021,17 @@ body += f'''<div class="menu-wrap" id="menu-wrap">
 </div>
 <div class="menu-mask" id="menu-mask"></div>
 <div class="menu-panel">
-  <div class="menu-hint" id="menu-hint">全部功能 · 底部导航以外的页面</div>
+  <div class="menu-hint" id="menu-hint">全部功能 · 快捷导航以外的页面</div>
   <div class="menu-board-switch" id="menu-board-switch">
     <button class="mbs-btn active" data-board="final">📚 期末复习</button>
     <button class="mbs-btn add" data-ky-add="1">＋ 添加考研板块</button>
   </div>
   <div class="menu-grid" id="menu-grid">{menu_html}</div>
-  <div class="menu-foot" id="menu-foot">首页 / 做题 / 专注 / 统计 → 用底部导航直达</div>
+  <div class="menu-foot" id="menu-foot">首页 / 做题 / 专注 / 统计 → 用快捷导航直达</div>
 </div>
 </div>'''
 
+body += '<div class="workspace"><div class="main-view">'
 body += '<div class="view on" id="view-dash"><div class="pg-head"><h2>学习总览</h2><span class="pg-sub">按得分自动升级难度</span></div><div id="dash-box"></div></div>'
 body += '<div class="view" id="view-today"><div class="pg-head"><h2>每日任务</h2><span class="pg-sub">按考试倒计时安排</span></div><div id="today-box"></div></div>'
 body += '<div class="view" id="view-subjects"><div class="pg-head"><h2>分科练习</h2><span class="pg-sub">客观题反复练原题 · 开放题三遍后变式</span></div>'
@@ -1042,9 +1049,11 @@ body += '<div class="view" id="view-sprint"><div id="sprint-box"></div></div>'
 body += '<div class="view" id="view-mock"><div id="mock-box"></div></div>'
 body += '<div class="view" id="view-report"><div id="report-box"></div></div>'
 body += '<div class="view" id="view-achieve"><div id="achieve-box"></div></div>'
+body += '</div><!-- /main-view -->'
+body += tab_html
+body += '</div><!-- /workspace -->'
 body += '<button id="floatSubmit" class="floatSubmit" onclick="floatSubmitClick()" style="display:none"><b>交卷</b><span>0/0</span></button>'
 body += '<button class="toTop" onclick="window.scrollTo({top:0,behavior:\'smooth\'})">↑</button>'
-body += tab_html
 body += '<div id="cfg-modal" style="display:none"></div>'
 body += '<div id="mgr-modal" style="display:none"></div>'
 body += '</div><!-- /app -->'
@@ -1223,6 +1232,31 @@ CSS += """
   .board-switch{display:inline-flex;max-width:100%;margin-top:10px}
   .board-btn{flex:0 0 auto;padding:8px 18px;font-size:13px}
   .board-btn .bb-sub{opacity:.85}
+}
+/* ===== 电脑端网页式布局：首页/做题/专注/统计导航固定在左侧，主内容在右 ===== */
+@media(min-width:1000px){
+  body{background:linear-gradient(180deg,#eef1f8,#e7ebf5);min-height:100vh}
+  .app{max-width:1260px;margin:24px auto;padding-bottom:0;background:#eef1f7;border:1px solid #e2e7f1;
+    border-radius:24px;overflow:visible;box-shadow:0 18px 60px rgba(30,41,59,.12)}
+  .topbar{border-radius:24px 24px 0 0;padding:20px 30px}
+  .workspace{display:grid;grid-template-columns:236px minmax(0,1fr);gap:20px;align-items:start;padding:20px 24px 26px}
+  .main-view{min-width:0;background:#f7f8fc;border:1px solid #e7eaf2;border-radius:20px;
+    padding:24px 26px 28px;min-height:calc(100vh - 240px);box-shadow:inset 0 1px 0 #fff}
+  .main-view .view{padding:0}
+  .tabbar{order:-1;display:flex;flex-direction:column;gap:8px;position:sticky;top:24px;bottom:auto;left:auto;right:auto;
+    transform:none;width:auto;max-width:none;border:1px solid var(--line);border-radius:20px;padding:14px;
+    background:#fff;box-shadow:0 8px 28px rgba(31,39,51,.07);z-index:5}
+  .side-head{display:flex;flex-direction:column;gap:2px;padding:4px 8px 12px;border-bottom:1px solid var(--line);margin-bottom:4px}
+  .side-head b{font-size:15px;color:#1f2937;letter-spacing:.2px}
+  .side-head span{font-size:11px;color:#94a3b8}
+  .tabbar-item{flex:none;width:100%;flex-direction:row;justify-content:flex-start;align-items:center;gap:12px;
+    padding:13px 14px;border-radius:12px;font-size:15px;font-weight:700;color:#475569;text-align:left;transition:.15s}
+  .tabbar-item:hover{background:#f5f7ff;color:var(--app)}
+  .tabbar-item.active{background:linear-gradient(120deg,#eef2ff,#f5f3ff);color:var(--app);box-shadow:inset 0 0 0 1px #e0e7ff}
+  .tabbar-item .ti-ico{font-size:20px;filter:none;opacity:1;transform:none}
+  .side-foot{display:block;margin-top:8px;padding:10px 8px 2px;border-top:1px dashed var(--line);font-size:11px;color:#94a3b8;line-height:1.6}
+  .toTop,.floatSubmit{right:calc((100vw - min(1260px, 100vw - 48px))/2 + 30px)}
+  .toTop{bottom:56px}.floatSubmit{bottom:104px}
 }
 """
 
