@@ -4202,7 +4202,7 @@ function syncApi(){ return './api/sync?sharecode='+SYNC_SC+'&uid='+encodeURIComp
 /* 同步 / 账号接口统一带上登录令牌（服务端据此判定进度归属） */
 function syncHeaders(extra){
   const h=Object.assign({},extra||{});
-  try{ const t=localStorage.getItem(LS_AUTH_TOKEN); if(t) h.Authorization='Bearer '+t; }catch(e){}
+  const t=authToken(); if(t) h.Authorization='Bearer '+t;
   return h;
 }
 function syncLocalTs(){ try{ return Number(localStorage.getItem(LS_TS)||0)||0; }catch(e){ return 0; } }
@@ -4499,7 +4499,11 @@ function openBackup(){
 }
 /* ---------------- 账号系统：登录 / 注册 / 管理员 / 进度隔离 ---------------- */
 function authCachedUser(){ try{ return JSON.parse(localStorage.getItem(LS_AUTH_USER)||'null'); }catch(e){ return null; } }
-function authToken(){ try{ return localStorage.getItem(LS_AUTH_TOKEN)||''; }catch(e){ return ''; } }
+/* 令牌同时留一份在内存：部分手机浏览器无痕模式/禁用本地存储时 localStorage 写入会抛异常，
+   只靠 localStorage 会导致「登录成功 → 后台请求没带上令牌 → 401 → 闪退回登录页」。 */
+var AUTH_TOKEN_MEM='';
+function authToken(){ try{ const t=localStorage.getItem(LS_AUTH_TOKEN)||''; if(t) return t; }catch(e){} return AUTH_TOKEN_MEM; }
+function authSetToken(t){ AUTH_TOKEN_MEM=t||''; try{ if(t) localStorage.setItem(LS_AUTH_TOKEN,t); else localStorage.removeItem(LS_AUTH_TOKEN); }catch(e){} }
 function authGate(){ return document.getElementById('auth-gate'); }
 function authShowGate(msg){ const g=authGate(); if(g) g.style.display='flex'; if(msg) authErr(msg); }
 function authHideGate(){ const g=authGate(); if(g) g.style.display='none'; }
@@ -4520,6 +4524,7 @@ function authTab(which){
 }
 function authApplyUser(u){
   AUTH_USER=u||null; AUTH_UID=u?u.uid:'';
+  if(!u) AUTH_TOKEN_MEM='';
   try{
     if(u){
       localStorage.setItem(LS_AUTH_USER,JSON.stringify(u));
@@ -4540,9 +4545,13 @@ function authApplyUser(u){
 }
 /* 登录态失效统一收口：令牌过期 / 账号被删 / 角色被降级时，清掉本地账号并回到登录页说明原因，
    不让用户停在一个「看着已登录、点什么都提示需要管理员权限」的后台里。 */
-function authSessionExpired(msg){
+function authSessionExpired(msg, forToken){
+  // 过期请求的迟到响应：这条响应对应的令牌已经失效，但用户已经重新登录（当前令牌换了），
+  // 不能拿旧响应把新登录态清掉，否则手机上会「刚登录就闪退回登录页」。
+  if(forToken&&authToken()&&authToken()!==forToken) return;
   const cached=authCachedUser();
   AUTH_USER=null; AUTH_UID='';
+  AUTH_TOKEN_MEM='';
   try{
     localStorage.removeItem(LS_AUTH_TOKEN); localStorage.removeItem(LS_AUTH_USER);
     localStorage.removeItem(LS_OWNER);
@@ -4581,11 +4590,12 @@ function authEnforceOwner(u){
   }catch(e){}
 }
 function authAfterLogin(j){
-  try{ localStorage.setItem(LS_AUTH_TOKEN,j.token); }catch(e){}
+  authSetToken(j.token);
   authClearLocalProgress();       // 先清旧进度，再绑定新账号，云端拉取会灌入本账号数据
   authApplyUser(j.user);
   // 归属标记必须在清空之后写入：本地进度从此只认这个账号，推送前会再校验一次
   try{ localStorage.setItem(LS_OWNER,j.user.uid); }catch(e){}
+  authErr('');
   authHideGate();
   // 管理员进入独立后台，完全不加载用户界面（刷题/进度等）；普通用户走工作台。
   if(j.user&&j.user.role==='admin'){ adEnter(); return; }
@@ -4648,12 +4658,30 @@ function adSwitch(page){
   else if(page==='materials') adLoadMaterials();
 }
 function adFetch(path,opts){
+  const usedTok=authToken();
   return fetch(path,Object.assign({},opts||{},opts&&opts.headers?{}:{headers:syncHeaders()}))
     .then(r=>r.json().catch(()=>({ok:false,error:'服务返回异常（'+r.status+'）'}))
       .then(j=>{
-        // 401/403：令牌过期、账号被删、被降级，都直接回登录页，而不是在后台里显示一行「需要管理员权限」
         if(r.status===401||r.status===403||(j&&j.code==='need_login')){
-          authSessionExpired((j&&j.error)||'登录状态已过期，请重新登录');
+          // 旧请求的迟到响应：期间用户已经重新登录（令牌换了），忽略，不动新登录态
+          if(usedTok&&authToken()&&authToken()!==usedTok) return j;
+          // 普通账号进入后台（no_permission）：直接回登录页
+          if(r.status===403&&j&&j.code==='no_permission'){
+            authSessionExpired((j&&j.error)||'需要管理员权限',usedTok);
+            return j;
+          }
+          // 401：先用当前令牌向 /api/auth/me 确认一次，确实失效才回登录页；
+          // 单次网络抖动/网关偶发失败不应把刚登录的管理员踢出去。
+          return fetch('./api/auth/me',{headers:syncHeaders()})
+            .then(rr=>rr.json().catch(()=>({})).then(mj=>({s:rr.status,m:mj})))
+            .then(res=>{
+              if(res.m&&res.m.ok&&res.m.user){
+                return {ok:false,error:(j&&j.error)||'请求失败，请稍后重试'};
+              }
+              authSessionExpired((j&&j.error)||'登录状态已过期，请重新登录',usedTok);
+              return j;
+            })
+            .catch(()=>{ authSessionExpired((j&&j.error)||'登录状态已过期，请重新登录',usedTok); return j; });
         }
         return j;
       }));
@@ -5036,20 +5064,24 @@ function authBootstrap(){
   fetch('./api/auth/me',{headers:syncHeaders()})
     .then(r=>r.json().catch(()=>({ok:false,error:'服务返回异常'})).then(j=>({status:r.status,j})))
     .then(res=>{
+    // 关键：这次 me 用的是页面刚打开时的旧令牌。如果它回来得慢，用户已经手动登录成功
+    // （当前令牌已经换成新的），这条旧响应必须丢弃，否则会把刚登录的账号又踢回登录页。
+    if(authToken()!==tok) return;
     const status=res.status, j=res.j;
     if(j&&j.ok&&j.user){ bootByRole(j.user); return; }
     // 服务端明确说令牌无效/账号不存在：直接回登录页，缓存兜底只会让人进到一个「处处需要权限」的界面
-    if(status===401||status===403){ authSessionExpired((j&&j.error)||'登录状态已过期，请重新登录'); return; }
+    if(status===401||status===403){ authSessionExpired((j&&j.error)||'登录状态已过期，请重新登录',tok); return; }
     // me 因网络抖动失败时，普通用户可按缓存继续，避免「登录后又被踢回登录界面」
     const c=authCachedUser();
-    if(c&&c.role==='admin'){ authSessionExpired('登录状态已过期，请重新登录'); return; }
+    if(c&&c.role==='admin'){ authSessionExpired('登录状态已过期，请重新登录',tok); return; }
     if(c&&c.uid&&tok){ bootByRole(c); }
     else{ authApplyUser(null); authShowGate(); }
   }).catch(()=>{
+    if(authToken()!==tok) return;
     // 离线兜底：普通用户用上次登录的缓存继续（PWA 离线可用）
     const c=authCachedUser();
     // 管理员后台的数据全在服务端，离线进去只有空表和报错，直接回登录页更清楚
-    if(c&&c.role==='admin'){ authSessionExpired('网络异常，管理员后台需要联网，请重新登录'); return; }
+    if(c&&c.role==='admin'){ authSessionExpired('网络异常，管理员后台需要联网，请重新登录',tok); return; }
     if(c&&c.uid&&tok){ bootByRole(c); }
     else authShowGate();
   });
