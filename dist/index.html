@@ -1731,11 +1731,12 @@ function newPaper(sid, opt){
   let scope=opt.scope||(mode==='level'?scopeOf(sid):'all');
   // 通刷客观题是独立的逐题模式，不生成套卷；若在通刷状态下触发组卷，按整体卷处理
   if(scope==='sweep') scope='all';
-  // 安全兜底：开放题若因删除记录等原因重新锁上，退回整体刷，避免生成不可用卷
-  if(scope==='open'&&!subjGateState(sid).unlocked) scope='all';
+  // 安全兜底：开放题若因删除记录等原因重新锁上，退回整体刷，避免生成不可用卷。
+  // 变式练（forceScope）专门针对开放题错题，变式已始终开放，不再受「只刷开放题范围」门槛拦截。
+  if(scope==='open'&&!opt.forceScope&&!subjGateState(sid).unlocked) scope='all';
   const cfgAll=cfgOf(sid);
   // 开放题板块：'all'=所有自评板块混合（含整体变式）；否则只练某一个板块（含该板块变式）
-  const openPart=scope==='open'?openPartOf(sid):'all';
+  const openPart=scope==='open'?(opt.openPart||openPartOf(sid)):'all';
   // 按刷题范围过滤卷面题型：主观题=选择+判断；开放题=需自评板块；整体=全部
   let cfg=cfgAll.filter(sec=>{
     if(scope==='subj') return SUBJ_TYPES.indexOf(sec.type)>=0;
@@ -2084,9 +2085,13 @@ function renderPaper(sid){
   }else if(scope==='open'){
     const cp=st.openPart||'all';
     const sec=(cfgOf(sid).find(x=>x.type===cp)||{});
-    tip=cp==='all'
-      ? '📖 开放题·整体练 · 全部板块混合 + 变式 · 主观题已达标解锁'
-      : '📖 开放题·板块练「'+(sec.name||cp)+'」· 只练本板块 + 变式';
+    if(st.mode==='wrong'||st.mode==='drill'){
+      tip='🎯 '+(st.mode==='wrong'?'错题强化':'薄弱点变式')+' · 只出开放题(简答/编程/综合等)变式，围绕薄弱知识点抽题 · 客观题无变式，不混入';
+    }else{
+      tip=cp==='all'
+        ? '📖 开放题·整体练 · 全部板块混合 + 变式 · 主观题已达标解锁'
+        : '📖 开放题·板块练「'+(sec.name||cp)+'」· 只练本板块 + 变式';
+    }
   }else{
     const gSt=gOn?gateState(sid):null;
     tip=gOn
@@ -2495,8 +2500,8 @@ function jumpScope(sid,scope){
   goExam(sid);
   window.scrollTo({top:0,behavior:'smooth'});
 }
-function wrongDrill(sid){ if(gateGuard(sid)) return; if(!wrongItemsOf(sid,wrongLogStats()).length){ alert('错题本为空——先做一套并交卷。'); return; } if(!confirm('围绕你的错题知识点抽取变式题（换汤不换药）组卷？')) return; newPaper(sid,{mode:'wrong'}); goExam(sid); window.scrollTo({top:0,behavior:'smooth'}); }
-function drillKps(sid,kpsStr){ if(gateGuard(sid)) return; const kps=kpsStr.split('|'); if(!confirm('针对这 '+kps.length+' 个薄弱点变式再考？')) return; newPaper(sid,{mode:'drill',kps}); goExam(sid); window.scrollTo({top:0,behavior:'smooth'}); }
+function wrongDrill(sid){ if(gateGuard(sid)) return; if(!wrongItemsOf(sid,wrongLogStats()).length){ alert('错题本为空——先做一套并交卷。'); return; } if(!confirm('围绕你的错题知识点抽取开放题变式题（换汤不换药）组卷？')) return; newPaper(sid,{mode:'wrong',scope:'open',forceScope:true,openPart:'all'}); goExam(sid); window.scrollTo({top:0,behavior:'smooth'}); }
+function drillKps(sid,kpsStr){ if(gateGuard(sid)) return; const kps=kpsStr.split('|'); if(!confirm('针对这 '+kps.length+' 个薄弱点抽取开放题变式题再考？')) return; newPaper(sid,{mode:'drill',kps,scope:'open',forceScope:true,openPart:'all'}); goExam(sid); window.scrollTo({top:0,behavior:'smooth'}); }
 function redoPaper(sid){ if(!confirm('重做本卷？题干不变，单选/多选的选项顺序和答案字母会重新打乱，作答清空。')) return; const st=state[sid];
   st.sections.forEach(sec=>{ if(sec.type==='single'||sec.type==='multiple') sec.questions=sec.questions.map(q=>shuffleChoices(q,sec.type)); });
   st.ans={};st.selfScore={};st.correct={};st.submitted=false;st.objScore=null;st.photos={};st.aiGrade={}; jset(LS.cur(sid),st); renderPaper(sid); window.scrollTo({top:0,behavior:'smooth'}); }
@@ -3461,7 +3466,7 @@ function renderWrongPanel(){
   });
   box.innerHTML=h+'</div>';
 }
-function drillOne(sid,kp){ if(!confirm('针对「'+kp+'」再练一组？客观题抽原题复考，开放题解锁后出变式。')) return; newPaper(sid,{mode:'drill',kps:[kp]}); goExam(sid); window.scrollTo({top:0,behavior:'smooth'}); }
+function drillOne(sid,kp){ if(!confirm('针对「'+kp+'」抽取开放题变式题再练一组？')) return; newPaper(sid,{mode:'drill',kps:[kp],scope:'open',forceScope:true,openPart:'all'}); goExam(sid); window.scrollTo({top:0,behavior:'smooth'}); }
 
 /* ---------------- 考试安排弹窗（每科独立） ---------------- */
 function openExamCfg(){
