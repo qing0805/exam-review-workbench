@@ -66,8 +66,29 @@ const AI_PRESETS = [
   {name:'OpenAI', endpoint:'https://api.openai.com/v1', model:'gpt-4o-mini'},
   {name:'智谱 GLM-4V', endpoint:'https://open.bigmodel.cn/api/paas/v4', model:'glm-4v-plus'},
 ];
-function getAI(){ return jget(LS.ai, {endpoint:'',apikey:'',model:''}); }
-function saveAI(c){ jset(LS.ai,c); }
+/* 每个账号的 AI 配置单独存在本机：登录、退出、切换账号都不会丢失，也不会串到别的账号；
+   仍不上传云端、不写进备份文件。旧版全局配置会在登录后自动迁到当前账号名下。 */
+function aiCfgStorageKey(){
+  try{ if(typeof AUTH_UID!=='undefined'&&AUTH_UID) return LS.ai+'_'+AUTH_UID; }catch(e){}
+  return LS.ai;
+}
+function isAIStoreKey(k){ return k===LS.ai||(typeof k==='string'&&k.indexOf(LS.ai+'_')===0); }
+function migrateAIStore(){
+  try{
+    if(typeof AUTH_UID==='undefined'||!AUTH_UID) return;
+    const legacy=localStorage.getItem(LS.ai); if(!legacy) return;
+    const mine=LS.ai+'_'+AUTH_UID;
+    if(!localStorage.getItem(mine)) localStorage.setItem(mine,legacy);
+    localStorage.removeItem(LS.ai);
+  }catch(e){}
+}
+function getAI(){ return jget(aiCfgStorageKey(), {endpoint:'',apikey:'',model:''}); }
+function saveAI(c){ jset(aiCfgStorageKey(),c); }
+function clearAISettings(){
+  if(!confirm('清空当前账号在本机保存的 AI 接口和 API Key？')) return;
+  try{ localStorage.removeItem(aiCfgStorageKey()); }catch(e){}
+  openAISettings();
+}
 function aiReady(){ const c=getAI(); return !!(c.endpoint&&c.apikey&&c.model); }
 
 /* ---------------- 工具 ---------------- */
@@ -2669,13 +2690,13 @@ function openAISettings(){
   const c=getAI();
   const presets=AI_PRESETS.map((p,i)=>'<option value="'+i+'">'+esc(p.name)+'</option>').join('');
   box.innerHTML='<div class="modal-mask" onclick="if(event.target===this)closeCfg()"><div class="modal wide"><h3>🤖 AI 阅卷设置</h3>'+
-    '<div class="modal-hint">用于代码/手写照片自动判分。填一个支持图片输入的 OpenAI 兼容模型接口（API Key 只保存在你自己的浏览器里，不会上传存储）。</div>'+
+    '<div class="modal-hint">用于代码/手写照片自动判分。填一个支持图片输入的 OpenAI 兼容模型接口。<b>配置只保存在当前账号的本机浏览器里，退出登录或重新登录都会保留，无需重复填写</b>；不会上传云端，换设备 / 换账号需各自填写。</div>'+
     '<label>快速选择服务商<select id="ai-preset" onchange="applyAIPreset()" style="width:100%;border:1px solid var(--line);border-radius:9px;padding:10px;font-size:14px;margin-top:5px"><option value="">— 自定义 / 请选择 —</option>'+presets+'</select></label>'+
     '<label>接口地址（API Base URL）<input id="ai-endpoint" value="'+esc(c.endpoint)+'" placeholder="https://dashscope.aliyuncs.com/compatible-mode/v1"></label>'+
     '<label>模型名<input id="ai-model" value="'+esc(c.model)+'" placeholder="qwen-vl-max-latest"></label>'+
     '<label>API Key<input id="ai-apikey" type="password" value="'+esc(c.apikey)+'" placeholder="sk-..."></label>'+
     '<div class="modal-hint">支持视觉的模型推荐：通义 qwen-vl-max-latest、豆包 doubao-1.5-vision-pro、智谱 glm-4v-plus、OpenAI gpt-4o 等。接口地址填到 /v1 即可，系统自动补 /chat/completions。</div>'+
-    '<div class="modal-btns"><button class="btn btn-ghost" onclick="closeCfg()">取消</button><button class="btn btn-primary" onclick="saveAISettings()">保存设置</button></div></div></div>';
+    '<div class="modal-btns"><button class="btn btn-ghost" onclick="clearAISettings()">清空本账号配置</button><button class="btn btn-ghost" onclick="closeCfg()">取消</button><button class="btn btn-primary" onclick="saveAISettings()">保存设置</button></div></div></div>';
   box.style.display='block';
 }
 function applyAIPreset(){
@@ -2691,7 +2712,7 @@ function saveAISettings(){
   if(!endpoint||!model||!apikey){ alert('接口地址、模型名、API Key 都要填写'); return; }
   saveAI({endpoint,model,apikey});
   closeCfg();
-  alert('AI 阅卷设置已保存。现在可在主观题处拍照上传并点「AI 判分」。');
+  alert('AI 阅卷设置已保存，之后退出再登录也会自动记住，无需重新填写。现在可在主观题处拍照上传并点「AI 判分」。');
 }
 function openHelp(){
   const box=document.getElementById('cfg-modal'); if(!box) return;
@@ -4560,7 +4581,7 @@ function syncCollect(fileMode, minimal){
     for(let i=0;i<localStorage.length;i++){
       const k=localStorage.key(i);
       if(!k||k.indexOf('fx_')!==0) continue;
-      if(k===LS_UID||k===LS_TS||k===LS_SIG||k===LS.ai||k===LS_AUTH_TOKEN||k===LS_AUTH_USER) continue;
+      if(k===LS_UID||k===LS_TS||k===LS_SIG||isAIStoreKey(k)||k===LS_AUTH_TOKEN||k===LS_AUTH_USER) continue;
       let v=localStorage.getItem(k);
       if(!v) continue;
       if(!fileMode){
@@ -4682,7 +4703,7 @@ function pullSync(quiet){
         const localDel=(function(){ try{ return JSON.parse(localStorage.getItem('fx_del_log')||'{}')||{}; }catch(e){ return {}; } })();
         const mergedDel=Object.assign({},localDel,cloudDel);
         Object.keys(j.data).forEach(k=>{
-          if(k.indexOf('fx_')===0&&k!==LS.ai&&k!==LS_UID&&k!==LS_TS&&k!==LS_SIG&&k!==LS_AUTH_TOKEN&&k!==LS_AUTH_USER){
+          if(k.indexOf('fx_')===0&&!isAIStoreKey(k)&&k!==LS_UID&&k!==LS_TS&&k!==LS_SIG&&k!==LS_AUTH_TOKEN&&k!==LS_AUTH_USER){
             let v=j.data[k];
             if(typeof v==='string'&&v.indexOf('b64:')===0){ try{ v=b64dec(v.slice(4)); }catch(e){ return; } }
             if(k==='fx_del_log'){
@@ -4824,7 +4845,7 @@ function useRestoreCode(){
       if(j&&j.ok&&j.found&&j.data){
         const keepAI=localStorage.getItem(LS.ai);
         Object.keys(j.data).forEach(k=>{
-          if(k.indexOf('fx_')!==0||k===LS.ai||k===LS_UID||k===LS_TS||k===LS_SIG||k===LS_AUTH_TOKEN||k===LS_AUTH_USER) return;
+          if(k.indexOf('fx_')!==0||isAIStoreKey(k)||k===LS_UID||k===LS_TS||k===LS_SIG||k===LS_AUTH_TOKEN||k===LS_AUTH_USER) return;
           let val=j.data[k];
           if(typeof val==='string'&&val.indexOf('b64:')===0){ try{ val=b64dec(val.slice(4)); }catch(e){ return; } }
           localStorage.setItem(k,val);
@@ -4856,7 +4877,7 @@ function importBackupFile(inp){
   r.onload=function(){
     try{
       const o=JSON.parse(r.result), d=o.data||o; let n=0;
-      Object.keys(d).forEach(k=>{ if(k.indexOf('fx_')===0&&k!==LS.ai&&k!==LS_UID&&k!==LS_TS&&k!==LS_SIG&&k!==LS_AUTH_TOKEN&&k!==LS_AUTH_USER){ localStorage.setItem(k,d[k]); n++; } });
+      Object.keys(d).forEach(k=>{ if(k.indexOf('fx_')===0&&!isAIStoreKey(k)&&k!==LS_UID&&k!==LS_TS&&k!==LS_SIG&&k!==LS_AUTH_TOKEN&&k!==LS_AUTH_USER){ localStorage.setItem(k,d[k]); n++; } });
       if(!n) throw new Error('文件里没有进度数据');
       alert('已导入 '+n+' 项进度，正在刷新…'); location.reload();
     }catch(e){ alert('导入失败：'+e.message); }
@@ -4950,6 +4971,7 @@ function authTab(which){
 function authApplyUser(u){
   AUTH_USER=u||null; AUTH_UID=u?u.uid:'';
   if(!u) AUTH_TOKEN_MEM='';
+  if(u&&u.uid) migrateAIStore();
   try{
     if(u){
       localStorage.setItem(LS_AUTH_USER,JSON.stringify(u));
@@ -4998,7 +5020,7 @@ function authClearLocalProgress(){
     const del=[];
     for(let i=0;i<localStorage.length;i++){
       const k=localStorage.key(i);
-      if(k&&k.indexOf('fx_')===0&&k!==LS_AUTH_TOKEN&&k!==LS_AUTH_USER) del.push(k);
+      if(k&&k.indexOf('fx_')===0&&k!==LS_AUTH_TOKEN&&k!==LS_AUTH_USER&&!isAIStoreKey(k)) del.push(k);
     }
     del.forEach(k=>localStorage.removeItem(k));
   }catch(e){}
@@ -5613,7 +5635,7 @@ Object.assign(window, {state, getProfile, saveProfile, calcLevel, histPct, isVal
   renderAllPanels, saveDaily, uid, goExam, goReview, startPaper, openMenu, closeMenu, toggleMenu,
   getSubjects, saveSubjects, refreshSUBJ, subjIds, bankOf, cfgOf, getExamCfg, saveExamCfg, nearestExam,
   dailyOf, dailySumToday, autoGenBank, addSubject, removeSubject, buildSubjectDOM, initState, openSubjectMgr, saveExamCfgAll,
-  aiGrade, handlePhotoPick, compressImage, uploadDoc, openAISettings, saveAISettings, applyAIPreset, openHelp, installApp, browserName, copyInstallUrl, getAI, saveAI,
+  aiGrade, handlePhotoPick, compressImage, uploadDoc, openAISettings, saveAISettings, clearAISettings, applyAIPreset, openHelp, installApp, browserName, copyInstallUrl, getAI, saveAI, aiCfgStorageKey, isAIStoreKey, migrateAIStore,
   stepSelfScore, clearSelfScore, commitSelfScore, resyncWrongForPaper, jumpUngraded, autoSelfByAI, selfAdjust,
   renderWords, startWords, flipWord, rateWord, endWords, switchWordLevel, setWordGoal, wordRate,
   renderPomo, pomoStart, pomoPause, pomoReset, pomoSwitchMode, pomoSetSubject, pomoSetLen, pomoInit,
