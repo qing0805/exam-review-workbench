@@ -239,6 +239,170 @@ def api_grade():
         return jsonify({'error': '判分失败：' + str(e)}), 500
 
 
+# ---------- AI 实时生成变式题（OpenAI 兼容文本模型） ----------
+TYPE_LABELS = {
+    'short': '简答题', 'think': '思考题', 'comprehensive': '综合应用题',
+    'coding': '编程/程序分析题', 'blank': '填空题',
+}
+
+
+def build_variant_messages(payload):
+    """构造『围绕知识点现场编新题』的 system/user 提示，要求严格 JSON。"""
+    kps = payload.get('kps') or []
+    if isinstance(kps, str):
+        kps = [k.strip() for k in kps.split('|') if k.strip()]
+    kps = [str(k)[:60] for k in kps][:12]
+    subject = str(payload.get('subject') or '')[:60]
+    requests = payload.get('requests') or []  # [{type, count, per, sample_stems:[...]}]
+    if not isinstance(requests, list):
+        requests = []
+    requests = requests[:8]
+
+    parts = []
+    for r in requests:
+        ty = str(r.get('type') or 'short')[:20]
+        label = TYPE_LABELS.get(ty, '题目')
+        cnt = max(1, min(6, int(r.get('count') or 2)))
+        per = r.get('per')
+        try:
+            per = float(per)
+        except Exception:
+            per = 10.0
+        per = max(1, min(50, per))
+        samples = [str(s)[:200] for s in (r.get('sample_stems') or [])][:3]
+        parts.append(
+            '- 题型【' + label + '】出 ' + str(cnt) + ' 道，每题满分 ' + _fmt_num(per) + ' 分。'
+            + (' 参考下列原题的考查方式，但不要照抄，要真正换情境/换数据/换问法：\n'
+               + '\n'.join('  ① ' + s for s in samples) if samples else '')
+        )
+    req_text = '\n'.join(parts) or '- 出 2 道简答题，每题 10 分。'
+
+    sys = (
+        "你是一位严谨的大学期末考试出题老师。你的任务是为学生编『变式题』："
+        "围绕指定知识点出全新的题目，换情境、换数据、换问法，但考查的知识本质不变。"
+        "这些题用于考前练习，答案与评分要点必须准确、自洽。\n"
+        "要求：\n"
+        "1) 每道题都要给出【题干】【参考答案/评分要点】【简要解析】【知识点】；\n"
+        "2) 编程/程序分析题的参考答案要给出可运行或逻辑正确的代码与预期输出；\n"
+        "3) 题目难度贴近原题样例；不要出现超出该知识点的偏题怪题；\n"
+        "4) 务必返回严格的 JSON，不要有任何多余文字、不要用 markdown 代码块包裹。\n"
+        "JSON 格式：\n"
+        '{"sections":[{"type":"<题型英文代码>","questions":['
+        '{"stem":"<题干，可用\\n换行>","ans":"<参考答案/评分要点>","explain":"<简要解析>","kp":"<知识点>"}'
+        ']}]}\n'
+        "其中 type 必须与请求里的题型英文代码一致（如 short/think/comprehensive/coding/blank）。"
+    )
+    user_text = (
+        "【科目】" + (subject or '综合') + "\n\n"
+        "【要围绕的知识点】\n" + ('、'.join(kps) if kps else '综合') + "\n\n"
+        "【出题要求】\n" + req_text + "\n\n"
+        "请编题，只返回 JSON："
+    )
+    return [
+        {"role": "system", "content": sys},
+        {"role": "user", "content": user_text},
+    ]
+
+
+def _fmt_num(x):
+    try:
+        f = float(x)
+        return str(int(f)) if f == int(f) else str(f)
+    except Exception:
+        return str(x)
+
+
+def normalize_variant_sections(obj, requests):
+    """把模型返回的 JSON 规整为前端题库结构，丢弃非法题、补齐字段、限数量。"""
+    out = []
+    want = {}
+    for r in (requests or []):
+        ty = str(r.get('type') or 'short')[:20]
+        try:
+            cnt = max(1, min(6, int(r.get('count') or 2)))
+        except Exception:
+            cnt = 2
+        want[ty] = cnt
+    secs = obj.get('sections') if isinstance(obj, dict) else None
+    if not isinstance(secs, list):
+        raise ValueError('模型返回的 JSON 缺少 sections 数组')
+    for sec in secs:
+        if not isinstance(sec, dict):
+            continue
+        ty = str(sec.get('type') or '')[:20]
+        if ty not in want or ty not in TYPE_LABELS:
+            continue
+        qs = sec.get('questions')
+        if not isinstance(qs, list):
+            continue
+        clean = []
+        for q in qs:
+            if not isinstance(q, dict):
+                continue
+            stem = str(q.get('stem') or '').strip()
+            if len(stem) < 4:
+                continue
+            ans = str(q.get('ans') or q.get('answer') or '').strip()
+            clean.append({
+                'stem': stem[:1500],
+                'ans': ans[:4000],
+                'explain': str(q.get('explain') or '').strip()[:4000],
+                'kp': str(q.get('kp') or '').strip()[:80],
+                'origin': 'adapted',
+                'tier': 'variant',
+                'subjective': True,
+                'score': 1,
+            })
+            if len(clean) >= want[ty]:
+                break
+        if clean:
+            out.append({'type': ty, 'name': TYPE_LABELS[ty] + '·AI变式', 'questions': clean})
+    # 请求了但模型没给的题型，不强行造，保证返回的都是真实生成的题
+    if not out:
+        raise ValueError('模型没有返回可用的题目')
+    return out
+
+
+@app.route('/api/gen_variant', methods=['POST', 'OPTIONS'])
+def api_gen_variant():
+    if request.method == 'OPTIONS':
+        return Response(status=204)
+    try:
+        p = request.get_json(force=True) or {}
+        endpoint = (p.get('endpoint') or '').strip()
+        apikey = (p.get('apikey') or '').strip()
+        model = (p.get('model') or '').strip()
+        if not endpoint or not apikey or not model:
+            return jsonify({'error': '请先在「AI 阅卷设置」填写接口地址、API Key 和模型名'}), 400
+        url = endpoint.rstrip('/')
+        if not url.endswith('/chat/completions'):
+            if url.endswith('/v1'):
+                url += '/chat/completions'
+            else:
+                url += '/v1/chat/completions'
+        requests_ = p.get('requests') or []
+        if not requests_:
+            return jsonify({'error': '缺少出题要求'}), 400
+        messages = build_variant_messages(p)
+        headers = {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apikey}
+        body = {
+            'model': model,
+            'messages': messages,
+            'temperature': 0.8,
+            'max_tokens': 2400,
+        }
+        r = requests.post(url, headers=headers, json=body, timeout=120)
+        if r.status_code != 200:
+            return jsonify({'error': '模型接口返回 ' + str(r.status_code) + '：' + r.text[:300]}), 502
+        data = r.json()
+        content = data['choices'][0]['message']['content']
+        obj = extract_json(content)
+        sections = normalize_variant_sections(obj, requests_)
+        return jsonify({'ok': True, 'sections': sections, 'raw': content[:1200]})
+    except Exception as e:
+        return jsonify({'error': 'AI 出题失败：' + str(e)}), 500
+
+
 # ---------- 进度云备份（按恢复码存取，数据落在服务端磁盘） ----------
 DATA_DIR = os.environ.get('DATA_DIR', os.path.join(ROOT, 'data'))
 # 同一账号的进度写入加锁：手机和电脑同时交卷/保存时，避免两个请求共用同一个 .tmp 文件互相覆盖报 500

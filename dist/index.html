@@ -1706,6 +1706,19 @@ function nextRoundOf(sid){
   const log=jget(LS.log,{});
   return stripTombstoned(sid,(log&&log[sid])||[]).length+1;
 }
+/* 把 AI 实时生成的 sections 规整成卷面结构；题型名/分值优先取该科配置，取不到用默认值 */
+function aiGenSections(sid, gen, used){
+  const cfg=cfgOf(sid);
+  return (gen||[]).map(sec=>{
+    const cs=cfg.find(x=>x.type===sec.type)||{};
+    const qs=(sec.questions||[]).map(q=>{
+      const out=Object.assign({},q,{type:sec.type});
+      if(used&&q.stem) used.add(uid(q));
+      return out;
+    });
+    return {type:sec.type, name:cs.name||sec.name||sec.type, per:Number(cs.per)||10, questions:qs};
+  }).filter(s=>s.questions.length);
+}
 function newPaper(sid, opt){
   opt=opt||{};
   const mode=opt.mode||'level'; // level | wrong | drill
@@ -1762,7 +1775,8 @@ function newPaper(sid, opt){
     const r=gateRecMap[uid(q)]||{};
     return (r.n||0)*10+(r.ok===false?-4:0)+(focus&&focus.has(q.kp)?-6:0);
   };
-  const sections=cfg.map(sec=>{
+  // AI 实时出题：变式练拿到 AI 现场编的题后，直接用它组卷（不走题库抽题）
+  const sections=(opt.gen&&opt.gen.length)?aiGenSections(sid,opt.gen,used):cfg.map(sec=>{
     const s=(bank.sections||[]).find(x=>x.type===sec.type);
     let pool=s?s.questions.slice():[];
     const isObj=OBJ_TYPES.indexOf(sec.type)>=0;
@@ -1829,7 +1843,7 @@ function newPaper(sid, opt){
   });
   state[sid]={round:nextRoundOf(sid), mode, scope, openPart:(scope==='open'?openPart:'all'), level, startedAt:nowStr(), startedMs:Date.now(), activeMs:0,
     sections,ans:{},selfScore:{},correct:{},submitted:false,objScore:null,
-    photos:{},aiGrade:{},used:Array.from(used)};
+    photos:{},aiGrade:{},used:Array.from(used),aiGen:!!opt.gen};
   jset(LS.cur(sid),state[sid]);
   return state[sid];
 }
@@ -2085,8 +2099,10 @@ function renderPaper(sid){
   }else if(scope==='open'){
     const cp=st.openPart||'all';
     const sec=(cfgOf(sid).find(x=>x.type===cp)||{});
-    if(st.mode==='wrong'||st.mode==='drill'){
-      tip='🎯 '+(st.mode==='wrong'?'错题强化':'薄弱点变式')+' · 只出开放题(简答/编程/综合等)变式，围绕薄弱知识点抽题 · 客观题无变式，不混入';
+    if(st.aiGen){
+      tip='🤖 AI 现场编题 · 围绕你的'+(st.mode==='wrong'?'错题':'薄弱')+'知识点全新出题（非题库原题）· 答案供参考，自评或 AI 判分';
+    }else if(st.mode==='wrong'||st.mode==='drill'){
+      tip='🎯 '+(st.mode==='wrong'?'错题强化':'薄弱点变式')+' · 题库预置变式题 · 只出开放题(简答/编程/综合等)，客观题无变式，不混入';
     }else{
       tip=cp==='all'
         ? '📖 开放题·整体练 · 全部板块混合 + 变式 · 主观题已达标解锁'
@@ -2500,8 +2516,51 @@ function jumpScope(sid,scope){
   goExam(sid);
   window.scrollTo({top:0,behavior:'smooth'});
 }
-function wrongDrill(sid){ if(gateGuard(sid)) return; if(!wrongItemsOf(sid,wrongLogStats()).length){ alert('错题本为空——先做一套并交卷。'); return; } if(!confirm('围绕你的错题知识点抽取开放题变式题（换汤不换药）组卷？')) return; newPaper(sid,{mode:'wrong',scope:'open',forceScope:true,openPart:'all'}); goExam(sid); window.scrollTo({top:0,behavior:'smooth'}); }
-function drillKps(sid,kpsStr){ if(gateGuard(sid)) return; const kps=kpsStr.split('|'); if(!confirm('针对这 '+kps.length+' 个薄弱点抽取开放题变式题再考？')) return; newPaper(sid,{mode:'drill',kps,scope:'open',forceScope:true,openPart:'all'}); goExam(sid); window.scrollTo({top:0,behavior:'smooth'}); }
+/* AI 实时变式练：围绕知识点现场编新题；未配置 AI 或生成失败时，降级回题库预置变式 */
+function drillFallback(sid,mode,kps){
+  newPaper(sid,{mode,scope:'open',forceScope:true,openPart:'all',...(kps&&kps.length?{kps}: {})});
+  goExam(sid); window.scrollTo({top:0,behavior:'smooth'});
+}
+async function aiVariantDrill(sid,mode,kps){
+  if(gateGuard(sid)) return;
+  if(!aiReady()){
+    if(!confirm('实时 AI 出题需要先在「右上角菜单 → AI 阅卷设置」填写接口地址、API Key 和模型名。\n\n未配置也能练：将改用题库里预置的变式题（题目固定、可能重复）。是否继续用题库题？')) return;
+    drillFallback(sid,mode,kps); return;
+  }
+  const cfg=cfgOf(sid).filter(sec=>OPEN_PART_TYPES.indexOf(sec.type)>=0);
+  if(!cfg.length){ alert('该科目没有可生成变式题的开放题板块'); return; }
+  const bank=bankOf(sid);
+  const requests=cfg.map(sec=>{
+    const bs=(bank.sections||[]).find(x=>x.type===sec.type);
+    const sample_stems=(bs?bs.questions:[]).filter(q=>!kps||!kps.length||kps.some(k=>(q.kp||'').indexOf(k)>=0)).slice(0,2).map(q=>qtext(q));
+    return {type:sec.type,count:2,per:sec.per||10,sample_stems};
+  }).slice(0,4);
+  // 生成中提示
+  const oldBtn=document.activeElement; const oldText=oldBtn&&oldBtn.textContent;
+  if(oldBtn){ oldBtn.disabled=true; oldBtn.textContent='⏳ AI 正在现场编题…'; }
+  const c=getAI();
+  const payload={endpoint:c.endpoint,apikey:c.apikey,model:c.model,
+    subject:(SUBJ[sid]||{}).name||sid,kps:kps||[],requests};
+  try{
+    const r=await fetch('/api/gen_variant',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const data=await r.json();
+    if(!r.ok||data.error) throw new Error(data.error||('接口错误 '+r.status));
+    if(oldBtn){ oldBtn.disabled=false; oldBtn.textContent=oldText; }
+    newPaper(sid,{mode,scope:'open',forceScope:true,openPart:'all',gen:data.sections,aiGen:true,...(kps&&kps.length?{kps}: {})});
+    goExam(sid); window.scrollTo({top:0,behavior:'smooth'});
+  }catch(e){
+    if(oldBtn){ oldBtn.disabled=false; oldBtn.textContent=oldText; }
+    if(confirm('AI 出题失败：'+e.message+'\n\n是否改用题库预置的变式题继续？')) drillFallback(sid,mode,kps);
+  }
+}
+function wrongDrill(sid){
+  if(gateGuard(sid)) return;
+  if(!wrongItemsOf(sid,wrongLogStats()).length){ alert('错题本为空——先做一套并交卷。'); return; }
+  const kps=(jget(LS.wrong,{})[sid]||{}).kps||[];
+  if(!confirm('围绕你的错题知识点，让 AI 现场编一套全新的开放题变式卷？（需联网，未配置 AI 则用题库预置变式题）')) return;
+  aiVariantDrill(sid,'wrong',kps);
+}
+function drillKps(sid,kpsStr){ if(gateGuard(sid)) return; const kps=kpsStr.split('|'); if(!confirm('针对这 '+kps.length+' 个薄弱点，让 AI 现场编开放题变式题再考？（需联网）')) return; aiVariantDrill(sid,'drill',kps); }
 function redoPaper(sid){ if(!confirm('重做本卷？题干不变，单选/多选的选项顺序和答案字母会重新打乱，作答清空。')) return; const st=state[sid];
   st.sections.forEach(sec=>{ if(sec.type==='single'||sec.type==='multiple') sec.questions=sec.questions.map(q=>shuffleChoices(q,sec.type)); });
   st.ans={};st.selfScore={};st.correct={};st.submitted=false;st.objScore=null;st.photos={};st.aiGrade={}; jset(LS.cur(sid),st); renderPaper(sid); window.scrollTo({top:0,behavior:'smooth'}); }
@@ -3466,7 +3525,7 @@ function renderWrongPanel(){
   });
   box.innerHTML=h+'</div>';
 }
-function drillOne(sid,kp){ if(!confirm('针对「'+kp+'」抽取开放题变式题再练一组？')) return; newPaper(sid,{mode:'drill',kps:[kp],scope:'open',forceScope:true,openPart:'all'}); goExam(sid); window.scrollTo({top:0,behavior:'smooth'}); }
+function drillOne(sid,kp){ if(!confirm('针对「'+kp+'」，让 AI 现场编一组开放题变式题再练？（需联网，未配置 AI 则用题库预置变式题）')) return; aiVariantDrill(sid,'drill',[kp]); }
 
 /* ---------------- 考试安排弹窗（每科独立） ---------------- */
 function openExamCfg(){
@@ -6495,7 +6554,8 @@ Object.assign(window, {state, getProfile, saveProfile, calcLevel, histPct, isVal
   accuracyTrend, lineChartSVG, typeRadarData, radarSVG, pomoHeatmapHTML, setHeatScope, heatDays, HEAT_TABS, rebuildMasteryOnce, recomputeMastery,
   pruneWrongOnce, wrongCount, wrongItemsOf, wrongLogStats, rebuildWrongBook, rebuildHistoryFromLog,
   effLogOf, effLogAll, compactLog, recalcTodaySets, syncDerivedOnce, delTombKey, addTombstones, stripTombstoned,
-  deductStudyTime, settleDayTime, backfillStudyMin, pruneOrphanTime, pomoLog, savePomoLog});
+  deductStudyTime, settleDayTime, backfillStudyMin, pruneOrphanTime, pomoLog, savePomoLog,
+  wrongDrill, drillKps, drillOne, aiVariantDrill, drillFallback, aiGenSections});
 
 </script>
 <script>
