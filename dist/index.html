@@ -1966,7 +1966,7 @@ function uiKeepState(){
 function uiRestoreState(st){
   if(!st) return;
   // 先恢复筛选（会重建题目列表），再恢复展开项，最后恢复滚动
-  (st.filt||[]).forEach(p=>{ if(p[1]&&p[1]!=='all'&&p[0]){ try{ reviewFilter(p[0].replace(/^rev-/,''),p[1]); }catch(e){} } });
+  (st.filt||[]).forEach(p=>{ if(p[1]&&p[0]){ try{ reviewFilter(p[0].replace(/^rev-/,''),p[1]); }catch(e){} } });
   const want=st.open||[];
   document.querySelectorAll('details[data-keep]').forEach(d=>{ if(want.indexOf(d.getAttribute('data-keep'))>=0) d.open=true; });
   try{ window.scrollTo({top:st.y,behavior:'instant'}); }catch(e){ try{ window.scrollTo(0,st.y); }catch(e2){} }
@@ -3221,26 +3221,51 @@ function reviewItemHTML(q){
     sc+
     (q.explain?'<details class="ra-ex" data-keep="ex-'+(q._rec?esc(String(q._rec.recKey))+'-':'')+(q._di||'')+'"><summary>看解析</summary><div class="orig-explain">'+safeRich(q.explain)+'</div></details>':'')+'</div>';
 }
+function reviewListOf(st,filter){
+  const d=(st&&st.d)||[];
+  if(filter==='score'){
+    // 开放题自评：只列需要人工评分的题（主观开放题 + 填空改判），未评分的排最前，方便逐题打分
+    return d.filter(q=>recNeedScore(q)).slice().sort((a,b)=>{
+      const au=(a.selfScore===undefined||a.selfScore===null||a.selfScore==='')?0:1;
+      const bu=(b.selfScore===undefined||b.selfScore===null||b.selfScore==='')?0:1;
+      return au-bu;
+    });
+  }
+  return d.filter(q=>filter==='all'||(filter==='right'?(q.graded&&!q.wrong):(filter==='wrong'?(q.graded&&q.wrong):false)));
+}
 function reviewFilter(prefix,filter){
   const wrap=document.getElementById('rev-'+prefix); if(!wrap) return;
   const st=REVIEW_DATA[prefix]||{d:[]};
   wrap.querySelectorAll('.rev-fb').forEach(b=>b.classList.toggle('on',b.dataset.f===filter));
-  const list=st.d.filter(q=>filter==='all'||(filter==='right'?(q.graded&&!q.wrong):(filter==='wrong'?(q.graded&&q.wrong):false)));
+  const list=reviewListOf(st,filter);
   const box=wrap.querySelector('.ra-list');
-  box.innerHTML=list.length?list.map(q=>reviewItemHTML(q)).join(''):'<div class="empty">这个分类下没有题目</div>';
+  const emptyMsg=filter==='score'?'这套题没有需要自评的开放题':'这个分类下没有题目';
+  box.innerHTML=list.length?list.map(q=>reviewItemHTML(q)).join(''):'<div class="empty">'+emptyMsg+'</div>';
 }
 function reviewBlockHTML(prefix,det,rec){
   const d=(det||[]).map((q,i)=>Object.assign({_no:i+1,_di:i,_rec:rec||null},q));
   REVIEW_DATA[prefix]={d:d};
   const nr=d.filter(q=>q.graded&&!q.wrong).length, nw=d.filter(q=>q.graded&&q.wrong).length;
+  const scoreN=d.filter(q=>recNeedScore(q)).length;
   const ungraded=d.filter(q=>recNeedScore(q)&&(q.selfScore===undefined||q.selfScore===null||q.selfScore==='')).length;
+  // 有未评分的开放题 -> 点开这套卷先进入「开放题自评」，评完再点「全部」看整卷；改分也从这个入口进
+  const defFilter=(rec&&ungraded)?'score':'all';
   const aiBtn=(rec&&ungraded)?'<button type="button" class="btn btn-ghost" style="margin-left:8px" onclick="recAutoAI(\''+rec.sid+'\',\''+rec.recKey+'\')">🤖 本套未评分题 AI 判分</button>':'';
-  const tip=(rec&&ungraded)?'<div class="score-note" style="color:#b45309;margin:6px 0">⚠ 本套还有 '+ungraded+' 道开放题未评分（不计入总分）——展开题目即可自评'+aiBtn+'</div>':'';
+  let tip='';
+  if(rec&&ungraded){
+    tip='<div class="score-note" style="color:#b45309;margin:6px 0">✍️ 已切到「开放题自评」：本套还有 <b>'+ungraded+'</b> 道开放题未评分（不计入总分）——未评分的排在最前，逐题打分即可'+aiBtn+'</div>';
+  }else if(rec&&scoreN){
+    tip='<div class="score-note" style="color:#15803d;margin:6px 0">✅ 本套开放题已全部评分 · 想改分可点上方「开放题自评」</div>';
+  }
+  const scoreBtn=rec&&scoreN?'<button type="button" class="rev-fb'+(defFilter==='score'?' on':'')+'" data-f="score" onclick="reviewFilter(\''+prefix+'\',\'score\')">✍️ 开放题自评'+(ungraded?' '+ungraded:'')+'</button>':'';
+  const allBtn='<button type="button" class="rev-fb'+(defFilter==='all'?' on':'')+'" data-f="all" onclick="reviewFilter(\''+prefix+'\',\'all\')">全部 '+d.length+'</button>';
+  const initList=reviewListOf(REVIEW_DATA[prefix],defFilter);
+  const initHTML=initList.length?initList.map(q=>reviewItemHTML(q)).join(''):'<div class="empty">这个分类下没有题目</div>';
   return '<div class="rev-wrap" id="rev-'+prefix+'"><div class="rev-filters">'+
-    '<button type="button" class="rev-fb on" data-f="all" onclick="reviewFilter(\''+prefix+'\',\'all\')">全部 '+d.length+'</button>'+
+    allBtn+scoreBtn+
     '<button type="button" class="rev-fb" data-f="right" onclick="reviewFilter(\''+prefix+'\',\'right\')">仅看对 '+nr+'</button>'+
     '<button type="button" class="rev-fb" data-f="wrong" onclick="reviewFilter(\''+prefix+'\',\'wrong\')">仅看错 '+nw+'</button>'+
-    '</div>'+tip+'<div class="ra-list">'+d.map(q=>reviewItemHTML(q)).join('')+'</div></div>';
+    '</div>'+tip+'<div class="ra-list">'+initHTML+'</div></div>';
 }
 function shortName(sid){ return esc((SUBJ[sid]||{short:sid}).short); }
 function historyListHTML(list,prefixBase){
