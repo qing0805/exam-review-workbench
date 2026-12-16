@@ -508,6 +508,7 @@ textarea#ns-text{width:100%;border:1px solid var(--line);border-radius:9px;paddi
 .modal-mask{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:60;display:flex;align-items:center;justify-content:center;padding:20px}
 .modal{background:#fff;border-radius:18px;padding:22px;width:100%;max-width:380px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
 .modal h3{margin:0 0 16px;font-size:17px}
+.pf-title{font-size:13px;font-weight:800;color:#374151;margin:16px 0 10px;padding-top:12px;border-top:1px dashed var(--line)}
 .modal label{display:block;font-size:13px;font-weight:600;margin-bottom:13px}
 .modal input{display:block;width:100%;border:1px solid var(--line);border-radius:9px;padding:10px 12px;font-size:14px;margin-top:5px;font-family:inherit}
 .modal .hint{font-size:11px;color:var(--sub);font-weight:400;margin-top:4px}
@@ -581,10 +582,18 @@ select{font-family:inherit}
 .pomo-modes .btn-mini.on{background:var(--app);color:#fff}
 .pomo-ctrl{display:flex;gap:10px;justify-content:center}.pomo-ctrl .btn{min-width:100px}
 .pomo-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
-.pomo-day{aspect-ratio:1;border-radius:7px;background:#eef1f6;display:flex;align-items:center;justify-content:center;
-  font-size:10px;color:var(--sub)}
-.pomo-day.on{background:#c7d2fe;color:#3730a3;font-weight:700}
+.pomo-day{min-height:50px;border-radius:8px;background:#eef1f6;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:1px;font-size:10px;color:var(--sub);padding:4px 1px;box-sizing:border-box;line-height:1.1}
+.pomo-day span{font-size:10px}
+.pomo-day b{font-size:11px;font-weight:800}
+.pomo-day i{font-style:normal;font-size:9px;opacity:.9;white-space:nowrap}
+.pomo-day.on{background:#dbeafe;color:#1d4ed8}
+.pomo-day.on i{color:#b45309}
 .pomo-day.hot{background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff}
+.pomo-day.hot i{color:#fde68a}
+.pomo-day.has-pomo:not(.hot){box-shadow:inset 0 0 0 1.5px #fdba74}
+.pomo-cal-sum{font-size:11px;color:var(--sub);margin-top:10px;line-height:1.7}
+.pomo-cal-sum b{color:var(--app)}
 
 /* 顶栏专注徽标（任何页面都能看到计时在跑） */
 .focus-pill{display:flex;align-items:center;gap:4px;border:1px solid rgba(255,255,255,.55);
@@ -614,6 +623,9 @@ select{font-family:inherit}
 .stat-hero .sh-label{font-size:12px;opacity:.85}
 .stat-hero .sh-num{font-size:34px;font-weight:800;line-height:1.2;margin:4px 0}
 .stat-hero .sh-num span{font-size:14px;opacity:.85;font-weight:600}
+.sh-split{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:11px;background:rgba(255,255,255,.15);
+  border-radius:9px;padding:7px 10px;line-height:1.5}
+.sh-split b{font-size:14px}
 .stat-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}
 .stat-cards>div{background:var(--card);border:1px solid var(--line);border-radius:12px;
   padding:11px 4px;text-align:center;box-shadow:var(--shadow)}
@@ -646,9 +658,15 @@ select{font-family:inherit}
 .bar-col{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;
   align-items:center;height:100%}
 .bar-val{font-size:9px;color:var(--sub);margin-bottom:2px;white-space:nowrap}
-.bar-fill{width:100%;max-width:26px;border-radius:5px 5px 0 0;
-  background:linear-gradient(180deg,#818cf8,#4f46e5);min-height:2px;transition:height .3s}
-.bar-fill.today{background:linear-gradient(180deg,#fbbf24,#ea580c)}
+.bar-fill{width:100%;max-width:26px;border-radius:5px 5px 0 0;overflow:hidden;
+  background:linear-gradient(180deg,#e5e7eb,#d1d5db);min-height:2px;transition:height .3s;
+  display:flex;flex-direction:column-reverse}
+.bar-fill.today{box-shadow:0 0 0 2px #fde68a}
+.bar-fill i{display:block;width:100%;flex:none}
+.bar-fill .bar-pomo{background:linear-gradient(180deg,#fb923c,#f97316)}
+.bar-fill .bar-paper{background:linear-gradient(180deg,#818cf8,#4f46e5)}
+.bar-key{display:inline-block;width:10px;height:10px;border-radius:3px;vertical-align:-1px;margin:0 3px 0 2px}
+.bar-key-pomo{background:#f97316}.bar-key-paper{background:#6366f1}
 .bar-labels{display:flex;gap:4px;margin-top:6px}
 .bar-labels span{flex:1;min-width:0;text-align:center;font-size:9px;color:var(--sub);
   overflow:hidden;white-space:nowrap}
@@ -906,6 +924,7 @@ body.mock-active .paper-btns .btn-change{display:none}
 .hm-day.is-today .hm-lb{color:var(--app);font-weight:800}
 .hm-day .hm-cell{width:100%;height:28px;border-radius:7px}
 .hm-day .hm-min{font-size:10px;font-weight:700;color:#475467;line-height:1}
+.hm-day .hm-pomo{font-size:9px;color:#c2410c;font-weight:700;line-height:1;white-space:nowrap}
 .hm-sum{font-size:11px;color:var(--sub);margin:2px 0 0;line-height:1.7}
 .hm-sum b{color:var(--app)}
 

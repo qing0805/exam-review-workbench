@@ -745,6 +745,49 @@ def api_auth_me():
     return jsonify({'ok': True, 'user': public_user(user)})
 
 
+@app.route('/api/auth/profile', methods=['POST', 'OPTIONS'])
+def api_auth_profile():
+    """当前登录用户自行修改昵称 / 密码；与管理员后台改的是同一份账号数据。"""
+    if request.method == 'OPTIONS':
+        return Response(status=204)
+    auth = auth_from_request()
+    if not auth:
+        return jsonify({'ok': False, 'error': '未登录或登录已过期'}), 401
+    p = request.get_json(silent=True) or {}
+    users = load_users()
+    username = auth.get('u', '')
+    if username not in users:
+        return jsonify({'ok': False, 'error': '账号不存在'}), 404
+    u = users[username]
+    changed_pwd = False
+    if 'nickname' in p:
+        nickname = str(p.get('nickname') or '').strip()
+        if len(nickname) > 20:
+            return jsonify({'ok': False, 'error': '昵称最多 20 个字'}), 400
+        u['nickname'] = nickname or username
+    if str(p.get('password') or ''):
+        new_pw = str(p.get('password'))
+        old_pw = str(p.get('oldPassword') or '')
+        if not old_pw:
+            return jsonify({'ok': False, 'error': '请输入当前密码'}), 400
+        if not pw_verify(old_pw, u.get('pass_hash', '')):
+            return jsonify({'ok': False, 'error': '当前密码不正确'}), 400
+        if len(new_pw) < 4:
+            return jsonify({'ok': False, 'error': '新密码至少 4 位'}), 400
+        if new_pw == old_pw:
+            return jsonify({'ok': False, 'error': '新密码不能和当前密码相同'}), 400
+        u['password'] = new_pw
+        u['pass_hash'] = pw_hash(new_pw)
+        # 改密后旧令牌失效；同时把新令牌返回给当前设备，避免自己立刻被踢下线
+        u['pwd_ver'] = int(time.time() * 1000)
+        changed_pwd = True
+    save_users(users)
+    out = {'ok': True, 'user': public_user(u)}
+    if changed_pwd:
+        out['token'] = token_make(u)
+    return jsonify(out)
+
+
 # ---------- 读取账号云端进度里「已经有的科目」：给管理员看，并可一键收进资料库 ----------
 def _read_sync_data(uid):
     """读某个账号的云端进度 data（解不出就返回空字典，不影响管理后台）。"""
@@ -1202,6 +1245,7 @@ def api_admin_user_update():
     if username not in users:
         return jsonify({'ok': False, 'error': '账号不存在'}), 404
     u = users[username]
+    changed_pwd = False
     if 'password' in p and str(p.get('password') or ''):
         pw = str(p.get('password'))
         if len(pw) < 4:
@@ -1210,8 +1254,12 @@ def api_admin_user_update():
         u['pass_hash'] = pw_hash(pw)
         # 改密后旧令牌全部失效：管理员重置密码后，对方设备需要重新登录
         u['pwd_ver'] = int(time.time() * 1000)
+        changed_pwd = True
     if 'nickname' in p:
-        u['nickname'] = str(p.get('nickname') or u['username']).strip() or u['username']
+        nickname = str(p.get('nickname') or u['username']).strip() or u['username']
+        if len(nickname) > 20:
+            return jsonify({'ok': False, 'error': '昵称最多 20 个字'}), 400
+        u['nickname'] = nickname
     if 'role' in p:
         # 不允许把最后一个管理员降级，避免无人可管理
         new_role = 'admin' if p.get('role') == 'admin' else 'user'
@@ -1223,7 +1271,11 @@ def api_admin_user_update():
                 return jsonify({'ok': False, 'error': '至少要保留一个管理员'}), 400
         u['role'] = new_role
     save_users(users)
-    return jsonify({'ok': True, 'user': public_user(u)})
+    out = {'ok': True, 'user': public_user(u)}
+    # 管理员改自己的密码：把新令牌带回给当前后台页面，其它设备的旧令牌仍会失效
+    if changed_pwd and username == auth.get('u'):
+        out['token'] = token_make(u)
+    return jsonify(out)
 
 
 @app.route('/api/admin/user/delete', methods=['POST', 'OPTIONS'])

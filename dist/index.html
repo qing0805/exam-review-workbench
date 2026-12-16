@@ -436,6 +436,7 @@ textarea#ns-text{width:100%;border:1px solid var(--line);border-radius:9px;paddi
 .modal-mask{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:60;display:flex;align-items:center;justify-content:center;padding:20px}
 .modal{background:#fff;border-radius:18px;padding:22px;width:100%;max-width:380px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
 .modal h3{margin:0 0 16px;font-size:17px}
+.pf-title{font-size:13px;font-weight:800;color:#374151;margin:16px 0 10px;padding-top:12px;border-top:1px dashed var(--line)}
 .modal label{display:block;font-size:13px;font-weight:600;margin-bottom:13px}
 .modal input{display:block;width:100%;border:1px solid var(--line);border-radius:9px;padding:10px 12px;font-size:14px;margin-top:5px;font-family:inherit}
 .modal .hint{font-size:11px;color:var(--sub);font-weight:400;margin-top:4px}
@@ -509,10 +510,18 @@ select{font-family:inherit}
 .pomo-modes .btn-mini.on{background:var(--app);color:#fff}
 .pomo-ctrl{display:flex;gap:10px;justify-content:center}.pomo-ctrl .btn{min-width:100px}
 .pomo-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
-.pomo-day{aspect-ratio:1;border-radius:7px;background:#eef1f6;display:flex;align-items:center;justify-content:center;
-  font-size:10px;color:var(--sub)}
-.pomo-day.on{background:#c7d2fe;color:#3730a3;font-weight:700}
+.pomo-day{min-height:50px;border-radius:8px;background:#eef1f6;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:1px;font-size:10px;color:var(--sub);padding:4px 1px;box-sizing:border-box;line-height:1.1}
+.pomo-day span{font-size:10px}
+.pomo-day b{font-size:11px;font-weight:800}
+.pomo-day i{font-style:normal;font-size:9px;opacity:.9;white-space:nowrap}
+.pomo-day.on{background:#dbeafe;color:#1d4ed8}
+.pomo-day.on i{color:#b45309}
 .pomo-day.hot{background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff}
+.pomo-day.hot i{color:#fde68a}
+.pomo-day.has-pomo:not(.hot){box-shadow:inset 0 0 0 1.5px #fdba74}
+.pomo-cal-sum{font-size:11px;color:var(--sub);margin-top:10px;line-height:1.7}
+.pomo-cal-sum b{color:var(--app)}
 
 /* 顶栏专注徽标（任何页面都能看到计时在跑） */
 .focus-pill{display:flex;align-items:center;gap:4px;border:1px solid rgba(255,255,255,.55);
@@ -542,6 +551,9 @@ select{font-family:inherit}
 .stat-hero .sh-label{font-size:12px;opacity:.85}
 .stat-hero .sh-num{font-size:34px;font-weight:800;line-height:1.2;margin:4px 0}
 .stat-hero .sh-num span{font-size:14px;opacity:.85;font-weight:600}
+.sh-split{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:11px;background:rgba(255,255,255,.15);
+  border-radius:9px;padding:7px 10px;line-height:1.5}
+.sh-split b{font-size:14px}
 .stat-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}
 .stat-cards>div{background:var(--card);border:1px solid var(--line);border-radius:12px;
   padding:11px 4px;text-align:center;box-shadow:var(--shadow)}
@@ -574,9 +586,15 @@ select{font-family:inherit}
 .bar-col{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;
   align-items:center;height:100%}
 .bar-val{font-size:9px;color:var(--sub);margin-bottom:2px;white-space:nowrap}
-.bar-fill{width:100%;max-width:26px;border-radius:5px 5px 0 0;
-  background:linear-gradient(180deg,#818cf8,#4f46e5);min-height:2px;transition:height .3s}
-.bar-fill.today{background:linear-gradient(180deg,#fbbf24,#ea580c)}
+.bar-fill{width:100%;max-width:26px;border-radius:5px 5px 0 0;overflow:hidden;
+  background:linear-gradient(180deg,#e5e7eb,#d1d5db);min-height:2px;transition:height .3s;
+  display:flex;flex-direction:column-reverse}
+.bar-fill.today{box-shadow:0 0 0 2px #fde68a}
+.bar-fill i{display:block;width:100%;flex:none}
+.bar-fill .bar-pomo{background:linear-gradient(180deg,#fb923c,#f97316)}
+.bar-fill .bar-paper{background:linear-gradient(180deg,#818cf8,#4f46e5)}
+.bar-key{display:inline-block;width:10px;height:10px;border-radius:3px;vertical-align:-1px;margin:0 3px 0 2px}
+.bar-key-pomo{background:#f97316}.bar-key-paper{background:#6366f1}
 .bar-labels{display:flex;gap:4px;margin-top:6px}
 .bar-labels span{flex:1;min-width:0;text-align:center;font-size:9px;color:var(--sub);
   overflow:hidden;white-space:nowrap}
@@ -834,6 +852,7 @@ body.mock-active .paper-btns .btn-change{display:none}
 .hm-day.is-today .hm-lb{color:var(--app);font-weight:800}
 .hm-day .hm-cell{width:100%;height:28px;border-radius:7px}
 .hm-day .hm-min{font-size:10px;font-weight:700;color:#475467;line-height:1}
+.hm-day .hm-pomo{font-size:9px;color:#c2410c;font-weight:700;line-height:1;white-space:nowrap}
 .hm-sum{font-size:11px;color:var(--sub);margin:2px 0 0;line-height:1.7}
 .hm-sum b{color:var(--app)}
 
@@ -2783,6 +2802,7 @@ function deductStudyTime(sid,rec){
   const t=String((rec&&rec.time)||'').slice(0,10);
   if(!t) return 0;
   const l=pomoLog(), day=l[t]; if(!day) return 0;
+  ensureDaySplits(day);
   let mins=Math.max(0,Number(rec.studyMin)||0);
   if(!mins){
     // 老记录没存单套时长：按「当天该科做题时长 ÷ 该科当天套数」均摊估算（混有番茄时按 paperMin 占比折算）
@@ -2809,6 +2829,7 @@ function settleDayTime(sid,recTime){
   const t=String(recTime||'').slice(0,10); if(!t) return 0;
   if(effLogOf(sid).some(r=>String(r.time||'').slice(0,10)===t)) return 0;
   const l=pomoLog(), day=l[t]; if(!day||!day.bySub) return 0;
+  ensureDaySplits(day);
   const rest=Math.max(0,day.bySub[sid]||0); if(!rest) return 0;
   day.bySub[sid]=0;
   day.min=Math.max(0,(day.min||0)-rest);
@@ -2823,6 +2844,7 @@ function pruneOrphanTime(){
   Object.keys(l).forEach(t=>{
     const day=l[t]; if(!day||!day.bySub) return;
     if((day.count||0)>0) return;
+    ensureDaySplits(day);
     let orphan=0;
     Object.keys(day.bySub).forEach(sid=>{
       const has=effLogOf(sid).some(r=>String(r.time||'').slice(0,10)===t);
@@ -3153,7 +3175,7 @@ function renderDashboard(){
   h+='<div class="sec-title">专注速览 · 点击看图表</div>';
   h+='<div class="chart-card" data-view="stats" style="cursor:pointer">';
   h+='<div class="chart-title">📊 认真学习时长 <span style="float:right;font-size:11px;color:var(--app);font-weight:700">查看统计 →</span></div>';
-  h+='<div class="chart-sub">今日 '+(td.min||0)+' 分钟 · '+(td.count||0)+' 个番茄 · 连续打卡 '+pomoStreak()+' 天 · 近 7 天趋势</div>';
+  h+='<div class="chart-sub">今日 '+(td.min||0)+' 分钟（做题 '+(td.paperMin||0)+'′ + 🍅'+(td.pomoMin||0)+'′）· '+(td.count||0)+' 个番茄 · 连续打卡 '+pomoStreak()+' 天 · 近 7 天趋势</div>';
   h+=miniBarsHTML(7);
   h+='</div>';
   const gateIds=GATE_SUBJ.filter(s=>subjIds().indexOf(s)>=0);
@@ -4468,7 +4490,36 @@ function pomoCfg(){ return jget(LS_POMO.cfg,{focus:25,rest:5,longRest:15}); }
 function savePomoCfg(c){ jset(LS_POMO.cfg,c); }
 function pomoLog(){ return jget(LS_POMO.log,{}); }
 function savePomoLog(l){ jset(LS_POMO.log,l); }
-function pomoToday(){ return pomoLog()[todayStr()]||{min:0,count:0}; }
+/* 每日时长拆分：min=总时长（做题+番茄），paperMin=做题计时，pomoMin=番茄专注。
+   兼容旧数据：没存拆分时按 paperMin / count 估算，保证老记录也能单独显示番茄时长。 */
+function dayMinutes(rec){
+  rec=rec||{};
+  const total=Math.max(0,Number(rec.min)||0);
+  const count=Number(rec.count)||0;
+  let paper=(rec.paperMin!=null&&rec.paperMin!=='')?Math.max(0,Number(rec.paperMin)||0):null;
+  let pomo=(rec.pomoMin!=null&&rec.pomoMin!=='')?Math.max(0,Number(rec.pomoMin)||0):null;
+  if(pomo==null){
+    if(paper!=null) pomo=Math.max(0,total-paper);
+    else if(count>0) pomo=total;
+    else pomo=0;
+  }
+  if(paper==null) paper=Math.max(0,total-pomo);
+  if(pomo>total) pomo=total;
+  if(paper+pomo>total) paper=Math.max(0,total-pomo);
+  return {total:total,paper:paper,pomo:pomo,count:count};
+}
+function ensureDaySplits(day){
+  if(!day) return day;
+  if(day.paperMin==null||day.pomoMin==null){
+    const s=dayMinutes(day);
+    day.paperMin=s.paper; day.pomoMin=s.pomo;
+  }
+  return day;
+}
+function pomoToday(){
+  const rec=pomoLog()[todayStr()]||{}; const s=dayMinutes(rec);
+  return {min:s.total,count:s.count,paperMin:s.paper,pomoMin:s.pomo,bySub:rec.bySub||{}};
+}
 function pomoStreak(){ const l=pomoLog(); let n=0,cur=todayStr();
   if(!(l[cur]&&l[cur].count)) cur=dayAdd(cur,-1);
   while(l[cur]&&l[cur].count){ n++; cur=dayAdd(cur,-1); }
@@ -4511,10 +4562,12 @@ function recordPaperStudyTime(sid,st){
   if(mins<=0) return 0;
   const l=pomoLog(), t=todayStr();
   if(!l[t]) l[t]={min:0,count:0,bySub:{}};
+  ensureDaySplits(l[t]);
   if(!l[t].bySub) l[t].bySub={};
   l[t].min=(l[t].min||0)+mins;
   l[t].bySub[sid]=(l[t].bySub[sid]||0)+mins;
-  l[t].paperMin=(l[t].paperMin||0)+mins;   // 其中来自做题的分钟数，便于统计页区分
+  l[t].paperMin=(Number(l[t].paperMin)||0)+mins;   // 其中来自做题的分钟数
+  l[t].pomoMin=Number(l[t].pomoMin)||0;             // 番茄钟专注分钟数（单独显示用）
   if(!Array.isArray(l[t].papers)) l[t].papers=[];
   l[t].papers.push({sid:sid,time:String(st.submittedAt||nowStr()),min:mins});  // 与做题记录一一对应，删记录时按它扣回
   savePomoLog(l);
@@ -4524,8 +4577,11 @@ function recordPaperStudyTime(sid,st){
 function recordFocusComplete(mins,sid){
   const l=pomoLog(), t=todayStr();
   if(!l[t]) l[t]={min:0,count:0,bySub:{}};
+  ensureDaySplits(l[t]);
   l[t].min=(l[t].min||0)+mins;
   l[t].count=(l[t].count||0)+1;
+  l[t].pomoMin=(Number(l[t].pomoMin)||0)+mins;
+  l[t].paperMin=Number(l[t].paperMin)||0;
   if(!l[t].bySub) l[t].bySub={};
   l[t].bySub[sid]=(l[t].bySub[sid]||0)+mins;
   savePomoLog(l);
@@ -4662,15 +4718,23 @@ function renderPomo(){
     '<span><button class="btn btn-mini" onclick="pomoSetLen(\'focus\',-5)">−5</button> <button class="btn btn-mini" onclick="pomoSetLen(\'focus\',5)">＋5</button></span></div>'+
     '<div class="wl-row"><span>休息时长：<b>'+c.rest+'</b> 分</span>'+
     '<span><button class="btn btn-mini" onclick="pomoSetLen(\'rest\',-1)">−1</button> <button class="btn btn-mini" onclick="pomoSetLen(\'rest\',1)">＋1</button></span></div></div>';
-  h+='<div class="card"><div class="word-stats"><div><b>'+(td.min||0)+'</b><span>今日专注(分)</span></div>'+
-    '<div><b>'+(td.count||0)+'</b><span>今日番茄</span></div><div><b>'+pomoStreak()+'</b><span>连续打卡</span></div></div></div>';
+  h+='<div class="card"><div class="word-stats"><div><b>'+(td.min||0)+'</b><span>今日总时长(分)</span></div>'+
+    '<div><b>'+(td.paperMin||0)+'</b><span>做题(分)</span></div>'+
+    '<div><b>'+(td.pomoMin||0)+'</b><span>🍅番茄(分)</span></div>'+
+    '<div><b>'+pomoStreak()+'</b><span>连续打卡</span></div></div>'+
+    '<div class="word-hint" style="margin-top:8px">今日 '+td.count+' 个番茄 · 总时长 '+td.min+'′ = 做题 '+td.paperMin+'′ + 番茄 '+td.pomoMin+'′</div></div>';
   h+='<div class="card" style="text-align:center"><button class="btn btn-ghost" data-view="stats">📊 查看学习时长图表 →</button></div>';
   h+='<div class="sec-title">打卡日历（近 3 周）</div><div class="card"><div class="pomo-cal">';
   const l=pomoLog();
-  for(let i=20;i>=0;i--){ const d=dayAdd(todayStr(),-i); const rec=l[d];
-    const cls=rec&&rec.count?(' on'+(rec.count>=4?' hot':'')):'';
-    h+='<div class="pomo-day'+cls+'" title="'+d+(rec?(' · '+(rec.min||0)+'分钟'):'')+'"><span>'+d.slice(8)+'</span></div>'; }
-  h+='</div><div class="word-hint" style="margin-top:9px">每个番茄完成后自动计入对应科目的每日任务</div></div>';
+  let calDays=0,calTotal=0,calPaper=0,calPomo=0,calCount=0;
+  for(let i=20;i>=0;i--){ const d=dayAdd(todayStr(),-i); const rec=l[d]||{}; const sm=dayMinutes(rec);
+    if(sm.total>0){ calDays++; calTotal+=sm.total; calPaper+=sm.paper; calPomo+=sm.pomo; calCount+=sm.count; }
+    const cls=(sm.total>0?' on':'')+(sm.total>=60?' hot':'')+(sm.pomo>0?' has-pomo':'');
+    const tip=d+(sm.total>0?(' · 共 '+sm.total+' 分钟（做题 '+sm.paper+'′ · 番茄 '+sm.pomo+'′'+(sm.count?' · '+sm.count+' 个番茄':'')+'）'):' · 无记录');
+    const sub=sm.total>0?(sm.pomo>0?'<i>🍅'+sm.pomo+'′</i>':'<i>✍'+sm.paper+'′</i>'):'<i>—</i>';
+    h+='<div class="pomo-day'+cls+'" title="'+tip+'"><span>'+d.slice(8)+'</span><b>'+(sm.total?sm.total+'′':'')+'</b>'+sub+'</div>'; }
+  h+='</div><div class="pomo-cal-sum">近 3 周打卡 <b>'+calDays+'</b> 天 · 总时长 <b>'+calTotal+'</b> 分钟（✍️做题 '+calPaper+'′ + 🍅番茄 '+calPomo+'′）· '+calCount+' 个番茄</div>'+
+    '<div class="word-hint" style="margin-top:7px">每天做题和番茄钟的时长都会记进打卡日历；总时长包含番茄钟，🍅 单独标出番茄钟用了多少分钟</div></div>';
   box.innerHTML=h;
   pomoRenderGlobal();
 }
@@ -4680,8 +4744,8 @@ const CHART_COLORS=['#4f46e5','#0ea5e9','#f59e0b','#ec4899','#10b981','#8b5cf6',
 let STATS_RANGE=14;
 function statsRangeData(n){
   const l=pomoLog(), arr=[];
-  for(let i=n-1;i>=0;i--){ const d=dayAdd(todayStr(),-i), r=l[d]||{};
-    arr.push({date:d,min:r.min||0,count:r.count||0,bySub:r.bySub||{}}); }
+  for(let i=n-1;i>=0;i--){ const d=dayAdd(todayStr(),-i), r=l[d]||{}, sm=dayMinutes(r);
+    arr.push({date:d,min:sm.total,count:sm.count,paperMin:sm.paper,pomoMin:sm.pomo,bySub:r.bySub||{}}); }
   return arr;
 }
 // 按科目统计正确率（来自交卷记录里已判分的题，未自评的主观题不计入）
@@ -4724,10 +4788,14 @@ function donutSVG(items,total){
 function barsHTML(arr){
   const max=Math.max(1,...arr.map(x=>x.min)); let bars='',labels='';
   arr.forEach((x,i)=>{
-    const hgt=x.min?Math.max(4,Math.round(x.min/max*120)):2;
+    const min=Number(x.min)||0, pomo=Math.min(min,Number(x.pomoMin)||0), paper=Math.max(0,min-pomo);
+    const hgt=min?Math.max(4,Math.round(min/max*120)):2;
+    const pomoH=min?Math.round(hgt*pomo/min):0, paperH=min?Math.max(0,hgt-pomoH):0;
     const isToday=(i===arr.length-1);
-    bars+='<div class="bar-col"><span class="bar-val">'+(x.min||'')+'</span>'+
-      '<div class="bar-fill'+(isToday?' today':'')+'" style="height:'+hgt+'px"></div></div>';
+    bars+='<div class="bar-col" title="'+x.date+' · 总 '+min+' 分钟（做题 '+paper+'′ · 番茄 '+pomo+'′）"><span class="bar-val">'+(min||'')+'</span>'+
+      '<div class="bar-fill'+(isToday?' today':'')+'" style="height:'+hgt+'px">'+
+      (pomoH>0?'<i class="bar-pomo" style="height:'+pomoH+'px"></i>':'')+
+      (paperH>0?'<i class="bar-paper" style="height:'+paperH+'px"></i>':'')+'</div></div>';
     labels+='<span>'+x.date.slice(5).replace('-','/')+'</span>';
   });
   return '<div class="bars">'+bars+'</div><div class="bar-labels">'+labels+'</div>';
@@ -4735,7 +4803,7 @@ function barsHTML(arr){
 function miniBarsHTML(n){
   const arr=statsRangeData(n), max=Math.max(1,...arr.map(x=>x.min)); let b='',lb='';
   arr.forEach((x,i)=>{ const h=x.min?Math.max(4,Math.round(x.min/max*52)):3;
-    b+='<div class="mini-bar'+(i===arr.length-1?' today':'')+'" style="height:'+h+'px"></div>';
+    b+='<div class="mini-bar'+(i===arr.length-1?' today':'')+'" title="'+x.date+' · 总 '+x.min+' 分钟（做题 '+x.paperMin+'′ · 番茄 '+x.pomoMin+'′）" style="height:'+h+'px"></div>';
     lb+='<span>'+x.date.slice(8)+'</span>'; });
   return '<div class="mini-bars">'+b+'</div><div class="mini-labels">'+lb+'</div>';
 }
@@ -4815,20 +4883,21 @@ function heatDays(scope){
 function pomoHeatmapHTML(scope){
   scope=(scope&&['today','d3','d7','other'].indexOf(scope)>=0)?scope:HEAT_SCOPE;
   const l=pomoLog(), days=heatDays(scope), t=todayStr();
-  let mins=0, act=0;
+  let mins=0, act=0, paperSum=0, pomoSum=0;
   const cells=days.map(key=>{
-    const rec=l[key]||{}, min=Number(rec.min)||0;
-    if(min>0){ act++; mins+=min; }
+    const rec=l[key]||{}, sm=dayMinutes(rec), min=sm.total;
+    if(min>0){ act++; mins+=min; paperSum+=sm.paper; pomoSum+=sm.pomo; }
     let lv=0; if(min>0) lv=1; if(min>=15) lv=2; if(min>=30) lv=3; if(min>=60) lv=4;
     const d=new Date(key+'T00:00:00');
     const lb=key===t?'今天':((d.getMonth()+1)+'/'+d.getDate());
-    return '<div class="hm-day'+(key===t?' is-today':'')+'" title="'+key+' · '+min+' 分钟">'+
+    return '<div class="hm-day'+(key===t?' is-today':'')+'" title="'+key+' · 总 '+min+' 分钟（做题 '+sm.paper+'′ · 番茄 '+sm.pomo+'′）">'+
       '<span class="hm-lb">'+lb+'</span><span class="hm-cell lv'+lv+'"></span>'+
-      '<span class="hm-min">'+(min?min+'′':'—')+'</span></div>';
+      '<span class="hm-min">'+(min?min+'′':'—')+'</span>'+
+      (min&&sm.pomo>0?'<span class="hm-pomo">🍅'+sm.pomo+'′</span>':'')+'</div>';
   }).join('');
   const avg=act?Math.round(mins/act):0;
   const rangeName=({today:'今天',d3:'近三天',d7:'近七天',other:'其他时间（7~30 天前）'})[scope]||'';
-  const sum='<div class="hm-sum">'+rangeName+' · 有记录 <b>'+act+'</b> 天 · 累计 <b>'+mins+'</b> 分钟'+(act?' · 日均 <b>'+avg+'</b> 分钟':'')+'</div>';
+  const sum='<div class="hm-sum">'+rangeName+' · 有记录 <b>'+act+'</b> 天 · 累计 <b>'+mins+'</b> 分钟'+(act?' · 日均 <b>'+avg+'</b> 分钟 · ✍️ 做题 <b>'+paperSum+'</b> 分 · 🍅 番茄 <b>'+pomoSum+'</b> 分':'')+'</div>';
   const legend='<div class="hm-legend">少 <span class="hm-cell lv0"></span><span class="hm-cell lv1"></span><span class="hm-cell lv2"></span><span class="hm-cell lv3"></span><span class="hm-cell lv4"></span> 多</div>';
   return '<div class="hm-days'+(scope==='today'?' one':'')+'">'+cells+'</div>'+sum+legend;
 }
@@ -4837,12 +4906,14 @@ function renderStats(){
   const box=document.getElementById('stats-box'); if(!box) return;
   const arr=statsRangeData(STATS_RANGE);
   const total=arr.reduce((a,x)=>a+x.min,0), cnt=arr.reduce((a,x)=>a+x.count,0);
+  const totalPaper=arr.reduce((a,x)=>a+(Number(x.paperMin)||0),0), totalPomo=arr.reduce((a,x)=>a+(Number(x.pomoMin)||0),0);
   const activeDays=arr.filter(x=>x.min>0).length, avg=activeDays?Math.round(total/activeDays):0;
   const best=arr.reduce((a,x)=>x.min>a.min?x:a,arr[0]||{min:0});
   let h='<div class="pg-head"><h2>学习时长统计</h2><span class="pg-sub">番茄钟 + 做题计时 · 自动同步</span></div>';
   h+='<div class="stat-hero"><div class="sh-label">近 '+STATS_RANGE+' 天认真学习总时长</div>'+
     '<div class="sh-num">'+total+' <span>分钟 · 约 '+(total/60).toFixed(1)+' 小时</span></div>'+
-    '<div class="sh-label">共 '+cnt+' 个番茄 · 有效学习 '+activeDays+' 天</div></div>';
+    '<div class="sh-label">共 '+cnt+' 个番茄 · 有效学习 '+activeDays+' 天</div>'+
+    '<div class="sh-split"><span>✍️ 做题计时 <b>'+totalPaper+'</b> 分钟</span><span>🍅 番茄钟专注 <b>'+totalPomo+'</b> 分钟</span></div></div>';
   h+='<div class="stat-cards"><div><b>'+cnt+'</b><span>番茄总数</span></div>'+
     '<div><b>'+avg+'</b><span>日均(分)</span></div>'+
     '<div><b>'+(best.min||0)+'</b><span>单日最高</span></div>'+
@@ -4871,8 +4942,8 @@ function renderStats(){
     items.map(x=>'<div class="legend-item"><span class="legend-dot" style="background:'+x.color+'"></span>'+
       '<span class="legend-name">'+esc(x.name)+'</span><span class="legend-val">'+x.value+' 分 · '+Math.round(x.value/pieTotal*100)+'%</span></div>').join('')+'</div></div>';
   h+='</div>';
-  h+='<div class="chart-card"><div class="chart-title">📊 每日专注时长</div>'+
-    '<div class="chart-sub">单位：分钟 · 橙色为今天 · 柱子越高学得越久</div>'+barsHTML(arr)+'</div>';
+  h+='<div class="chart-card"><div class="chart-title">📊 每日学习时长</div>'+
+    '<div class="chart-sub">单位：分钟 · <span class="bar-key bar-key-pomo"></span>番茄钟 <span class="bar-key bar-key-paper"></span>做题计时 · 两段加起来是当天总时长</div>'+barsHTML(arr)+'</div>';
   // --- 看板升级：正确率趋势 + 题型雷达 + 番茄热力图 ---
   const trend=accuracyTrend();
   h+='<div class="chart-card"><div class="chart-title">📈 正确率趋势（最近 '+trend.length+' 次）</div>'+
@@ -4892,7 +4963,7 @@ function renderStats(){
     '<div class="hm-tabs">'+HEAT_TABS.map(x=>'<button class="btn btn-mini'+(HEAT_SCOPE===x[0]?' on':'')+'" onclick="setHeatScope(\''+x[0]+'\')">'+x[1]+'</button>').join('')+'</div>'+
     pomoHeatmapHTML()+'</div>';
   h+='<div class="chart-card"><div class="chart-title">💡 数据说明</div>'+
-    '<div class="chart-sub" style="line-height:1.9;margin:0">认真学习时长 = 手动番茄钟完成记录 + 每套模拟卷的自动做题计时（交卷时按实际用时计入所选科目）。做题切页面、刷新都不会打断计时，单套最多计 180 分钟。数据随同一条链接跨设备同步。</div></div>';
+    '<div class="chart-sub" style="line-height:1.9;margin:0">认真学习时长 = 每套模拟卷的自动做题计时（交卷时按实际用时计入所选科目）+ 手动番茄钟完成记录。做题切页面、刷新都不会打断计时，单套最多计 180 分钟。每日总时长同步到番茄钟打卡日历，查看时会把「做题时长」和「番茄钟时长」分开显示。数据随同一条链接跨设备同步。</div></div>';
   box.innerHTML=h;
 }
 
@@ -6362,14 +6433,22 @@ function adSaveUser(isEdit,oldName){
     path='./api/admin/user/add';
     payload={username:(document.getElementById('ad-u-name')||{}).value||'',password:pass,nickname:nick,role:role};
   }
-  const selfPass=!!(isEdit&&pass&&AUTH_USER&&oldName===AUTH_USER.username);
+  const selfEdit=!!(isEdit&&AUTH_USER&&oldName===AUTH_USER.username);
+  const selfPass=!!(selfEdit&&pass);
   adFetch(path,{method:'POST',headers:syncHeaders({'Content-Type':'application/json'}),body:JSON.stringify(payload)})
     .then(j=>{
       if(!j||!j.ok){ adToast((j&&j.error)||'保存失败'); return; }
       adCloseModal();
       adToast(isEdit?'已保存':'已添加用户');
       const s=document.getElementById('ad-user-search'); if(s) s.value='';
-      if(selfPass){ authSessionExpired('密码已修改，请用新密码重新登录'); return; }
+      if(selfEdit){
+        if(j.token) authSetToken(j.token);
+        if(j.user) authApplyUser(Object.assign({},AUTH_USER||{},j.user));
+        const who=document.getElementById('ad-who-name');
+        if(who&&AUTH_USER){ const nick=AUTH_USER.nickname||AUTH_USER.username; who.textContent=nick+(AUTH_USER.username&&AUTH_USER.username!==nick?'（'+AUTH_USER.username+'）':''); }
+      }else if(selfPass){
+        authSessionExpired('密码已修改，请用新密码重新登录'); return;
+      }
       adLoadUsers();
     })
     .catch(()=>adToast('网络异常'));
@@ -6499,9 +6578,90 @@ function authUserMenu(){
   const box=document.getElementById('cfg-modal'); if(!box) return;
   const admBtn=(AUTH_USER.role==='admin')?'<button class="btn btn-primary" style="width:100%;margin-bottom:8px" onclick="authOpenAdmin()">🛡️ 管理后台（查看账号密码）</button>':'';
   box.innerHTML='<div class="modal-mask" onclick="if(event.target===this)closeCfg()"><div class="modal"><h3>👤 我的账号</h3>'+
-    '<div style="font-size:13px;line-height:1.9">昵称：<b>'+esc(AUTH_USER.nickname||AUTH_USER.username)+'</b><br>账号：<b>'+esc(AUTH_USER.username)+'</b><br>角色：<b>'+(AUTH_USER.role==='admin'?'管理员':'普通用户')+'</b><br>进度码：<code>'+esc(AUTH_UID)+'</code></div><br>'+admBtn+
+    '<div style="font-size:13px;line-height:1.9">昵称：<b>'+esc(AUTH_USER.nickname||AUTH_USER.username)+'</b><br>账号：<b>'+esc(AUTH_USER.username)+'</b><br>角色：<b>'+(AUTH_USER.role==='admin'?'管理员':'普通用户')+'</b><br>进度码：<code>'+esc(AUTH_UID)+'</code></div><br>'+
+    '<button class="btn btn-primary" style="width:100%;margin-bottom:8px" onclick="authEditProfile()">✏️ 修改资料 / 密码</button>'+admBtn+
     '<div class="modal-btns"><button class="btn btn-ghost" onclick="closeCfg()">关闭</button><button class="btn btn-primary" onclick="authLogout()">退出登录</button></div></div></div>';
   box.style.display='block';
+}
+/* 个人资料 / 密码：与管理员后台读写同一份账号数据，保存后顶栏、后台列表同步更新 */
+function authEditProfile(){
+  const box=document.getElementById('cfg-modal'); if(!box||!AUTH_USER) return;
+  const u=AUTH_USER;
+  box.innerHTML='<div class="modal-mask" onclick="if(event.target===this)closeCfg()"><div class="modal"><h3>✏️ 个人资料与密码</h3>'+
+    '<label class="ad-field">账号<input value="'+esc(u.username)+'" disabled></label>'+
+    '<label class="ad-field">昵称<input id="pf-nick" maxlength="20" value="'+esc(u.nickname||u.username)+'" placeholder="显示名称（最多 20 字）"></label>'+
+    '<div class="ad-field-tip" style="margin:-6px 0 12px">昵称会同步显示在顶栏、头像和管理员后台</div>'+
+    '<div class="pf-title">🔑 修改密码（不修改可留空）</div>'+
+    '<label class="ad-field">当前密码<input id="pf-old" type="password" placeholder="修改密码时必填" autocomplete="current-password"></label>'+
+    '<label class="ad-field">新密码<input id="pf-new" type="password" placeholder="至少 4 位" autocomplete="new-password"></label>'+
+    '<label class="ad-field">确认新密码<input id="pf-new2" type="password" placeholder="再输入一次新密码" autocomplete="new-password"></label>'+
+    '<div id="pf-msg" class="ad-field-tip" style="color:#dc2626;min-height:16px"></div>'+
+    '<div class="modal-btns"><button class="btn btn-ghost" onclick="authUserMenu()">返回</button>'+
+    '<button class="btn btn-primary" onclick="authSaveProfile()">保存修改</button></div></div></div>';
+  box.style.display='block';
+}
+function authSaveProfile(){
+  if(!AUTH_USER) return;
+  const val=id=>((document.getElementById(id)||{}).value||'');
+  const nick=val('pf-nick').trim();
+  const oldPw=val('pf-old'), newPw=val('pf-new'), newPw2=val('pf-new2');
+  const msg=document.getElementById('pf-msg');
+  const fail=t=>{ if(msg){ msg.style.color='#dc2626'; msg.textContent=t; } };
+  if(!nick){ fail('昵称不能为空'); return; }
+  if(newPw||newPw2||oldPw){
+    if(!oldPw){ fail('修改密码需要先输入当前密码'); return; }
+    if(!newPw){ fail('请输入新密码'); return; }
+    if(newPw.length<4){ fail('新密码至少 4 位'); return; }
+    if(newPw!==newPw2){ fail('两次输入的新密码不一致'); return; }
+  }
+  const payload={nickname:nick};
+  if(newPw){ payload.oldPassword=oldPw; payload.password=newPw; }
+  const usedTok=authToken();
+  if(msg){ msg.style.color='#6b7280'; msg.textContent='保存中…'; }
+  fetch('./api/auth/profile',{method:'POST',headers:syncHeaders({'Content-Type':'application/json'}),body:JSON.stringify(payload)})
+    .then(r=>r.json().catch(()=>({})).then(j=>({s:r.status,j})))
+    .then(res=>{
+      const j=res.j;
+      if(!j||!j.ok){
+        if(res.s===401){ authSessionExpired((j&&j.error)||'登录状态已过期，请重新登录',usedTok); return; }
+        fail((j&&j.error)||'保存失败'); return;
+      }
+      if(j.token) authSetToken(j.token);
+      if(j.user) authApplyUser(Object.assign({},AUTH_USER||{},j.user));
+      try{ pushSync(true); }catch(e){}
+      closeCfg();
+      alert(payload.password?'资料和密码已保存，新密码下次登录生效（当前设备已保持登录）':'个人资料已保存并同步');
+    })
+    .catch(()=>fail('网络异常，请稍后重试'));
+}
+/* 管理员在后台改了昵称/密码后，用户端打开着的页面自动同步最新资料；
+   密码被改 / 账号被删时旧登录态失效，回到登录页用新密码登录。 */
+var __authMeBusy=false,__authMeLast=0;
+function authRefreshMe(force){
+  const tok=authToken(); if(!tok||__authMeBusy) return;
+  if(!force&&Date.now()-__authMeLast<12000) return;
+  __authMeBusy=true; __authMeLast=Date.now();
+  fetch('./api/auth/me',{headers:syncHeaders()})
+    .then(r=>r.json().catch(()=>({})).then(j=>({s:r.status,j})))
+    .then(res=>{
+      __authMeBusy=false;
+      if(authToken()!==tok) return;
+      const j=res.j;
+      if(j&&j.ok&&j.user){
+        const cur=AUTH_USER||{};
+        const diff=cur.username!==j.user.username||cur.nickname!==j.user.nickname||cur.uid!==j.user.uid||cur.role!==j.user.role;
+        if(diff){
+          const wasAdmin=cur.role==='admin', isAdmin=j.user.role==='admin';
+          authApplyUser(j.user);
+          if(wasAdmin!==isAdmin){ location.reload(); return; }
+          if(isAdmin){ const who=document.getElementById('ad-who-name'); if(who){ const nick=j.user.nickname||j.user.username; who.textContent=nick+(j.user.username&&j.user.username!==nick?'（'+j.user.username+'）':''); } }
+          try{ if(typeof currentView!=='undefined'&&currentView) renderAllPanels(); }catch(e){}
+        }
+      } else if(res.s===401||res.s===403){
+        authSessionExpired((j&&j.error)||'登录状态已过期，请重新登录',tok);
+      }
+    })
+    .catch(()=>{ __authMeBusy=false; });
 }
 function authOpenAdmin(){
   const box=document.getElementById('cfg-modal'); if(!box) return;
@@ -6586,6 +6746,8 @@ function authBootstrap(){
   });
 }
 authBootstrap();
+setInterval(function(){ try{ authRefreshMe(); }catch(e){} }, 15000);
+document.addEventListener('visibilitychange',function(){ if(!document.hidden){ try{ authRefreshMe(true); }catch(e){} } });
 
 
 // 暴露到 window 便于脚本调用/调试
@@ -6610,7 +6772,7 @@ Object.assign(window, {state, getProfile, saveProfile, calcLevel, histPct, isVal
   syncUid, syncCollect, pushSync, pullSync, syncStatusText, openBackup, copyRestoreCode,
   copyPlainCode, syncShareUrl, b64enc, b64dec,
   useRestoreCode, exportBackup, importBackupFile,
-  authLogin, authRegister, authLogout, authTab, authFillPublic, authUserMenu, authOpenAdmin, authBootstrap, bootApp, syncHeaders,
+  authLogin, authRegister, authLogout, authTab, authFillPublic, authUserMenu, authEditProfile, authSaveProfile, authRefreshMe, authOpenAdmin, authBootstrap, bootApp, syncHeaders,
   adEnter, adSwitch, adLoadUsers, adRenderUsers, adEditUser, adSaveUser, adDeleteUser, adLoadMaterials, adRenderMaterials,
   adEditMaterial, adSaveMaterial, adDeleteMaterial, adViewMaterial, adToast, loadGlobalMaterialsForImport, importGlobalMaterial,
   adUserSubjects, adImportSubject, adImportUserSubjects, adImportFromUsers,
@@ -6620,6 +6782,7 @@ Object.assign(window, {state, getProfile, saveProfile, calcLevel, histPct, isVal
   reportRange, reportData, reportText, reportWeek, achievements, checkAchievements, achvRec,
   ymd,
   accuracyTrend, lineChartSVG, typeRadarData, radarSVG, pomoHeatmapHTML, setHeatScope, heatDays, HEAT_TABS, rebuildMasteryOnce, recomputeMastery,
+  dayMinutes, ensureDaySplits,
   pruneWrongOnce, wrongCount, wrongItemsOf, wrongLogStats, rebuildWrongBook, rebuildHistoryFromLog,
   effLogOf, effLogAll, compactLog, recalcTodaySets, syncDerivedOnce, delTombKey, addTombstones, stripTombstoned,
   deductStudyTime, settleDayTime, backfillStudyMin, pruneOrphanTime, pomoLog, savePomoLog,
