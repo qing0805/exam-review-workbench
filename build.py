@@ -728,6 +728,17 @@ select{font-family:inherit}
 .scope-btn.on{background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;border-color:transparent}
 .scope-btn.locked{color:var(--sub);background:#f8fafc}
 .scope-btn.locked.on{background:#94a3b8;color:#fff}
+/* 开放题二级板块条：整体练 / 按板块练 */
+.open-part-switch{display:flex;align-items:center;gap:7px;margin:-4px 0 12px;flex-wrap:wrap;
+  background:#f0fdfa;border:1px solid #99f6e4;border-radius:12px;padding:8px 12px}
+.op-lbl{font-size:12px;font-weight:800;color:#0f766e;white-space:nowrap;margin-right:2px}
+.op-btn{border:1px solid #5eead4;background:#fff;color:#115e59;border-radius:9px;padding:5px 11px;
+  font-size:12px;font-weight:700;cursor:pointer;transition:.18s;white-space:nowrap;display:flex;
+  flex-direction:column;align-items:flex-start;line-height:1.25}
+.op-btn:active{transform:scale(.97)}
+.op-btn .op-sub{font-size:10px;font-weight:500;color:#0d9488;opacity:.85}
+.op-btn.on{background:linear-gradient(135deg,#0f766e,#115e59);color:#fff;border-color:transparent}
+.op-btn.on .op-sub{color:#ccfbf1}
 .rec-scope{display:inline-block;font-size:10px;font-weight:700;color:#4f46e5;background:#eef2ff;
   border-radius:6px;padding:1px 6px;margin-left:2px}
 /* ===== 拓展功能样式：冲刺 / 模考 / 报告 / 成就 / 看板 ===== */

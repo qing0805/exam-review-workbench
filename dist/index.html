@@ -656,6 +656,17 @@ select{font-family:inherit}
 .scope-btn.on{background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;border-color:transparent}
 .scope-btn.locked{color:var(--sub);background:#f8fafc}
 .scope-btn.locked.on{background:#94a3b8;color:#fff}
+/* 开放题二级板块条：整体练 / 按板块练 */
+.open-part-switch{display:flex;align-items:center;gap:7px;margin:-4px 0 12px;flex-wrap:wrap;
+  background:#f0fdfa;border:1px solid #99f6e4;border-radius:12px;padding:8px 12px}
+.op-lbl{font-size:12px;font-weight:800;color:#0f766e;white-space:nowrap;margin-right:2px}
+.op-btn{border:1px solid #5eead4;background:#fff;color:#115e59;border-radius:9px;padding:5px 11px;
+  font-size:12px;font-weight:700;cursor:pointer;transition:.18s;white-space:nowrap;display:flex;
+  flex-direction:column;align-items:flex-start;line-height:1.25}
+.op-btn:active{transform:scale(.97)}
+.op-btn .op-sub{font-size:10px;font-weight:500;color:#0d9488;opacity:.85}
+.op-btn.on{background:linear-gradient(135deg,#0f766e,#115e59);color:#fff;border-color:transparent}
+.op-btn.on .op-sub{color:#ccfbf1}
 .rec-scope{display:inline-block;font-size:10px;font-weight:700;color:#4f46e5;background:#eef2ff;
   border-radius:6px;padding:1px 6px;margin-left:2px}
 /* ===== 拓展功能样式：冲刺 / 模考 / 报告 / 成就 / 看板 ===== */
@@ -1445,6 +1456,11 @@ const LS_GATE=sid=>'fx_origin_'+sid;
    学习路线：先把各门主观题每道练满 2 遍、且累计正确率 ≥80%，才解锁「只刷开放题」。 */
 const SUBJ_TYPES=['single','multiple','judge'];                       // 主观题（选择+判断）
 const OPEN_TYPES=['blank','short','think','comprehensive','coding'];  // 开放题（其余）
+// 需自评的开放题板块（不含填空：填空属机器判分，归整体刷）。用于「只刷开放题」的板块二级选择
+const OPEN_PART_TYPES=['short','think','comprehensive','coding'];
+const LS_OPEN_PART=sid=>'fx_openpart_'+sid;
+function openPartOf(sid){ return jget(LS_OPEN_PART(sid),'all'); }
+function setOpenPart(sid,v){ jset(LS_OPEN_PART(sid),v); }
 const SCOPE_KEYS=['all','subj','open','sweep'];
 const LS_SCOPE=sid=>'fx_scope_'+sid;
 const OPEN_NEED=2;      // 主观题每道至少练满 2 遍
@@ -1717,13 +1733,27 @@ function newPaper(sid, opt){
   // 安全兜底：开放题若因删除记录等原因重新锁上，退回整体刷，避免生成不可用卷
   if(scope==='open'&&!subjGateState(sid).unlocked) scope='all';
   const cfgAll=cfgOf(sid);
-  // 按刷题范围过滤卷面题型：主观题=选择+判断；开放题=其余；整体=全部
+  // 开放题板块：'all'=所有自评板块混合（含整体变式）；否则只练某一个板块（含该板块变式）
+  const openPart=scope==='open'?openPartOf(sid):'all';
+  // 按刷题范围过滤卷面题型：主观题=选择+判断；开放题=需自评板块；整体=全部
   let cfg=cfgAll.filter(sec=>{
     if(scope==='subj') return SUBJ_TYPES.indexOf(sec.type)>=0;
-    if(scope==='open') return OPEN_TYPES.indexOf(sec.type)>=0;
+    if(scope==='open'){
+      // 整体练=全部开放题（含填空，向后兼容）；板块练=该板块（板块按钮仅列需自评题型，天然不含填空）
+      if(OPEN_TYPES.indexOf(sec.type)<0) return false;
+      return openPart==='all'||sec.type===openPart;
+    }
     return true;
   });
   if(!cfg.length) cfg=cfgAll;   // 该科没有对应题型时退回整卷，避免空卷
+  // 只练单个板块时题量偏少：把该板块抽题数提到至少 5（不超过题库可用数），让练习有意义
+  if(scope==='open'&&openPart!=='all'){
+    cfg=cfg.map(sec=>{
+      const bs=(bankOf(sid).sections||[]).find(x=>x.type===sec.type);
+      const avail=bs?bs.questions.length:sec.count;
+      return Object.assign({},sec,{count:Math.min(avail,Math.max(sec.count,5))});
+    });
+  }
   const bank=bankOf(sid), gateRecMap=gateOn?gateRec(sid):{};
   // 原题复考排序：做得少 / 做错过 / 命中薄弱知识点的优先
   const origRank=q=>{
@@ -1795,7 +1825,7 @@ function newPaper(sid, opt){
     picked.forEach(q=>used.add(uid(q)));
     return {type:sec.type,name:sec.name,per:sec.per,questions:picked};
   });
-  state[sid]={round:nextRoundOf(sid), mode, scope, level, startedAt:nowStr(), startedMs:Date.now(), activeMs:0,
+  state[sid]={round:nextRoundOf(sid), mode, scope, openPart:(scope==='open'?openPart:'all'), level, startedAt:nowStr(), startedMs:Date.now(), activeMs:0,
     sections,ans:{},selfScore:{},correct:{},submitted:false,objScore:null,
     photos:{},aiGrade:{},used:Array.from(used)};
   jset(LS.cur(sid),state[sid]);
@@ -2032,7 +2062,11 @@ function renderPaper(sid){
   if(scope==='subj'){
     tip='✍️ 只刷主观题（选择/判断）· 原题复考、选项乱序 · 每道做满 '+OPEN_NEED+' 遍且累计正确率≥'+Math.round(OPEN_ACC*100)+'% 解锁开放题';
   }else if(scope==='open'){
-    tip='📖 只刷开放题（填空/简答/思考/综合/编程）· 主观题已达标解锁';
+    const cp=st.openPart||'all';
+    const sec=(cfgOf(sid).find(x=>x.type===cp)||{});
+    tip=cp==='all'
+      ? '📖 开放题·整体练 · 全部板块混合 + 变式 · 主观题已达标解锁'
+      : '📖 开放题·板块练「'+(sec.name||cp)+'」· 只练本板块 + 变式';
   }else{
     const gSt=gOn?gateState(sid):null;
     tip=gOn
@@ -2046,6 +2080,7 @@ function renderPaper(sid){
   // 整体刷时补一句选项乱序说明（只刷主观题的提示里已经写过，不重复）
   if(scope==='all') tip+=' · 🔀 选择/判断题选项顺序每次随机重排，答案字母跟着变（题干不变）';
   let h='<div class="scope-switch">'+scopeSwitchHTML(sid,scope)+'</div>';
+  if(scope==='open') h+=openPartSwitchHTML(sid,st.openPart||'all');
   h+='<div class="paper-toolbar"><div><div class="paper-title">📝 第 '+st.round+' 套'+modeName+' '+badge+'</div>'+
     '<div class="paper-tip">'+tip+'</div></div>'+
     '<div class="paper-btns"><button class="btn btn-primary" onclick="submitPaper(\''+sid+'\')" '+(st.submitted?'disabled':'')+'>✅ 交卷出分</button>'+
@@ -2076,6 +2111,29 @@ function scopeSwitchHTML(sid,cur){
     return '<button type="button" class="scope-btn'+(on?' on':'')+(locked?' locked':'')+'" onclick="switchScope(\''+sid+'\',\''+key+'\')">'+label+(locked?' 🔒':'')+(extra||'')+'</button>';
   };
   return '<span class="scope-lbl">刷题范围</span>'+mk('sweep','通刷客观题')+mk('all','整体刷')+mk('subj','只刷主观题')+mk('open','只刷开放题');
+}
+
+/* 只刷开放题的二级板块条：整体练（全部开放板块混合+变式） / 按板块练（单板块+变式）。 */
+function openPartSwitchHTML(sid,cur){
+  const secs=cfgOf(sid).filter(sec=>OPEN_PART_TYPES.indexOf(sec.type)>=0);
+  if(!secs.length) return '';
+  const bank=bankOf(sid);
+  const cnt=type=>{ const s=(bank.sections||[]).find(x=>x.type===type); return s?s.questions.length:0; };
+  const mk=(key,label,sub)=>'<button type="button" class="op-btn'+(cur===key?' on':'')+'" onclick="switchOpenPart(\''+sid+'\',\''+key+'\')">'+label+(sub?'<span class="op-sub">'+sub+'</span>':'')+'</button>';
+  let h='<div class="open-part-switch"><span class="op-lbl">开放题板块</span>'+mk('all','整体练','全部板块 · 含变式');
+  secs.forEach(sec=>{ h+=mk(sec.type,sec.name,cnt(sec.type)+' 道 · 含变式'); });
+  h+='</div>';
+  return h;
+}
+function switchOpenPart(sid,part){
+  if(scopeOpenGuard(sid)) return;
+  const st=state[sid];
+  const hasProgress=st&&!st.submitted&&doneCount(st).d>0;
+  if(hasProgress&&!confirm('切换板块会重新组卷，当前作答清空，继续吗？')) return;
+  setOpenPart(sid,part);
+  newPaper(sid,{mode:'level',scope:'open'});
+  renderPaper(sid); renderAllPanels();
+  window.scrollTo({top:0,behavior:'smooth'});
 }
 /* 通刷客观题界面：一屏一题，选完立即判分 */
 function sweepTypeName(t){ return t==='single'?'单选题':(t==='multiple'?'多选题':(t==='judge'?'判断题':t)); }
