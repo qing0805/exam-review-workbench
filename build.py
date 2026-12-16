@@ -1004,7 +1004,8 @@ body += '''<div id="auth-gate">
       <button class="submit" type="submit">登 录</button>
     </form>
     <form id="auth-form-reg" style="display:none" onsubmit="return authRegister(event)">
-      <input id="auth-r-user" placeholder="账号（2-20 位字母数字）" autocomplete="username">
+      <input id="auth-r-user" placeholder="账号（2-20 位字母数字或中文）" autocomplete="username">
+      <input id="auth-r-nick" placeholder="昵称（选填，显示在头像和管理后台）" maxlength="20" autocomplete="nickname">
       <input id="auth-r-pass" type="password" placeholder="密码（至少 4 位）" autocomplete="new-password">
       <input id="auth-r-pass2" type="password" placeholder="确认密码" autocomplete="new-password">
       <button class="submit" type="submit">注册并进入</button>

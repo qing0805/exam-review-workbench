@@ -4989,11 +4989,12 @@ function authLogin(ev){
 function authRegister(ev){
   if(ev) ev.preventDefault();
   const u=(document.getElementById('auth-r-user')||{}).value||'';
+  const nick=(document.getElementById('auth-r-nick')||{}).value||'';
   const p=(document.getElementById('auth-r-pass')||{}).value||'';
   const p2=(document.getElementById('auth-r-pass2')||{}).value||'';
   if(p!==p2){ authErr('两次密码不一致'); return false; }
   authErr('注册中…');
-  fetch('./api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u,password:p})})
+  fetch('./api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u,nickname:nick,password:p})})
     .then(r=>r.json()).then(j=>{ if(j&&j.ok&&j.token) authAfterLogin(j); else authErr((j&&j.error)||'注册失败'); })
     .catch(()=>authErr('网络异常，请稍后重试'));
   return false;

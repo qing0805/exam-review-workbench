@@ -714,16 +714,19 @@ def api_auth_register():
     p = request.get_json(silent=True) or {}
     username = str(p.get('username', '')).strip()
     password = str(p.get('password', ''))
+    nickname = str(p.get('nickname', '')).strip()
     if not USERNAME_RE.match(username):
         return jsonify({'ok': False, 'error': '账号需 2-20 位字母、数字、下划线或中文'}), 400
     if len(password) < 4:
         return jsonify({'ok': False, 'error': '密码至少 4 位'}), 400
+    if len(nickname) > 20:
+        return jsonify({'ok': False, 'error': '昵称最多 20 个字'}), 400
     users = load_users()
     if username in users:
         return jsonify({'ok': False, 'error': '该账号已存在，请直接登录'}), 409
     user = {
         'username': username, 'password': password, 'pass_hash': pw_hash(password),
-        'role': 'user', 'uid': new_uid(users), 'nickname': username,
+        'role': 'user', 'uid': new_uid(users), 'nickname': nickname or username,
         'created': int(time.time() * 1000),
     }
     users[username] = user
@@ -772,38 +775,159 @@ def _pc_val(data, key, default=None):
     return v if v is not None else default
 
 
-def _subjects_digest(uid):
-    """账号已有的科目 + 每科题量 / 已做 / 正确率。"""
-    data = _read_sync_data(uid)
+# 内置科目的默认名称：名称匹配时才使用站点内联题库，避免把 s1 指向自定义课程时统计错位。
+BUILTIN_SUBJ = {
+    's1': '大数据采集与预处理技术A',
+    's2': 'Spark 大数据计算',
+    's3': '神经网络与深度学习',
+    's4': 'Python程序设计',
+}
+_OBJ_TYPES = ('single', 'multiple', 'judge')
+_SITE_BANK_CACHE = {'mtime': None, 'data': {}}
+
+
+def _load_site_bank():
+    """读取站点 index.html 里内联的完整题库（内置科目），按文件修改时间缓存。"""
+    path = os.path.join(SITE_DIR, 'index.html')
+    try:
+        mtime = os.path.getmtime(path)
+    except Exception:
+        return {}
+    if _SITE_BANK_CACHE['mtime'] == mtime and _SITE_BANK_CACHE['data'] is not None:
+        return _SITE_BANK_CACHE['data']
+    data = {}
+    try:
+        html = open(path, encoding='utf-8', errors='ignore').read()
+        key = 'const BANK = '
+        i = html.find(key)
+        if i >= 0:
+            obj, _ = json.JSONDecoder().raw_decode(html[i + len(key):])
+            if isinstance(obj, dict):
+                data = obj
+    except Exception:
+        data = {}
+    _SITE_BANK_CACHE['mtime'] = mtime
+    _SITE_BANK_CACHE['data'] = data
+    return data
+
+
+def _q_uid(q):
+    s = q if isinstance(q, str) else str((q or {}).get('stem') or '')
+    return re.sub(r'\s+', '', s)[:50]
+
+
+def _subject_bank_questions(sid, data=None, name=None):
+    """某科完整题库：自定义科读 fx_bank_<sid>，内置科读站点内联 BANK。
+    返回 [(板块名, 题型, 题目字典), ...]；拿不到完整题库时返回 None。"""
+    bank = None
+    if data is not None:
+        b = _pc_val(data, 'fx_bank_' + sid, None)
+        if isinstance(b, dict) and b.get('sections'):
+            bank = b
+    if bank is None and sid in BUILTIN_SUBJ and (not name or name == BUILTIN_SUBJ[sid]):
+        b = _load_site_bank().get(sid)
+        if isinstance(b, dict) and b.get('sections'):
+            bank = b
+    if bank is None:
+        return None
+    out = []
+    for sec in (bank.get('sections') or []):
+        if not isinstance(sec, dict):
+            continue
+        sec_name = sec.get('name') or ''
+        ty = sec.get('type') or 'single'
+        for q in (sec.get('questions') or []):
+            if not isinstance(q, dict):
+                continue
+            if not (q.get('stem') or '').strip():
+                continue
+            out.append((sec_name, ty, q))
+    return out
+
+
+def _subjects_digest(uid, data=None):
+    """账号已有的科目 + 每科题库 / 已做 / 累计正确率 / 可导出题数。
+
+    口径：
+      题库   = 该科完整题库题数（内置科读内联题库，自定义科读 fx_bank_）
+      已做   = 做题记录 + 通刷里真正练过的不同题目数（限定在本科题库内）
+      正确率 = 已判分的客观题累计答对次数 / 累计作答次数（做题记录 + 通刷）
+      可导出 = 能收进公共科目的完整题库题数
+    """
+    if data is None:
+        data = _read_sync_data(uid)
     subs = _pc_val(data, 'fx_subjects', {}) or {}
     if not isinstance(subs, dict):
         return []
+    log = _pc_val(data, 'fx_log', {}) or {}
     out = []
     for sid, meta in subs.items():
         if not isinstance(meta, dict):
             continue
-        org = _pc_val(data, 'fx_origin_' + sid, {}) or {}
+        name = meta.get('name') or sid
+        bank_qs = _subject_bank_questions(sid, data, name)
+        bank_uids = {_q_uid(q) for _, _, q in bank_qs} if bank_qs is not None else None
+        bank_total = len(bank_qs) if bank_qs is not None else 0
+        practiced = set()
+        right = wrong = 0
+        recs = log.get(sid) if isinstance(log, dict) else None
+        if isinstance(recs, list):
+            for rec in recs:
+                if not isinstance(rec, dict):
+                    continue
+                for q in (rec.get('detail') or []):
+                    if not isinstance(q, dict):
+                        continue
+                    k = _q_uid(q)
+                    if not k:
+                        continue
+                    if bank_uids is None or k in bank_uids:
+                        practiced.add(k)
+                    if q.get('graded') and (q.get('type') or '') in _OBJ_TYPES:
+                        if q.get('wrong'):
+                            wrong += 1
+                        else:
+                            right += 1
         swp = _pc_val(data, 'fx_sweep_' + sid, {}) or {}
-        cur = _pc_val(data, 'fx_cur_' + sid, {}) or {}
-        bank = len(org) if isinstance(org, dict) else 0
-        done = len(swp) if isinstance(swp, dict) else 0
-        right = 0
-        if isinstance(org, dict):
-            for v in org.values():
-                if isinstance(v, dict) and v.get('ok'):
-                    right += 1
-        qcount = 0
-        if isinstance(cur, dict):
-            for sec in (cur.get('sections') or []):
-                qcount += len(sec.get('questions') or [])
-        # 题库题量以「练习记录里的题目数」和「最近一张卷子的题数」中大的为准，避免某一边为空显示 0
-        total = max(bank, qcount)
+        if isinstance(swp, dict):
+            for k, v in swp.items():
+                kk = _q_uid(k)
+                in_bank = (not kk) or bank_uids is None or kk in bank_uids
+                if kk and in_bank:
+                    practiced.add(kk)
+                if isinstance(v, dict) and in_bank:
+                    if v.get('ok'):
+                        right += 1
+                    else:
+                        wrong += 1
+        # 老版本只有 fx_origin_ 累计记录（没有做题记录/通刷）时兜底
+        if right + wrong == 0:
+            org = _pc_val(data, 'fx_origin_' + sid, {}) or {}
+            if isinstance(org, dict):
+                for k, v in org.items():
+                    if not isinstance(v, dict):
+                        continue
+                    kk = _q_uid(k)
+                    if kk and (bank_uids is None or kk in bank_uids):
+                        practiced.add(kk)
+                    right += int(v.get('right') or 0)
+                    wrong += int(v.get('wrong') or 0)
+        # 可导出题数 = 完整题库题数；没有完整题库时退回当前卷题数
+        qcount = bank_total
+        if not qcount:
+            cur = _pc_val(data, 'fx_cur_' + sid, {}) or {}
+            if isinstance(cur, dict):
+                for sec in (cur.get('sections') or []):
+                    qcount += len(sec.get('questions') or [])
+        total_ans = right + wrong
         out.append({
             'sid': sid,
-            'name': meta.get('name') or sid,
-            'short': meta.get('short') or meta.get('name') or sid,
-            'bank': total, 'done': done, 'right': right,
-            'acc': round(right * 100.0 / bank) if bank else 0,
+            'name': name,
+            'short': meta.get('short') or name,
+            'bank': bank_total or qcount,
+            'done': len(practiced),
+            'right': right,
+            'acc': round(right * 100.0 / total_ans) if total_ans else 0,
             'qcount': qcount,
         })
     return out
@@ -834,10 +958,32 @@ def _align_answer(q):
 
 
 def _subject_questions(uid, sid):
-    """从账号进度里抽出某科目带答案的题目（题干 / 选项 / 答案 / 解析）。"""
+    """抽出某科目带答案的题目（题干 / 选项 / 答案 / 解析）。
+    优先用完整题库（内置内联题库 / 自定义 fx_bank_），避免只导出「当前一张卷子」的几道题；
+    拿不到完整题库时退回当前卷 fx_cur（兼容老数据与测试数据）。"""
     data = _read_sync_data(uid)
-    cur = _pc_val(data, 'fx_cur_' + sid, {}) or {}
+    subs = _pc_val(data, 'fx_subjects', {}) or {}
+    meta = subs.get(sid) if isinstance(subs, dict) else None
+    name = (meta or {}).get('name') if isinstance(meta, dict) else None
     qs = []
+    bank_qs = _subject_bank_questions(sid, data, name)
+    if bank_qs:
+        for sec_name, ty, q in bank_qs:
+            opts = []
+            for o in (q.get('options') or []):
+                if isinstance(o, dict):
+                    opts.append({'k': o.get('k') or '', 't': (o.get('t') or '').strip()})
+            item = {
+                'stem': (q.get('stem') or '').strip(), 'options': opts,
+                'ans': q.get('ans') or '', 'explain': q.get('explain') or '',
+                'type': q.get('type') or ty or 'single',
+                'kp': q.get('kp') or '', 'src': q.get('src') or '',
+                'section': sec_name,
+            }
+            item['ans'], item['explain'] = _align_answer(item)
+            qs.append(item)
+        return qs
+    cur = _pc_val(data, 'fx_cur_' + sid, {}) or {}
     if not isinstance(cur, dict):
         return qs
     for sec in (cur.get('sections') or []):
