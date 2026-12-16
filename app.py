@@ -295,7 +295,8 @@ def build_variant_messages(payload):
         "1) 每道题都要给出【题干】【参考答案/评分要点】【简要解析】【知识点】；\n"
         "2) 编程/程序分析题的参考答案要给出可运行或逻辑正确的代码与预期输出；\n"
         "3) 题目难度贴近原题样例；不要出现超出该知识点的偏题怪题；\n"
-        "4) 务必返回严格的 JSON，不要有任何多余文字、不要用 markdown 代码块包裹。\n"
+        "4) 参考答案和解析保持简洁准确，不要冗长展开，确保所有题都能完整输出；\n"
+        "5) 务必返回严格的 JSON，不要有任何多余文字、不要用 markdown 代码块包裹。\n"
         "JSON 格式：\n"
         '{"sections":[{"type":"<题型英文代码>","questions":['
         '{"stem":"<题干，可用\\n换行>","ans":"<参考答案/评分要点>","explain":"<简要解析>","kp":"<知识点>"}'
@@ -373,6 +374,48 @@ def normalize_variant_sections(obj, requests):
     return out
 
 
+_VARIANT_SECTION_RE = re.compile(
+    r'(?<!\\)"type"\s*:\s*"(short|think|comprehensive|coding|blank)"[^{}]*?(?<!\\)"questions"\s*:\s*\[',
+    re.S,
+)
+
+
+def salvage_variant_json(content):
+    """模型输出被 max_tokens 截断时，抢救已经完整生成的题目对象，避免整次出题失败。"""
+    text = content or ''
+    dec = json.JSONDecoder()
+    sections = []
+    for m in _VARIANT_SECTION_RE.finditer(text):
+        ty = m.group(1)
+        i = m.end()
+        qs = []
+        while i < len(text):
+            while i < len(text) and text[i] in ' \t\r\n,':
+                i += 1
+            if i >= len(text) or text[i] != '{':
+                break
+            try:
+                obj, end = dec.raw_decode(text, i)
+            except Exception:
+                break
+            if isinstance(obj, dict) and str(obj.get('stem') or '').strip():
+                qs.append(obj)
+            i = end
+        if qs:
+            sections.append({'type': ty, 'questions': qs})
+    return {'sections': sections} if sections else None
+
+
+def _variant_post(url, headers, model, messages, max_tokens):
+    body = {
+        'model': model,
+        'messages': messages,
+        'temperature': 0.8,
+        'max_tokens': max_tokens,
+    }
+    return requests.post(url, headers=headers, json=body, timeout=120)
+
+
 @app.route('/api/gen_variant', methods=['POST', 'OPTIONS'])
 def api_gen_variant():
     if request.method == 'OPTIONS':
@@ -395,20 +438,75 @@ def api_gen_variant():
             return jsonify({'error': '缺少出题要求'}), 400
         messages = build_variant_messages(p)
         headers = {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apikey}
-        body = {
-            'model': model,
-            'messages': messages,
-            'temperature': 0.8,
-            'max_tokens': 2400,
-        }
-        r = requests.post(url, headers=headers, json=body, timeout=120)
-        if r.status_code != 200:
-            return jsonify({'error': '模型接口返回 ' + str(r.status_code) + '：' + r.text[:300]}), 502
+
+        # 出题要返回多道完整题干+答案+解析，2400 tokens 很容易把 JSON 截断；
+        # 先给足 8192，某些模型上限较低返回 400 时再逐级降档重试。
+        r = None
+        used_budget = 0
+        last_text = ''
+        for budget in (8192, 4096, 2048):
+            r = _variant_post(url, headers, model, messages, budget)
+            if r.status_code == 200:
+                used_budget = budget
+                break
+            last_text = r.text[:300]
+            if r.status_code == 400 and ('max_tokens' in last_text.lower() or 'token' in last_text.lower() or 'range' in last_text.lower()):
+                continue
+            return jsonify({'error': '模型接口返回 ' + str(r.status_code) + '：' + last_text}), 502
+        if r is None or r.status_code != 200:
+            return jsonify({'error': '模型接口返回 ' + str(r.status_code) + '：' + last_text}), 502
+
         data = r.json()
-        content = data['choices'][0]['message']['content']
-        obj = extract_json(content)
+        choice = (data.get('choices') or [{}])[0]
+        content = ((choice.get('message') or {}).get('content') or '')
+        obj = None
+        parse_err = None
+        try:
+            obj = extract_json(content)
+        except Exception as e:
+            parse_err = e
+
+        if obj is None:
+            # 截断较严重时，先从已完整输出的题目里抢救；同时再用“精简输出”提示重试一次
+            salvaged = None
+            try:
+                salvaged = salvage_variant_json(content)
+            except Exception:
+                salvaged = None
+            retry_msgs = [messages[0], {
+                'role': 'user',
+                'content': messages[1]['content'] + '\n\n注意：务必精简每道题的参考答案与解析，严格控制总篇幅，并输出完整闭合的 JSON。',
+            }]
+            try:
+                r2 = _variant_post(url, headers, model, retry_msgs, used_budget or 8192)
+                if r2.status_code == 200:
+                    d2 = r2.json()
+                    c2 = (((d2.get('choices') or [{}])[0].get('message') or {}).get('content') or '')
+                    try:
+                        obj = extract_json(c2)
+                        content = c2
+                    except Exception as e2:
+                        parse_err = e2
+                        if salvaged is None:
+                            try:
+                                salvaged = salvage_variant_json(c2)
+                            except Exception:
+                                pass
+            except Exception:
+                pass
+            if obj is None:
+                if salvaged is not None:
+                    obj = salvaged
+                    partial = True
+                else:
+                    return jsonify({'error': 'AI 出题失败：模型返回内容不完整（' + str(parse_err) + '），请重试'}), 502
+
         sections = normalize_variant_sections(obj, requests_)
-        return jsonify({'ok': True, 'sections': sections, 'raw': content[:1200]})
+        out = {'ok': True, 'sections': sections, 'raw': content[:1200]}
+        if obj.get('sections') and sum(len(s.get('questions') or []) for s in obj.get('sections') or []) < sum(
+                max(1, min(6, int(x.get('count') or 2))) for x in requests_):
+            out['partial'] = True
+        return jsonify(out)
     except Exception as e:
         return jsonify({'error': 'AI 出题失败：' + str(e)}), 500
 

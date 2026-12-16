@@ -2615,7 +2615,8 @@ async function aiVariantDrill(sid,mode,kps){
     goExam(sid); window.scrollTo({top:0,behavior:'smooth'});
   }catch(e){
     if(oldBtn){ oldBtn.disabled=false; oldBtn.textContent=oldText; }
-    if(confirm('AI 出题失败：'+e.message+'\n\n是否改用题库预置的变式题继续？')) drillFallback(sid,mode,kps);
+    const msg=String((e&&e.message)||e||'未知错误').replace(/^AI 出题失败：/,'');
+    if(confirm('AI 出题失败：'+msg+'\n\n是否改用题库预置的变式题继续？')) drillFallback(sid,mode,kps);
   }
 }
 function wrongDrill(sid){
