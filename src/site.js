@@ -1921,36 +1921,142 @@ function renderMastery(){
 }
 /* ---------------- 通用逐题回看（全部 / 仅看对 / 仅看错） ---------------- */
 const REVIEW_DATA={};
+/* 做题记录内「开放题自评 / AI 判分」
+   做题记录是全流程唯一事实来源（等级/错题/熟练度都从 fx_log 重算），
+   所以这里把分数写回那条记录的对应题目，再整体重算派生数据就能全局生效。
+   一条记录用 delTombKey(sid,rec) 唯一定位，一道题用它在 detail 里的下标 di 定位。 */
+function recFind(sid,recKey){
+  const log=jget(LS.log,{}), arr=log[sid]||[];
+  const idx=arr.findIndex(r=>delTombKey(sid,r)===recKey);
+  return {log,arr,idx,rec:(idx>=0?arr[idx]:null)};
+}
+function recNeedScore(q){ return q && OPEN_TYPES.indexOf(q.type)>=0; }   // 开放题(含填空)才需要人工分
+function recIsOpen(q){ return q && OPEN_TYPES.indexOf(q.type)>=0 && q.type!=='blank'; } // 纯主观开放题可AI判
+// 写回分数到做题记录并重算：value='' 表示清除自评
+function recSetScore(sid,recKey,di,value){
+  const o=recFind(sid,recKey); if(!o.rec) return;
+  const q=(o.rec.detail||[])[di]; if(!q) return;
+  const per=Number(q.per)||0;
+  // 首次改填空：记下机器判分结果，便于「恢复机器判分」
+  if(q.type==='blank'&&q.machineWrong===undefined) q.machineWrong=(q.wrong===true);
+  if(value===''||value===undefined||value===null){
+    delete q.selfScore;
+    if(q.type==='blank'){ q.graded=true; q.wrong=!!q.machineWrong; }
+    else { q.graded=false; q.wrong=false; }
+  }else{
+    let v=Number(value); if(isNaN(v)) return;
+    v=Math.max(0,Math.min(per,Math.round(v*2)/2));
+    q.selfScore=v; q.graded=true; q.wrong=(v<per);
+  }
+  // 重算这条记录总分：obj(机器分)+ 开放题自评 + 填空改判差额
+  let add=0;
+  (o.rec.detail||[]).forEach(x=>{
+    if(!x||x.selfScore===undefined||x.selfScore===null||x.selfScore==='') return;
+    if(isOpenDetail(x)) add+=Number(x.selfScore)||0;
+    else if(x.type==='blank'){
+      const mw=(x.machineWrong===undefined?x.wrong:x.machineWrong);
+      add+=(Number(x.selfScore)||0)-(mw?0:(Number(x.per)||0));
+    }
+  });
+  o.rec.total=Math.max(0,Math.round(((Number(o.rec.obj)||0)+add)*2)/2);
+  jset(LS.log,o.log);
+  recRecalc(sid);
+}
+function isOpenDetail(q){ return q&&OPEN_TYPES.indexOf(q.type)>=0&&q.type!=='blank'; }
+// 做题记录改分后统一重算：档案等级/最高分、错题本、熟练度，再同步
+function recRecalc(sid){
+  try{ rebuildHistoryFromLog(sid); }catch(e){}
+  try{ rebuildWrongBook(sid); }catch(e){}
+  try{ recomputeMastery(sid); }catch(e){}
+  try{ renderAllPanels(); }catch(e){}
+  try{ pushSync(true); }catch(e){}
+}
+// 做题记录里单题 AI 判分（无照片，只用当时保存的文字作答）
+async function recAiGrade(sid,recKey,di){
+  if(typeof aiReady==='function'&&!aiReady()){ alert('请先在右上角菜单 →「AI 阅卷设置」填写接口地址、API Key 和模型名。'); openAISettings(); return; }
+  const o=recFind(sid,recKey); if(!o.rec) return;
+  const q=(o.rec.detail||[])[di]; if(!q) return;
+  const text=String(q.userAns||'').trim();
+  if(!text){ alert('这道题当时没有文字作答，无法 AI 判分；可先手动输入分数。'); return; }
+  const cfg=getAI();
+  const btn=document.querySelector('[data-recai="'+recKey+'|'+di+'"]');
+  if(btn){ btn.disabled=true; btn.textContent='⏳ 判分中…'; }
+  const payload={endpoint:cfg.endpoint,apikey:cfg.apikey,model:cfg.model,
+    stem:qtext(q),ref:(q.ans||q.explain||''),kp:q.kp||'',per:Number(q.per)||0,image:'',text:text};
+  try{
+    const r=await fetch('/api/grade',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const data=await r.json();
+    if(!r.ok||data.error) throw new Error(data.error||('接口错误 '+r.status));
+    recSetScore(sid,recKey,di,data.score);
+  }catch(e){ alert('AI 判分失败：'+(e&&e.message||e)); recRecalc(sid); }
+}
+// 做题记录里「全部 AI 判分」：本套所有未评分且有文字作答的开放题
+async function recAutoAI(sid,recKey){
+  if(typeof aiReady==='function'&&!aiReady()){ alert('请先在右上角菜单 →「AI 阅卷设置」填写接口地址、API Key 和模型名。'); openAISettings(); return; }
+  const o=recFind(sid,recKey); if(!o.rec) return;
+  const todo=[];
+  (o.rec.detail||[]).forEach((q,di)=>{
+    const has=(q.selfScore!==undefined&&q.selfScore!==null&&q.selfScore!=='');
+    if(recIsOpen(q)&&!has&&String(q.userAns||'').trim()) todo.push(di);
+  });
+  if(!todo.length){ alert('没有可判分的题：本套开放题要么都已评分，要么当时没写文字答案。'); return; }
+  if(!confirm('将对 '+todo.length+' 道开放题逐题调用 AI 判分，可能需要一点时间，继续吗？')) return;
+  for(const di of todo){ try{ await recAiGrade(sid,recKey,di); }catch(e){} }
+}
+// 做题记录内单题自评控件
+function recSelfBox(sid,recKey,di,q){
+  const per=Number(q.per)||0, v=q.selfScore, graded=(v!==undefined&&v!==null&&v!=='');
+  const cur=graded?Number(v):0;
+  const machine=q.type==='blank'?('<span class="machine-mark '+(!q.machineWrong?'ok':'no')+'">机器判分 '+(!q.machineWrong?'✓ 正确':'✗ 错误')+'</span>'):'';
+  const pre='recSetScore(\''+sid+'\',\''+recKey+'\','+di+',';
+  return '<div class="selfscore '+(graded?'':'need')+'">'+machine+
+    '<span class="ss-label">'+(q.type==='blank'?'不认同？改判：':'对照答案自评：')+'</span>'+
+    '<button type="button" class="ss-step" onclick="'+pre+(cur-0.5)+')">−</button>'+
+    '<input type="number" min="0" max="'+per+'" step="0.5" inputmode="decimal" data-recself="'+di+'" value="'+(graded?v:'')+'" placeholder="0~'+per+'" onchange="'+pre+'this.value)">'+
+    '<button type="button" class="ss-step" onclick="'+pre+(cur+0.5)+')">＋</button>'+
+    '<span class="ss-full">/ '+per+'</span>'+
+    '<button type="button" class="ss-quick" onclick="'+pre+per+')">满分</button>'+
+    '<button type="button" class="ss-quick" onclick="'+pre+'0)">零分</button>'+
+    (recIsOpen(q)?'<button type="button" class="ss-quick" data-recai="'+recKey+'|'+di+'" onclick="recAiGrade(\''+sid+'\',\''+recKey+'\','+di+')">🤖 AI判分</button>':'')+
+    (graded?'<button type="button" class="ss-quick ghost" onclick="'+pre+'\'\')">'+(q.type==='blank'?'恢复机器':'清除')+'</button>':'')+
+    (graded?'':'<span class="needtip">⚠ 未评分，不计入总分</span>')+'</div>';
+}
 function reviewItemHTML(q){
   const ua=Array.isArray(q.userAns)?q.userAns.join(''):(q.userAns||'（空）');
   const label=!q.graded?'⏳ 未自评':(q.wrong?'❌ 错':'✅ 对');
   const cls=!q.graded?'un':(q.wrong?'bad':'ok');
   const isChoice=(q.type==='single'||q.type==='multiple');
   const opts=(q.options||[]).length?'<div class="ra-opt">选项：'+(q.options||[]).map(o=>esc(o.k)+'. '+esc(o.t)).join('　')+'</div>':'';
-  return '<div class="ra '+cls+'"><div class="ra-top"><span class="ra-i">'+(q._no||'')+'</span><span class="ra-st">'+label+'</span><span class="ra-kp">'+esc(q.kp||'综合')+'</span></div>'+
+  // q._rec = {sid,recKey} 由做题记录视图注入；成绩单回看没有，就不显示自评框
+  const sc=(q._rec&&recNeedScore(q))?recSelfBox(q._rec.sid,q._rec.recKey,q._di,q):'';
+  return '<div class="ra '+cls+'" id="ra-'+(q._rec?q._rec.recKey+'-':'')+(q._di||'')+'"><div class="ra-top"><span class="ra-i">'+(q._no||'')+'</span><span class="ra-st">'+label+'</span><span class="ra-kp">'+esc(q.kp||'综合')+'</span></div>'+
     '<div class="ra-stem">'+esc(qtext(q).slice(0,200))+'</div>'+opts+
     '<div class="ra-ans">我的作答：<b>'+esc(ua)+'</b>　正确答案：<b>'+ansDisplay(q)+'</b></div>'+
     (isChoice&&q.shuffled?'<div class="ra-note">🔀 本题选项已随机重排，解析中出现的字母为题库原始顺序，请以「正确答案」栏的字母+内容为准。</div>':'')+
     '<div class="ra-meta">📚 '+esc(q.src||'复习资料')+'</div>'+
+    sc+
     (q.explain?'<details class="ra-ex"><summary>看解析</summary><div>'+safeRich(q.explain)+'</div></details>':'')+'</div>';
 }
 function reviewFilter(prefix,filter){
   const wrap=document.getElementById('rev-'+prefix); if(!wrap) return;
-  const det=REVIEW_DATA[prefix]||[];
+  const st=REVIEW_DATA[prefix]||{d:[]};
   wrap.querySelectorAll('.rev-fb').forEach(b=>b.classList.toggle('on',b.dataset.f===filter));
-  const list=det.filter(q=>filter==='all'||(filter==='right'?(q.graded&&!q.wrong):(filter==='wrong'?(q.graded&&q.wrong):false)));
+  const list=st.d.filter(q=>filter==='all'||(filter==='right'?(q.graded&&!q.wrong):(filter==='wrong'?(q.graded&&q.wrong):false)));
   const box=wrap.querySelector('.ra-list');
   box.innerHTML=list.length?list.map(q=>reviewItemHTML(q)).join(''):'<div class="empty">这个分类下没有题目</div>';
 }
-function reviewBlockHTML(prefix,det){
-  const d=(det||[]).map((q,i)=>Object.assign({_no:i+1},q));
-  REVIEW_DATA[prefix]=d;
+function reviewBlockHTML(prefix,det,rec){
+  const d=(det||[]).map((q,i)=>Object.assign({_no:i+1,_di:i,_rec:rec||null},q));
+  REVIEW_DATA[prefix]={d:d};
   const nr=d.filter(q=>q.graded&&!q.wrong).length, nw=d.filter(q=>q.graded&&q.wrong).length;
+  const ungraded=d.filter(q=>recNeedScore(q)&&(q.selfScore===undefined||q.selfScore===null||q.selfScore==='')).length;
+  const aiBtn=(rec&&ungraded)?'<button type="button" class="btn btn-ghost" style="margin-left:8px" onclick="recAutoAI(\''+rec.sid+'\',\''+rec.recKey+'\')">🤖 本套未评分题 AI 判分</button>':'';
+  const tip=(rec&&ungraded)?'<div class="score-note" style="color:#b45309;margin:6px 0">⚠ 本套还有 '+ungraded+' 道开放题未评分（不计入总分）——展开题目即可自评'+aiBtn+'</div>':'';
   return '<div class="rev-wrap" id="rev-'+prefix+'"><div class="rev-filters">'+
     '<button type="button" class="rev-fb on" data-f="all" onclick="reviewFilter(\''+prefix+'\',\'all\')">全部 '+d.length+'</button>'+
     '<button type="button" class="rev-fb" data-f="right" onclick="reviewFilter(\''+prefix+'\',\'right\')">仅看对 '+nr+'</button>'+
     '<button type="button" class="rev-fb" data-f="wrong" onclick="reviewFilter(\''+prefix+'\',\'wrong\')">仅看错 '+nw+'</button>'+
-    '</div><div class="ra-list">'+d.map(q=>reviewItemHTML(q)).join('')+'</div></div>';
+    '</div>'+tip+'<div class="ra-list">'+d.map(q=>reviewItemHTML(q)).join('')+'</div></div>';
 }
 function shortName(sid){ return esc((SUBJ[sid]||{short:sid}).short); }
 function historyListHTML(list,prefixBase){
@@ -1963,7 +2069,7 @@ function historyListHTML(list,prefixBase){
     h+='<details class="rec"><summary><span class="badge '+r.sid+'">'+shortName(r.sid)+'</span> 第'+r.round+'套 · '+scoreTxt+scopeTag+' <span class="time">'+esc(r.time)+'</span><span class="rec-w">错 '+wrongs.length+' 题</span>'+
       '<button type="button" class="rec-del" title="删除这条记录" onclick="delRecEv(event,\''+r.sid+'\','+r._i+')">🗑</button></summary>'+
       '<div class="rec-body"><div class="rec-meta">主观/自动判分 '+r.obj+' 分 · '+det.length+' 题 · 错 '+wrongs.length+' 题'+(det.some(q=>!q.graded)?' · 有未自评题':'')+'</div>'+
-      reviewBlockHTML(prefixBase+'-'+i,det)+'</div></details>';
+      reviewBlockHTML(prefixBase+'-'+i,det,{sid:r.sid,recKey:delTombKey(r.sid,r)})+'</div></details>';
   });
   return h+'</div>';
 }
