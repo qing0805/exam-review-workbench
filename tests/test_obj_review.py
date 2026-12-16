@@ -46,7 +46,7 @@ with sync_playwright() as pw:
     chk('三科统一闯关（s1 也启用）', init['gateS1'] is True)
     chk('s2 主观题闯关池 > 0', init['subjList'] > 0, init['subjList'])
     chk('s2 客观题复考池 > 0', init['objList'] > 0, init['objList'])
-    chk('初始 s2 未解锁', init['s2']['unlocked'] is False)
+    chk('变式始终开放（初始即 unlocked）', init['s2']['unlocked'] is True)
 
     # 2. 未解锁时：客观题 + 主观题都零变式
     r = p.evaluate("""() => {
@@ -87,7 +87,7 @@ with sync_playwright() as pw:
       };
       const st=gateState('s2').unlocked; window.gateRec=orig; return st;
     }""")
-    chk('主观题差1道未满3遍 -> 不解锁', r2b is False)
+    chk('主观题差1道未满3遍 -> 仍开放变式', r2b is True)
     # 4. 解锁后：主观题出变式、客观题仍零变式（注入进度：主观满3遍+客观全对 -> 正确率100% -> 变式比例50%）
     r3 = p.evaluate("""() => {
       const orig=gateRec; window.gateRec=sid=>{
@@ -145,7 +145,7 @@ with sync_playwright() as pw:
     chk('分科页文案已更新', '客观题反复练原题' in st)
     p.evaluate("goExam('s2')"); p.wait_for_timeout(300)
     pt = p.locator('#paper-s2').inner_text()
-    chk('试卷页显示开放题解锁提示', '主观题原题闯关中' in pt or '开放题已解锁变式' in pt, pt[:120])
+    chk('试卷页显示变式已开放提示', '变式已开放' in pt, pt[:120])
 
     chk('无 JS 报错', len(errs) == 0, errs[:3])
     b.close()

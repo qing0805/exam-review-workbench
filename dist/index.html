@@ -1438,13 +1438,13 @@ function selfAdjust(st){
   return add;
 }
 
-/* ---------------- 原题复考 + 三遍闯关（Spark / 神经网络） ----------------
+/* ---------------- 原题复考 + 变式混合（Spark / 神经网络） ----------------
    规则（按题型区分）：
    · 客观题（单选/多选/判断/填空）：永远只在资料库原题上反复复考，不做任何变式；
      优先抽做得少、错过、薄弱知识点对应的原题。
-   · 主观题（简答/思考/综合/编程等开放题）：先把逐字原题每道做满 3 遍，
-     才解锁「换汤不换药」变式题；解锁后按客观题累计正确率决定变式比例。
-   注意：客观题「全对」不再是解锁条件；三遍闯关只统计主观题原题。 */
+   · 开放题（简答/思考/综合/编程）：「换汤不换药」变式题始终开放，不再要求原题做满 3 遍；
+     按客观题累计正确率决定变式比例——掌握越好，变式越多。
+   注意：客观题「全对」与「做满三遍」都不再是变式门槛，仅做进度展示。 */
 const OBJ_TYPES=['single','multiple','blank','judge'];
 const GATE_SUBJ=['s1','s2','s3','s4'];
 const GATE_NEED=3;
@@ -1582,7 +1582,7 @@ function gateList(sid){
         if(q.origin==='original'||q.origin==='written') { obj.push(u); }
         if(q.origin==='original') objWritten.push(u);
       } else {
-        // 主观题三遍闯关池：只算逐字原题
+        // 开放题原题池（遍数仅作进度展示）：只算逐字原题
         if(q.origin==='original'){ all.push(u); subj.push(u); }
       }
     });
@@ -1622,15 +1622,17 @@ function gateState(sid){
   const total=right+wrong;
   const acc=total?right/total:1;
   const hasSubj=L.subj.length>0;   // 是否有主观题（大数据科全是客观题）
-  // 解锁：有主观题时看主观题原题做满 3 遍；纯客观题科没有主观题，天然「已解锁」（客观题本就只做原题复考，无变式）
-  const unlocked=hasSubj?(done>=L.subj.length):true;
+  // 变式始终开放：取消「开放题原题做满 3 遍才解锁变式」的要求。
+  // 原题遍数仅作为学习进度展示，不再作为变式开关；客观题仍永远只做原题、不出变式。
+  const unlocked=true;
   return {all:L.subj.length,subj:L.subj.length,obj:L.obj.length,done:done,
-          right:right,wrong:wrong,acc:acc,unlocked:unlocked,sumN:sumN,hasSubj:hasSubj,
+          right:right,wrong:wrong,acc:acc,unlocked:unlocked,sumN:sumN,hasSubj:hasSubj,total:total,
           pct:hasSubj?Math.round(sumN/(L.subj.length*GATE_NEED)*100):100};
 }
 function gateVariantRatio(sid){
   const g=gateState(sid);
-  if(!g.unlocked) return 0;
+  // 变式始终开放，无「做满三遍」门槛；仅按客观题累计正确率决定比例（掌握越好变式越多）。
+  if(!g.total) return 0.15;      // 还没有客观题作答记录：少量变式，先熟悉原题
   if(g.acc>=0.95) return 0.5;   // 正确率很高 -> 一半变式
   if(g.acc>=0.88) return 0.35;
   if(g.acc>=0.75) return 0.20;
@@ -1669,14 +1671,13 @@ function gateCardHTML(sid){
       '<div class="gc-line">客观题原题 '+seen+' / '+g.obj+' 道已练过　·　累计答对 '+g.right+' 次 / 答错 '+g.wrong+' 次（正确率 '+Math.round(g.acc*100)+'%）</div>'+
       '<div class="gc-tip">只做资料原题，不出变式；选择/判断题选项顺序每次随机重排，答案字母也跟着变（题干不变）</div></div>';
   }
-  // 旧「三遍闯关」= 开放题（简答/思考/综合/编程）原题做满3遍后解锁变式；与新的「刷题范围门禁」区分开
-  const tip=g.unlocked
-    ? '🔓 开放题已解锁变式 · 按客观题累计正确率 '+Math.round(g.acc*100)+'% 混入 '+Math.round(gateVariantRatio(sid)*100)+'% 换汤不换药变式题'
-    : '🔒 开放题变式未解锁 · 还有 '+(g.all-g.done)+' 道开放题原题未满 3 遍';
-  return '<div class="gate-card"><div class="gc-top"><b>🔁 开放题变式解锁（原题3遍）· '+esc(nm)+'</b>'+
-    '<span>'+(g.unlocked?'已解锁':'未解锁')+'</span></div>'+
-    '<div class="gc-bar"><i style="width:'+g.pct+'%"></i></div>'+
-    '<div class="gc-line">开放题原题三遍进度 '+g.sumN+' / '+(g.all*GATE_NEED)+' 遍（已刷满 '+g.done+'/'+g.all+' 道）</div>'+
+  // 变式始终开放：原题遍数仅作学习进度展示，不再作为解锁门槛
+  const ratio=Math.round(gateVariantRatio(sid)*100);
+  const tip='🔀 开放题变式已开放 · 按客观题累计正确率 '+Math.round(g.acc*100)+'% 混入 '+ratio+'% 换汤不换药变式题（无需刷满遍数）';
+  return '<div class="gate-card"><div class="gc-top"><b>🔁 开放题变式 · '+esc(nm)+'</b>'+
+    '<span>已开放</span></div>'+
+    '<div class="gc-bar"><i style="width:'+ratio+'%"></i></div>'+
+    '<div class="gc-line">原题练习进度 '+g.sumN+' / '+(g.all*GATE_NEED)+' 遍（已刷满 '+g.done+'/'+g.all+' 道）· 仅供参考，不影响变式</div>'+
     '<div class="gc-tip">'+tip+'</div></div>';
 }
 /* 学习路线进度卡：先刷各门主观题（选择/判断），全部练满 2 遍且正确率≥80% 才解锁开放题 */
@@ -1775,7 +1776,7 @@ function newPaper(sid, opt){
       if(pool.length<sec.count){ const extra=shuffle(base); while(pool.length<sec.count) pool=pool.concat(extra); }
     }
     else if(gateOn&&gateLocked){
-      // 【主观题·闯关中】只出逐字原题，优先做满 3 遍进度落后的
+      // 【兼容旧分支·现已不走】变式始终开放，此「只出原题」分支保留仅为兼容
       const orig=pool.filter(q=>q.origin==='original');
       pool=shuffle(orig).sort((a,b)=>origRank(a)-origRank(b));
       if(pool.length<sec.count){ const extra=shuffle(orig); while(pool.length<sec.count) pool=pool.concat(extra); }
@@ -1789,7 +1790,7 @@ function newPaper(sid, opt){
       pool=shuffle(variants).concat(shuffle(others),filler);
     }
     else if(gateOn){
-      // 【主观题·已解锁】原题做满 3 遍后，按客观题正确率混入换汤不换药变式题
+      // 【开放题】变式始终开放，按客观题正确率混入换汤不换药变式题
       const base=pool.filter(isBase);
       const variants=pool.filter(isVar);
       const nVar=Math.round(sec.count*ratio);
@@ -2072,9 +2073,7 @@ function renderPaper(sid){
     tip=gOn
       ? (!gSt.hasSubj
           ? '🔁 客观题按题复考 · 累计正确率 '+Math.round(gSt.acc*100)+'% · 只做原题、不出变式'
-          : (gSt.unlocked
-            ? '🔓 开放题已解锁变式 · 客观题正确率 '+Math.round(gSt.acc*100)+'% → 混入 '+Math.round(gateVariantRatio(sid)*100)+'% 变式'
-            : '🔒 主观题原题闯关中 · 开放题已刷满 '+gSt.done+'/'+gSt.all+' 道（每道 3 遍）'))
+          : ('🔀 开放题变式已开放 · 客观题正确率 '+Math.round(gSt.acc*100)+'% → 混入 '+Math.round(gateVariantRatio(sid)*100)+'% 变式（无需刷满遍数）'))
       : (lv===1?'初试阶段：题库基础题，不含变式':'当前混入 '+Math.round(TIERS[lv].variantRatio*100)+'% 变式题（换汤不换药）');
   }
   // 整体刷时补一句选项乱序说明（只刷主观题的提示里已经写过，不重复）
@@ -2430,11 +2429,7 @@ function submitPaper(sid){
 }
 function changePaper(sid){ if(!confirm('换一批新题？当前作答清空。')) return; newPaper(sid,{mode:'level'}); renderPaper(sid); window.scrollTo({top:0,behavior:'smooth'}); }
 function gateGuard(sid){
-  if(gateEnabled(sid)&&!gateState(sid).unlocked){
-    const g=gateState(sid);
-    alert('开放题变式还没解锁。\n还需：'+(g.all-g.done)+' 道开放题原题做满 3 遍。\n（选择/判断只在原题上反复复考，本来就不出变式。）');
-    return true;
-  }
+  // 变式已始终开放，不再因「原题未满三遍」拦截组卷。
   return false;
 }
 /* 刷题范围门禁：只有「开放题」需要主观题练满 2 遍且正确率达标才允许切过去 */
@@ -3657,7 +3652,7 @@ function openHelp(){
       '<b>📌 题目来源</b><br>Spark / 神经网络约八成题目逐字取自你资料库的试卷与习题；大数据采集学科的题是按《期末复习提纲》知识点和考前自查清单编写的（原资料本身是提纲，没有现成选择题）。全部考点均来自你的资料，未引入资料外内容。<br><br>'+
       '<b>🚀 通刷客观题 + 错题巩固（建议先做）</b><br>做题页顶部「通刷客观题」：把这一科的<b>所有选择题 + 判断题</b>按原题逐道过一遍，一屏一题，选完立刻判分、显示正确答案和解析。「全部通刷 / 错题巩固」两个子标签可切换：<b>错题巩固</b>自动把通刷里做错的题单独拿出来再练，<b>连续答对 2 次才攻克移出，中途答错次数归零</b>，直到全部连对 2 次。进度按科单独保存、刷新不丢，可「跳到未攻克 / 再做一次 / 重置」。这是<b>引导模式，不强制</b>：不影响套卷成绩、每日任务和卷号，随时能切回套卷考。首页每科也有「🔁 巩固错题」快捷入口。<br><br>'+
       '<b>🎯 刷题范围（每科单独选，三科通用）</b><br>做题页顶部四档：<b>通刷客观题</b>／<b>整体刷</b>（整卷）／<b>只刷主观题</b>（选择+判断，机器判分）／<b>只刷开放题</b>（填空/简答/思考/综合/编程）。首页每科还有「🎯 通刷客观题 / ✍️ 刷主观题 / 📖 刷开放题 / 🎲 整体刷」快捷入口，点了直接进。<br><b>学习路线</b>：先刷各科主观题（这里指选择/判断题，机器判分），<b>同一道题至少做 2 遍（累计作答 2 次）且累计正确率 ≥80%</b>，才解锁「只刷开放题」；没达标时按钮带 🔒，点它会告诉你还差几道、正确率差多少。删掉做题记录后进度自动回退、重新锁定。<b>单刷某一范围时卷面满分按该部分累加（可能不足 100），等级和最高分改按「得分率」算</b>，不会被低分卷拉低等级。<br><br>'+
-      '<b>🔀 选项乱序 + 开放题变式</b><br>选择/判断题永远只做资料库原题，但<b>选项顺序每次随机重排，正确答案字母也跟着变</b>（题干和知识点不变），防止死记字母位置。<b>开放题</b>另有一套「原题做满 3 遍才解锁换汤不换药变式」的机制：解锁后按客观题累计正确率决定变式比例（正确率越高，变式越多）。<br><br>'+
+      '<b>🔀 选项乱序 + 开放题变式</b><br>选择/判断题永远只做资料库原题，但<b>选项顺序每次随机重排，正确答案字母也跟着变</b>（题干和知识点不变），防止死记字母位置。<b>开放题</b>的「换汤不换药」变式题始终开放、无需刷满遍数，按客观题累计正确率决定变式比例（正确率越高，变式越多）；原题练习遍数仅作参考。<br><br>'+
       '<b>⑥ 六大拓展功能</b><br>'+
       '<b>🚀 每日冲刺计划</b>：菜单进入，按各科考试剩余天数自动分摊出今日任务清单（通刷 / 巩固 / 主观题 / 套卷），点一下勾选完成，进度实时；顶部列出所有考试倒计时。<br>'+
       '<b>⏱️ 模拟考场</b>：选科目 + 时长（30/60/90 分钟）进入全真计时，交卷前答案解析保持锁定，到点自动交卷；考后出成绩单（各题型得分、用时、正确率、错题清单）。<br>'+
@@ -5766,7 +5761,7 @@ function openBackup(){
   const box=document.getElementById('cfg-modal'); if(!box) return;
   box.innerHTML='<div class="modal-mask" onclick="if(event.target===this)closeCfg()"><div class="modal wide"><h3>☁️ 双设备同步 · 进度云备份</h3>'+
     '<div style="font-size:13px;line-height:1.8;max-height:68vh;overflow:auto">'+
-    '<b>✅ 电脑 / 手机 / 平板自动同步</b><br>登录<b>同一个账号</b>，就自动共用同一份云端进度（跨设备只需登录，不必复制恢复码）。做题记录、错题本、熟练度、每日任务、背单词、番茄钟、主观题三遍闯关进度、自定义科目资料，以及<b>做到一半还没交卷的作答</b>都会同步：答题后 8 秒内上传、交卷立刻传、切到后台也传；另一台设备<b>每 12 秒自动检查一次</b>，不用切页面就能看到。<br>'+
+    '<b>✅ 电脑 / 手机 / 平板自动同步</b><br>登录<b>同一个账号</b>，就自动共用同一份云端进度（跨设备只需登录，不必复制恢复码）。做题记录、错题本、熟练度、每日任务、背单词、番茄钟、主观题原题练习进度、自定义科目资料，以及<b>做到一半还没交卷的作答</b>都会同步：答题后 8 秒内上传、交卷立刻传、切到后台也传；另一台设备<b>每 12 秒自动检查一次</b>，不用切页面就能看到。<br>'+
     '<div style="background:#f5f3ff;border-radius:8px;padding:8px 10px;margin:8px 0;font-size:12px;line-height:1.7">'+syncStatusHtml()+'</div>'+
     '<button class="btn btn-primary" style="font-size:12px;padding:6px 12px" onclick="pullSync(true);var b=this;b.textContent=\'🔄 正在检查…\';setTimeout(function(){b.textContent=\'🔄 立即同步\';},1200)">🔄 立即同步</button><br><br>'+
     '<b>🔗 备用：同进度链接</b><br>若某台设备之前用的是别的恢复码，把下面链接发到「文件传输助手」并打开，即可切回同一份进度。'+

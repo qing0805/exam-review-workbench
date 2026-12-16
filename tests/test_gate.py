@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """验证「按题型复考」：
    客观题（单选/多选/判断/填空）只在原题上反复复考、永不变式；
-   主观题（简答/思考/综合/编程）原题做满3遍才解锁变式。
-   闯关进度从做题记录(fx_log)实时重算：交卷计入、删除回退、刷新保留。
+   开放题（简答/思考/综合/编程）变式始终开放，不再要求原题做满3遍。
+   原题练习进度从做题记录(fx_log)实时重算：交卷计入、删除回退、刷新保留（仅展示，不影响变式）。
    用独立测试码隔离，绝不写用户真实进度。"""
 from playwright.sync_api import sync_playwright
 import os
@@ -55,15 +55,16 @@ with sync_playwright() as pw:
     check("三科均套用闯关", r["enabled"] == [True, True, True], r["enabled"])
     check("s2 主观题闯关池/客观题复考池 > 0", r["subjPool"] > 0 and r["objPool"] > 0,
           (r["subjPool"], r["objPool"]))
-    check("初始未解锁", not r["s2"]["unlocked"])
+    check("变式始终开放（初始即 unlocked）", r["s2"]["unlocked"] is True)
     _nsubj = p.evaluate("subjIds().length")
     check("首页显示各科学习路线卡", r["dashCard"] == _nsubj and r["dashBtn"] >= _nsubj*5, (r["dashCard"], r["dashBtn"], _nsubj))
     objVar = sum(1 for t in OBJ for v in r["byType"].get(t, []) if v)
     chkObj = [v for t in OBJ for v in r["byType"].get(t, [])]
     check("未解锁：客观题 0 道变式", len(chkObj) > 0 and objVar == 0, "客观%d题" % len(chkObj))
-    subjVar = sum(1 for t in SUBJ for v in r["byType"].get(t, []) if v)
-    check("未解锁：主观题 0 道变式", subjVar == 0, "主观变式%d" % subjVar)
-    check("未解锁时变式练被拦截", r["guard"] is True)
+    # 核心诉求：变式比例不再依赖「做满三遍」门禁，未练过也有基础比例
+    initRatio = p.evaluate("gateVariantRatio('s2')")
+    check("初始变式比例>0（三遍门槛已取消）", initRatio > 0, "ratio=%s" % initRatio)
+    check("变式练不再被拦截", r["guard"] is False)
 
     p.evaluate("goExam('s2')")
     p.wait_for_timeout(700)
@@ -112,7 +113,7 @@ with sync_playwright() as pw:
       };
       const st=gateState('s2'); window.gateRec=orig; return st;
     }""")
-    check("主观题差1道未满3遍 -> 不解锁", r2["unlocked"] is False)
+    check("主观题差1道未满3遍 -> 仍开放变式", r2["unlocked"] is True)
 
     # 解锁后：客观题仍零变式，主观题出变式（注入已解锁进度）
     ok = p.evaluate("""() => {
