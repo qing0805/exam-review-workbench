@@ -523,6 +523,30 @@ textarea#ns-text{width:100%;border:1px solid var(--line);border-radius:9px;paddi
 /* 今日套数手动调整步进 */
 .set-adj{display:inline-flex;gap:6px;margin-left:8px}
 .set-adj .btn-mini{margin-top:0;padding:3px 10px;font-size:13px;line-height:1.2}
+/* 自定义每日任务清单 */
+.todo-add{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:11px 12px;box-shadow:var(--shadow);margin-bottom:8px}
+.todo-add input[type=text]{width:100%;border:1px solid var(--line);border-radius:9px;padding:9px 10px;font-size:13px;margin:0 0 8px}
+.todo-add-row{display:flex;gap:8px;align-items:center}
+.todo-add-row select{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:12px;background:#fff;color:var(--ink)}
+.todo-add-row .btn-mini{white-space:nowrap;font-size:12px;padding:7px 12px}
+.todo-carry{margin:0 0 8px}
+.todo-empty{background:#f8fafc;border:1px dashed var(--line);border-radius:12px;padding:14px;font-size:12px;color:var(--sub);line-height:1.7}
+.todo-list{display:flex;flex-direction:column;gap:7px}
+.todo-item{display:flex;align-items:flex-start;gap:9px;background:var(--card);border:1px solid var(--line);border-radius:11px;padding:10px 11px;box-shadow:var(--shadow)}
+.todo-item.done{background:#f0fdf4;border-color:#bbf7d0}
+.todo-chk{display:flex;align-items:center;padding-top:1px}
+.todo-chk input{width:17px;height:17px;accent-color:var(--app);cursor:pointer;margin:0}
+.todo-main{flex:1;min-width:0;font-size:13px;line-height:1.55;color:var(--ink);word-break:break-word}
+.todo-item.done .todo-txt{color:#15803d;text-decoration:line-through;text-decoration-color:#86efac}
+.todo-idx{color:var(--sub);font-size:12px;margin-right:3px}
+.todo-tag{display:inline-block;margin-left:6px;font-size:10px;font-weight:700;color:var(--app);background:#eef2ff;border-radius:8px;padding:1px 7px;vertical-align:1px}
+.todo-del{border:none;background:#fef2f2;color:#dc2626;border-radius:8px;width:24px;height:24px;font-size:12px;cursor:pointer;flex:0 0 auto}
+.todo-clear{margin-top:9px}
+.todo-practice{font-size:12px;color:var(--sub);line-height:1.8}
+.tp-row{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px dashed var(--line)}
+.tp-row:last-child{border-bottom:none}
+.tp-row b{color:var(--ink)}
+.tp-none{font-size:12px;color:var(--sub);line-height:1.7}
 
 /* 弹窗 */
 .modal-mask{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:60;display:flex;align-items:center;justify-content:center;padding:20px}

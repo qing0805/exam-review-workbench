@@ -451,6 +451,30 @@ textarea#ns-text{width:100%;border:1px solid var(--line);border-radius:9px;paddi
 /* 今日套数手动调整步进 */
 .set-adj{display:inline-flex;gap:6px;margin-left:8px}
 .set-adj .btn-mini{margin-top:0;padding:3px 10px;font-size:13px;line-height:1.2}
+/* 自定义每日任务清单 */
+.todo-add{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:11px 12px;box-shadow:var(--shadow);margin-bottom:8px}
+.todo-add input[type=text]{width:100%;border:1px solid var(--line);border-radius:9px;padding:9px 10px;font-size:13px;margin:0 0 8px}
+.todo-add-row{display:flex;gap:8px;align-items:center}
+.todo-add-row select{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:12px;background:#fff;color:var(--ink)}
+.todo-add-row .btn-mini{white-space:nowrap;font-size:12px;padding:7px 12px}
+.todo-carry{margin:0 0 8px}
+.todo-empty{background:#f8fafc;border:1px dashed var(--line);border-radius:12px;padding:14px;font-size:12px;color:var(--sub);line-height:1.7}
+.todo-list{display:flex;flex-direction:column;gap:7px}
+.todo-item{display:flex;align-items:flex-start;gap:9px;background:var(--card);border:1px solid var(--line);border-radius:11px;padding:10px 11px;box-shadow:var(--shadow)}
+.todo-item.done{background:#f0fdf4;border-color:#bbf7d0}
+.todo-chk{display:flex;align-items:center;padding-top:1px}
+.todo-chk input{width:17px;height:17px;accent-color:var(--app);cursor:pointer;margin:0}
+.todo-main{flex:1;min-width:0;font-size:13px;line-height:1.55;color:var(--ink);word-break:break-word}
+.todo-item.done .todo-txt{color:#15803d;text-decoration:line-through;text-decoration-color:#86efac}
+.todo-idx{color:var(--sub);font-size:12px;margin-right:3px}
+.todo-tag{display:inline-block;margin-left:6px;font-size:10px;font-weight:700;color:var(--app);background:#eef2ff;border-radius:8px;padding:1px 7px;vertical-align:1px}
+.todo-del{border:none;background:#fef2f2;color:#dc2626;border-radius:8px;width:24px;height:24px;font-size:12px;cursor:pointer;flex:0 0 auto}
+.todo-clear{margin-top:9px}
+.todo-practice{font-size:12px;color:var(--sub);line-height:1.8}
+.tp-row{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px dashed var(--line)}
+.tp-row:last-child{border-bottom:none}
+.tp-row b{color:var(--ink)}
+.tp-none{font-size:12px;color:var(--sub);line-height:1.7}
 
 /* 弹窗 */
 .modal-mask{position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:60;display:flex;align-items:center;justify-content:center;padding:20px}
@@ -3336,13 +3360,13 @@ function renderDashboard(){
   const box=document.getElementById('dash-box'); if(!box) return;
   refreshLevels(); const p=getProfile();
   const log=effLogAll(); const totalSessions=subjIds().reduce((a,s)=>a+(log[s]||[]).length,0);
-  const sum=dailySumToday(); const near=nearestExam();
+  const tl=todoOfDay(todayStr()); const tdone=tl.filter(x=>x&&x.done).length; const near=nearestExam();
   let right=0,tot=0;
   subjIds().forEach(sid=>(log[sid]||[]).forEach(r=>((r&&r.detail)||[]).forEach(q=>{ if(q.graded){ tot++; if(!q.wrong) right++; } })));
   const acc=tot?Math.round(right/tot*100):0;
   let h='<div class="dash-cards">';
   h+='<div class="dash-card tone-exam"><div class="dc-ic">🎯</div><div class="dc-label">最近考试</div><div class="dc-num">'+(near?(near.days<0?'已过':near.days):'—')+(near&&near.days>=0?'<small> 天</small>':'')+'</div><div class="dc-sub">'+(near?esc(near.name):'点菜单设置考试')+'</div></div>';
-  h+='<div class="dash-card tone-task"><div class="dc-ic">✅</div><div class="dc-label">今日任务</div><div class="dc-num">'+(sum.setsMode?sum.doneSets:sum.done)+'<small> / '+(sum.setsMode?sum.goalSets:sum.goal)+'</small></div><div class="dc-sub">'+(sum.setsMode?'套 · 按每日套数计':'题 · 各科合计')+'</div></div>';
+  h+='<div class="dash-card tone-task"><div class="dc-ic">✅</div><div class="dc-label">今日任务</div><div class="dc-num">'+tdone+'<small> / '+tl.length+'</small></div><div class="dc-sub">'+(tl.length?'项 · 我自己的每日任务':'还没添加任务')+'</div></div>';
   h+='<div class="dash-card tone-paper"><div class="dc-ic">📝</div><div class="dc-label">累计做题</div><div class="dc-num">'+totalSessions+'<small> 套</small></div><div class="dc-sub">共 '+tot+' 题</div></div>';
   h+='<div class="dash-card tone-acc"><div class="dc-ic">🎯</div><div class="dc-label">总正确率</div><div class="dc-num">'+acc+'<small>%</small></div><div class="dc-sub">基于已评价题目</div></div>';
   h+='</div>';
@@ -3375,31 +3399,87 @@ function renderDashboard(){
   h+='<div class="sync-strip" onclick="openBackup()">☁️ 双设备同步 · 码 <b>'+esc(syncUid())+'</b><span>管理 →</span></div>';
   box.innerHTML=h;
 }
+/* ---------------- 自定义每日任务（自己添加任务内容，和考试安排分开） ---------------- */
+const LS_TODO='fx_daily_todo';
+function todoAll(){ const o=jget(LS_TODO,{}); return (o&&typeof o==='object'&&!Array.isArray(o))?o:{}; }
+function todoOfDay(d){ const a=todoAll()[d||todayStr()]; return Array.isArray(a)?a:[]; }
+function todoSave(d,arr){ const o=todoAll(); if(arr&&arr.length) o[d]=arr; else delete o[d]; jset(LS_TODO,o); }
+function todoAdd(text,sid){
+  const t=String(text==null?'':text).replace(/\s+/g,' ').trim().slice(0,200);
+  if(!t) return false;
+  const d=todayStr(), arr=todoOfDay(d);
+  arr.push({id:'t'+Date.now()+Math.floor(Math.random()*900+100),text:t,done:false,sid:sid||'',ts:Date.now()});
+  todoSave(d,arr); return true;
+}
+function todoAddFromInput(){
+  const inp=document.getElementById('todo-input'), sel=document.getElementById('todo-sid');
+  if(!inp) return;
+  if(!String(inp.value||'').trim()){ inp.focus(); return; }
+  todoAdd(inp.value, sel?sel.value:''); inp.value='';
+  renderToday(); renderDashboard();
+}
+function todoToggle(id){
+  const d=todayStr(), arr=todoOfDay(d), it=arr.find(x=>x&&x.id===id);
+  if(!it) return;
+  it.done=!it.done; it.doneAt=it.done?Date.now():0;
+  todoSave(d,arr); renderToday(); renderDashboard();
+}
+function todoDel(id){ const d=todayStr(); todoSave(d,todoOfDay(d).filter(x=>x&&x.id!==id)); renderToday(); renderDashboard(); }
+function todoClearDone(){ const d=todayStr(); todoSave(d,todoOfDay(d).filter(x=>x&&!x.done)); renderToday(); renderDashboard(); }
+function prevDateStr(){ const dt=new Date(); dt.setDate(dt.getDate()-1); return ymd(dt); }
+function todoCarryPrev(){
+  const cur=todayStr(), arr=todoOfDay(cur), prev=todoOfDay(prevDateStr()).filter(x=>x&&!x.done);
+  let added=0;
+  prev.forEach(x=>{
+    if(arr.some(y=>y&&y.text===x.text&&!y.done)) return;
+    arr.push({id:'t'+Date.now()+Math.floor(Math.random()*900+100)+added,text:x.text,done:false,sid:x.sid||'',ts:Date.now()}); added++;
+  });
+  if(added) todoSave(cur,arr);
+  renderToday(); renderDashboard();
+}
 function renderToday(){
   const box=document.getElementById('today-box'); if(!box) return;
-  const sum=dailySumToday();
-  const doneN=sum.setsMode?sum.doneSets:sum.done, goalN=sum.setsMode?sum.goalSets:sum.goal;
-  const pct=Math.min(100,Math.round(doneN/(goalN||1)*100));
+  const oldInp=document.getElementById('todo-input'), draft=oldInp?oldInp.value:'';
+  const oldSel=document.getElementById('todo-sid'), draftSid=oldSel?oldSel.value:'';
+  const d=todayStr(), list=todoOfDay(d), doneN=list.filter(x=>x&&x.done).length, tot=list.length;
+  const pct=tot?Math.round(doneN/tot*100):0;
   const near=nearestExam();
-  let advice= near ? ('最近考试「'+near.name+'」还有 '+(near.days<0?'已过':near.days)+' 天：'+((near.days<=3?'冲刺错题变式题':(near.days<=7?'主攻薄弱知识点':'按等级稳步推进')))+'，每科都要练。') : '为每科设置考试日期后，系统会按各自剩余天数安排每日题量；每天每科都要练。';
-  let h='<div class="today-goal"><div><div class="tg-num">'+doneN+' <span>/ '+goalN+' '+(sum.setsMode?'套':'题')+'</span></div><div class="tg-label">今日总目标 · '+todayStr()+'</div></div>'+
-    '<div class="tg-bar"><i style="width:'+pct+'%"></i></div><div class="tg-pct">'+pct+'%</div></div>';
-  h+='<div class="today-advice">💡 '+esc(advice)+'</div>';
-  h+='<div class="sec-title">各科今日任务</div>';
+  let adv=near?('离最近考试「'+esc(near.name)+'」还有 '+(near.days<0?'已过':near.days+' 天')+'。考试安排只用于考试倒计时，不会改动下面的每日任务。'):'考试安排只用于设置考试时间和倒计时；每日任务内容由你自己添加。';
+  let h='<div class="today-goal"><div><div class="tg-num">'+doneN+' <span>/ '+tot+' 项</span></div><div class="tg-label">今日任务 · '+d+'</div></div>'+
+    '<div class="tg-bar"><i style="width:'+pct+'%"></i></div><div class="tg-pct">'+(tot?pct+'%':'—')+'</div></div>';
+  h+='<div class="today-advice">💡 '+adv+'</div>';
+  h+='<div class="sec-title">添加我自己的任务</div>';
+  h+='<div class="todo-add"><input id="todo-input" type="text" maxlength="200" placeholder="如：背 50 个单词 / 复习错题本第 3 章 / 看一节网课…" value="'+esc(draft)+'" onkeydown="if(event.key===\'Enter\'){todoAddFromInput();}">'+
+    '<div class="todo-add-row"><select id="todo-sid"><option value="">通用任务</option>'+
+    subjIds().map(sid=>'<option value="'+esc(sid)+'"'+(draftSid===sid?' selected':'')+'>'+esc(SUBJ[sid].short||SUBJ[sid].name)+'</option>').join('')+
+    '</select><button class="btn btn-primary btn-mini" onclick="todoAddFromInput()">＋ 添加任务</button></div></div>';
+  const pend=todoOfDay(prevDateStr()).filter(x=>x&&!x.done);
+  if(pend.length) h+='<div class="todo-carry"><button class="btn btn-ghost btn-mini" onclick="todoCarryPrev()">↩ 把昨天未完成的 '+pend.length+' 项搬过来</button></div>';
+  h+='<div class="sec-title">我今日的任务清单</div>';
+  if(!list.length){
+    h+='<div class="todo-empty">还没有添加任务。在上面输入框写下你今天要做的事，点「＋ 添加任务」即可，内容完全由你决定。</div>';
+  }else{
+    h+='<div class="todo-list">'+list.map((it,idx)=>{
+      const s=(it.sid&&SUBJ[it.sid])?esc(SUBJ[it.sid].short||SUBJ[it.sid].name):'';
+      return '<div class="todo-item'+(it.done?' done':'')+'"><label class="todo-chk"><input type="checkbox" '+(it.done?'checked':'')+' onchange="todoToggle(\''+esc(it.id)+'\')"></label>'+
+        '<div class="todo-main"><span class="todo-idx">'+(idx+1)+'.</span><span class="todo-txt">'+esc(it.text)+'</span>'+(s?'<span class="todo-tag">'+s+'</span>':'')+'</div>'+
+        '<button class="todo-del" title="删除" onclick="todoDel(\''+esc(it.id)+'\')">✕</button></div>';
+    }).join('')+'</div>';
+    if(doneN) h+='<div class="todo-clear"><button class="btn btn-ghost btn-mini" onclick="todoClearDone()">🧹 清除已完成</button></div>';
+  }
+  h+='<div class="sec-title">今日做题记录（仅供参考，不计入上面的任务）</div><div class="day-subj"><div class="todo-practice">';
+  let anyP=false;
   subjIds().forEach(sid=>{
-    const dt=dailyOf(sid), ex=getExamCfg(sid), d=daysLeft(sid);
-    const sm=setsModeOf(sid), inSets=sm!=='off';
-    const doneV=inSets?(dt.sets||0):dt.done, goalV=inSets?setsGoalOf(sid):dt.goal, unit=inSets?'套':'题';
-    const pp=Math.min(100,Math.round(doneV/(goalV||1)*100));
-    let ctrl='';
-    if(sm==='manual') ctrl=' <span class="set-adj"><button class="btn btn-mini" onclick="adjSetsGoal(\''+sid+'\',-1)" title="今日目标减一套">−</button><button class="btn btn-mini" onclick="adjSetsGoal(\''+sid+'\',1)" title="今日目标加一套">＋</button></span>';
-    else if(sm==='fixed') ctrl=' <span style="font-size:11px;color:var(--sub)">🔒固定</span>';
-    h+='<div class="day-subj"><div class="ds-top"><b>'+esc(SUBJ[sid].short)+'</b><span class="ds-meta">'+(ex.examDate?('距考 '+(d<0?'已过':d+'天')):'未设考试')+' · '+doneV+'/'+goalV+' '+unit+(sm==='manual'?' · 可调':'')+'</span>'+ctrl+'</div>'+
-      '<div class="tg-bar"><i style="width:'+pp+'%"></i></div>'+
-      '<button class="btn btn-mini" onclick="goExam(\''+sid+'\')">去练习 →</button></div>';
+    const dt=dailyOf(sid), n=dt.done||0, sets=dt.sets||0;
+    if(!n&&!sets) return; anyP=true;
+    h+='<div class="tp-row"><b>'+esc(SUBJ[sid].short||SUBJ[sid].name)+'</b><span>做了 '+(sets||0)+' 套 · '+n+' 题</span></div>';
   });
-  h+='<div class="today-actions" style="margin-top:14px"><button class="btn btn-ghost" onclick="openExamCfg()">⚙ 设置考试 / 每日任务</button><button class="btn btn-ghost" onclick="showView(\'mgr\')">＋ 科目管理</button></div>';
+  if(!anyP) h+='<div class="tp-none">今天还没有做题记录，去练习后这里会自动统计。</div>';
+  h+='</div></div>';
+  h+='<div class="today-actions" style="margin-top:14px"><button class="btn btn-ghost" onclick="openExamCfg()">⚙ 设置考试时间</button><button class="btn btn-ghost" onclick="showView(\'mgr\')">＋ 科目管理</button></div>';
   box.innerHTML=h;
+  const ni=document.getElementById('todo-input'); if(ni&&draft) ni.value=draft;
+  if(draftSid){ const ns=document.getElementById('todo-sid'); if(ns) ns.value=draftSid; }
 }
 function renderProgress(){
   const box=document.getElementById('progress-box'); if(!box) return;
@@ -3807,22 +3887,13 @@ function openExamCfg(){
   const box=document.getElementById('cfg-modal');
   let rows='';
   subjIds().forEach(sid=>{ const c=getExamCfg(sid);
-    const sm=c.setsMode||((c.dailySets||0)>0?'fixed':'off');
-    const goalVal=(c.goalAuto===false&&c.dailyGoal>0)?c.dailyGoal:'';
-    const setsVal=c.dailySets>0?c.dailySets:2;
-    rows+='<div class="exam-row"><div class="er-name">'+esc(SUBJ[sid].short)+'</div>'+
+    rows+='<div class="exam-row"><div class="er-name">'+esc(SUBJ[sid].short||SUBJ[sid].name)+'</div>'+
       '<div class="er-fields"><input type="text" id="ex-name-'+sid+'" placeholder="考试名称" value="'+esc(c.name||'')+'">'+
-      '<input type="date" id="ex-date-'+sid+'" value="'+esc(c.examDate||'')+'">'+
-      '<select id="ex-smode-'+sid+'" onchange="var v=this.value,g=document.getElementById(\'ex-goal-'+sid+'\'),e=document.getElementById(\'ex-sets-'+sid+'\');g.style.display=(v===\'off\')?\'\':\'none\';e.style.display=(v===\'off\')?\'none\':\'\';">'+
-        '<option value="off"'+(sm==='off'?' selected':'')+'>按题数</option>'+
-        '<option value="manual"'+(sm==='manual'?' selected':'')+'>套数·手动调整</option>'+
-        '<option value="fixed"'+(sm==='fixed'?' selected':'')+'>套数·固定</option></select>'+
-      '<input type="number" min="1" max="500" inputmode="numeric" id="ex-goal-'+sid+'" placeholder="题数·自动" title="每日题数：留空按倒计时自动推荐，填数字则固定" value="'+goalVal+'" style="display:'+(sm==='off'?'':'none')+'">'+
-      '<input type="number" min="1" max="20" inputmode="numeric" id="ex-sets-'+sid+'" placeholder="每天几套" title="每天练几套：手动模式可在今日页随时＋/−调整；固定模式锁定为该数" value="'+setsVal+'" style="display:'+(sm==='off'?'none':'')+'"></div></div>';
+      '<input type="date" id="ex-date-'+sid+'" value="'+esc(c.examDate||'')+'"></div></div>';
   });
   box.innerHTML='<div class="modal-mask" onclick="if(event.target===this)closeCfg()"><div class="modal"><h3>🎯 各科考试安排</h3>'+
-    '<div class="modal-hint">每科考试时间不同，分别设置。<b>每日任务方式</b>可选：<b>按题数</b>=每天做多少题（留空按倒计时自动推荐，填数字固定）；<b>套数·手动调整</b>=每天练几套卷，今日页可随时＋/−调整当天目标；<b>套数·固定</b>=每天固定练这么多套，不可调。</div>'+
-    rows+'<div class="modal-btns"><button class="btn btn-ghost" onclick="closeCfg()">取消</button><button class="btn btn-primary" onclick="saveExamCfgAll()">保存</button></div></div></div>';
+    '<div class="modal-hint">这里<b>仅用于设置每科的考试时间</b>（显示考试倒计时、最近考试提醒），不会决定或覆盖每日任务。每日任务请到「每日任务」页自己添加内容和勾选完成。</div>'+
+    rows+'<div class="modal-btns"><button class="btn btn-ghost" onclick="closeCfg()">取消</button><button class="btn btn-primary" onclick="saveExamCfgAll()">保存考试时间</button></div></div></div>';
   box.style.display='block';
 }
 function closeCfg(){ document.getElementById('cfg-modal').style.display='none'; }
@@ -3830,20 +3901,11 @@ function saveExamCfgAll(){
   subjIds().forEach(sid=>{
     const name=(document.getElementById('ex-name-'+sid)||{}).value||'';
     const date=(document.getElementById('ex-date-'+sid)||{}).value||'';
-    const gv=((document.getElementById('ex-goal-'+sid)||{}).value||'').trim();
-    const n=parseInt(gv,10);
-    const manual=(/^\d+$/.test(gv) && n>=1 && n<=500);
-    const sv=((document.getElementById('ex-sets-'+sid)||{}).value||'').trim();
-    const sn=parseInt(sv,10);
-    const smEl=document.getElementById('ex-smode-'+sid);
-    const sm=smEl?smEl.value:'off';
     const old=getExamCfg(sid);
-    let sets=(/^\d+$/.test(sv) && sn>=1 && sn<=20)?sn:0;
-    if(sm==='off') sets=0; else if(!sets) sets=(old.dailySets||2);
-    saveExamCfg(sid,{name:name.trim()||(SUBJ[sid].short+'期末考'),examDate:date,
-      dailyGoal:manual?n:(old.dailyGoal||20), goalAuto:!manual, dailySets:sets, setsMode:sm});
+    // 只更新考试名称与时间；旧的每日目标/套数字段原样保留，不再参与每日任务
+    saveExamCfg(sid,Object.assign({},old,{name:String(name||'').trim()||(SUBJ[sid].short+'期末考'),examDate:date||''}));
   });
-  resetDailyGoal(); closeCfg(); renderAllPanels();
+  closeCfg(); renderAllPanels();
 }
 // 保留旧 openCfg 兼容
 function openCfg(){ openExamCfg(); }

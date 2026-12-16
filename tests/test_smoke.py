@@ -61,7 +61,7 @@ with sync_playwright() as pw:
         .filter(f => typeof window[f] !== 'function')""")
     ck("核心函数齐全", len(fns) == 0, fns)
     pg.evaluate("openExamCfg()")
-    ck("每日任务方式可选", pg.locator("#ex-smode-s1 option").count() == 3)
+    ck("考试安排仅设置考试时间", pg.locator("#ex-date-s1").count() == 1 and pg.locator("#ex-smode-s1").count() == 0)
     pg.evaluate("closeCfg()")
 
     print("== 交卷与删除联动 ==")

@@ -61,35 +61,20 @@ with sync_playwright() as p:
     n2=pg.evaluate("(()=>{const l=JSON.parse(localStorage.getItem('fx_log')||'{}');let n=0;Object.keys(l).forEach(k=>n+=(l[k]||[]).length);return n;})()")
     ck("拉取后记录数不变",n2==n1,f"{n1}->{n2}")
 
-    print("== 每日套数模式 ==")
-    pg.evaluate("saveExamCfg('s1',{name:'大数据期末考',examDate:'2026-12-23',dailyGoal:20,goalAuto:true,dailySets:2});saveExamCfg('s2',{name:'Spark期末考',examDate:'2026-12-27',dailyGoal:20,goalAuto:true,dailySets:0});saveExamCfg('s3',{name:'神经网络期末考',examDate:'2027-01-06',dailyGoal:20,goalAuto:true,dailySets:1})")
-    pg.evaluate("renderAllPanels()")
-    s=pg.evaluate("dailySumToday()")
-    ck("setsMode开启(两科设套数)",s['setsMode']==True,str(s))
-    ck("goalSets=3(2+1)",s['goalSets']==3,str(s))
-    # 交一套卷 → s1 今日 sets +1
+    print("== 今日练习记录（参考） ==")
     pg.evaluate("showView('subjects');switchSubject('s1');switchTab('s1','s1-exam')")
     pg.evaluate("""()=>{const st=state['s1'];st.sections.forEach(function(sec,si){sec.questions.forEach(function(q,qi){st.ans[si+'_'+qi]=q.ans;st.correct[si+'_'+qi]=true;});});}""")
-    # 云同步会带回当天已累计的套数，用增量断言
-    sets_before=pg.evaluate("(()=>{const d=JSON.parse(localStorage.getItem('fx_daily')||'{}');const t=new Date();const key=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');return (d[key]&&d[key]['s1']||{}).sets;})()") or 0
+    def sets_today():
+        return pg.evaluate("(()=>{const d=JSON.parse(localStorage.getItem('fx_daily')||'{}');const t=new Date();const key=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');return (d[key]&&d[key]['s1']||{}).sets||0;})()")
+    sets_before=sets_today()
     pg.evaluate("submitPaper('s1')"); pg.wait_for_timeout(500)
-    s2=pg.evaluate("dailySumToday()")
-    ck("交卷后doneSets+1",s2['doneSets']==s['doneSets']+1,f"{s}->{s2}")
-    today=pg.evaluate("(()=>{const d=JSON.parse(localStorage.getItem('fx_daily')||'{}');const t=new Date();const key=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');return (d[key]&&d[key]['s1']||{}).sets;})()")
-    ck("s1今日sets+1",today==sets_before+1,f"{sets_before}->{today}")
-    # 首页今日任务卡显示套
-    dashTxt=pg.evaluate("document.body.innerHTML.includes('套 · 按每日套数计')")
-    ck("首页卡片按套显示",dashTxt==True)
-    # 每日任务页各科显示套
+    sets_after=sets_today()
+    ck("交卷后今日套数+1",sets_after==sets_before+1,f"{sets_before}->{sets_after}")
     pg.evaluate("showView('today')"); pg.wait_for_timeout(300)
-    t1=pg.locator('#today-box .day-subj').nth(0).inner_text()
-    ck("s1行显示套",'/2 套' in t1,t1)
-    t3=pg.locator('#today-box .day-subj').nth(2).inner_text()
-    ck("s3行显示套",'/1 套' in t3,t3)
-    # 弹窗回显套数
+    txt=pg.inner_text('#today-box')
+    ck("今日页练习记录显示做了套数",('做了 '+str(sets_after)+' 套') in txt,txt[:200])
     pg.evaluate("openExamCfg()"); pg.wait_for_timeout(200)
-    sv=pg.evaluate("document.getElementById('ex-sets-s1').value")
-    ck("弹窗套数回显2",sv=='2',str(sv))
+    ck("考试安排弹窗不再有题数/套数设置",pg.locator('#ex-goal-s1').count()==0 and pg.locator('#ex-sets-s1').count()==0)
 
     print("== 无报错 ==")
     ck("无JS错误",len(errs)==0,";".join(errs[:2]))
