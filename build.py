@@ -409,6 +409,9 @@ pre code{background:none;color:inherit;padding:0}
 .machine-mark{font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px}
 .machine-mark.ok{background:#dcfce7;color:#166534}
 .machine-mark.no{background:#fee2e2;color:#991b1b}
+.ai-grade-mark{font-size:11px;font-weight:800;padding:2px 9px;border-radius:999px;cursor:help}
+.ai-grade-mark.ok{background:#ccfbf1;color:#0f766e}
+.ai-grade-mark.low{background:#fef3c7;color:#b45309;border:1px dashed #f59e0b}
 .q.flash{animation:qflash 1.4s ease}
 @keyframes qflash{0%,100%{background:transparent}20%,60%{background:#fff7d6}}
 .needtip{font-size:10px;color:#b91c1c;font-weight:700}

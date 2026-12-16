@@ -137,10 +137,13 @@ def build_messages(payload):
             "要求：\n"
             "1) 只根据学生实际写出的内容评分，写错、空着、看不清的部分不给分；\n"
             "2) 按要点给分，合理即可给分，不要因为表述不同而全盘否定；\n"
-            "3) 务必返回严格的 JSON，不要有任何多余文字。\n"
+            "3) 务必返回严格的 JSON，不要有任何多余文字；\n"
+            "4) confidence 表示你对本次评分的把握程度（0到1）：答案清晰、要点明确时给 0.85 以上；"
+            "照片看不清、答案模糊或只能部分判断时给 0.7 以下，方便系统留给人工复核。\n"
             "JSON 格式：\n"
             '{"score": <0到' + str(per) + '的数字>, "recognized": "<你识别到的答案文字>", '
-            '"comment": "<简短点评：哪些要点答对、哪些缺失或错误>", "full": <满分' + str(per) + '>}'
+            '"comment": "<简短点评：哪些要点答对、哪些缺失或错误>", "full": <满分' + str(per) + '>, '
+            '"confidence": <0到1的把握程度>}'
         )
     else:
         sys = (
@@ -149,10 +152,12 @@ def build_messages(payload):
             "要求：\n"
             "1) 只在学生实际写出内容的基础上给分，没答到的要点不给分；\n"
             "2) 按要点给分，意思对即可，不要因为表述不同而全盘否定；\n"
-            "3) 务必返回严格的 JSON，不要有任何多余文字。\n"
+            "3) 务必返回严格的 JSON，不要有任何多余文字；\n"
+            "4) confidence 表示你对本次评分的把握程度（0到1）：答案清晰、要点明确时给 0.85 以上；"
+            "答案模糊或只能部分判断时给 0.7 以下，方便系统留给人工复核。\n"
             "JSON 格式：\n"
             '{"score": <0到' + str(per) + '的数字>, "comment": "<简短点评：哪些要点答对、哪些缺失或错误>", '
-            '"full": <满分' + str(per) + '>}'
+            '"full": <满分' + str(per) + '>, "confidence": <0到1的把握程度>}'
         )
     user_text = (
         "【题目】\n" + stem + "\n\n"
@@ -227,10 +232,15 @@ def api_grade():
             score = max(0, min(per, float(score)))
         except Exception:
             score = 0
+        try:
+            confidence = max(0.0, min(1.0, float(obj.get('confidence', 1))))
+        except Exception:
+            confidence = 1.0
         return jsonify({
             'ok': True,
             'score': score,
             'full': per,
+            'confidence': confidence,
             'recognized': str(obj.get('recognized', '')),
             'comment': str(obj.get('comment', '')),
             'raw': content[:1000],

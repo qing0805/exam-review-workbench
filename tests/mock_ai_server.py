@@ -41,8 +41,21 @@ class H(BaseHTTPRequestHandler):
             self._send({"error": "bad json"}, 400)
             return
         self.server.last_payload = payload
-        # 支持 /api/gen_variant 与直连：统一返回 chat/completions 结构
-        content = "```json\n" + json.dumps(FIXTURE, ensure_ascii=False) + "\n```"
+        msgs = payload.get("messages") or []
+        sys = str(msgs[0].get("content", "")) if msgs else ""
+        user = str(msgs[1].get("content", "")) if len(msgs) > 1 else ""
+        if "出题老师" in sys:
+            # 出题请求
+            content = "```json\n" + json.dumps(FIXTURE, ensure_ascii=False) + "\n```"
+        elif "阅卷老师" in sys:
+            # 判分请求：题干/文本含「模糊」返回低置信度，否则高置信度
+            conf = 0.5 if ("模糊" in user or "看不清" in user) else 0.95
+            grade = {"score": 8, "full": 10, "confidence": conf,
+                     "comment": "要点基本齐全" if conf >= 0.75 else "答案模糊，建议人工复核"}
+            content = "```json\n" + json.dumps(grade, ensure_ascii=False) + "\n```"
+        else:
+            # 出题请求
+            content = "```json\n" + json.dumps(FIXTURE, ensure_ascii=False) + "\n```"
         self._send({
             "choices": [{"message": {"role": "assistant", "content": content}}]
         })

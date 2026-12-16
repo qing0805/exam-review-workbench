@@ -337,6 +337,9 @@ pre code{background:none;color:inherit;padding:0}
 .machine-mark{font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px}
 .machine-mark.ok{background:#dcfce7;color:#166534}
 .machine-mark.no{background:#fee2e2;color:#991b1b}
+.ai-grade-mark{font-size:11px;font-weight:800;padding:2px 9px;border-radius:999px;cursor:help}
+.ai-grade-mark.ok{background:#ccfbf1;color:#0f766e}
+.ai-grade-mark.low{background:#fef3c7;color:#b45309;border:1px dashed #f59e0b}
 .q.flash{animation:qflash 1.4s ease}
 @keyframes qflash{0%,100%{background:transparent}20%,60%{background:#fff7d6}}
 .needtip{font-size:10px;color:#b91c1c;font-weight:700}
@@ -1924,7 +1927,18 @@ function selfScoreBox(sid,key,per,st,isBlank,correct){
   const v=st.selfScore[key]; const graded=(v!==undefined&&v!==null&&v!=='');
   const cur=graded?Number(v):0;
   const machine=isBlank?('<span class="machine-mark '+(correct?'ok':'no')+'">机器判分 '+(correct?'✓ 正确':'✗ 错误')+'</span>'):'';
-  return '<div class="selfscore '+(graded?'':'need')+'">'+machine+
+  // AI 判分标注：已自动采用显示把握度；低置信度留人工时显示建议分，提示人工确认
+  const g=(st.aiGrade||{})[key];
+  let aiMark='';
+  if(g&&!g.error&&g.score!==undefined){
+    const pct=Math.round((g.confidence===undefined?1:g.confidence)*100);
+    if(g.confidence>=AUTO_GRADE_CONF){
+      aiMark='<span class="ai-grade-mark ok" title="'+esc(g.comment||'')+'">🤖 AI 已判 '+g.score+' 分 · 把握 '+pct+'%</span>';
+    }else{
+      aiMark='<span class="ai-grade-mark low" title="'+esc(g.comment||'')+'">🤖 AI 建议 '+g.score+' 分（把握 '+pct+'%，不太确定，请人工确认）</span>';
+    }
+  }
+  return '<div class="selfscore '+(graded?'':'need')+'">'+machine+aiMark+
     '<span class="ss-label">'+(isBlank?'不认同？手动改判：':'对照答案自评：')+'</span>'+
     '<button type="button" class="ss-step" onclick="stepSelfScore(\''+sid+'\',\''+key+'\','+per+',-0.5)">−</button>'+
     '<input type="number" min="0" max="'+per+'" step="0.5" inputmode="decimal" data-sid="'+sid+'" data-self="'+key+'" value="'+(graded?v:'')+'" placeholder="0~'+per+'">'+
@@ -2128,8 +2142,16 @@ function renderPaper(sid){
     '<button class="btn btn-ghost" onclick="redoPaper(\''+sid+'\')">↺ 重做</button></div></div>';
   if(st.submitted){
     const ung=ungradedCount(st);
-    if(ung>0){
-      h+='<div class="self-banner"><span>📝 已交卷，还有 <b>'+ung+'</b> 道开放题待自评（对照答案给分后才计入总分和错题）</span>'+
+    const ag=st.autoGradeSummary;
+    if(ag){
+      // 交卷自动判分后的结果条：已自动计分 + 低置信度留人工 + 失败数
+      h+='<div class="self-banner" style="border-color:#0f766e"><span>🤖 交卷已自动 AI 判分：<b>'+ag.applied+'</b> 道已计分'+
+        (ag.defer?' · <b style="color:#b45309">'+ag.defer+' 道把握不足，留给人工确认</b>':'')+
+        (ag.failed?' · '+ag.failed+' 道判分失败':'')+'</span>'+
+        '<span class="sb-btns"><button type="button" class="btn btn-primary" onclick="jumpUngraded(\''+sid+'\')">去复核 →</button></span></div>';
+    }else if(ung>0){
+      const keyTip=aiReady()?'':'<span style="color:#64748b;font-size:12px">💡 想交卷后自动判分？在右上角菜单 →「AI 阅卷设置」添加你自己的接口和 Key</span>';
+      h+='<div class="self-banner"><span>📝 已交卷，还有 <b>'+ung+'</b> 道开放题待自评（对照答案给分后才计入总分和错题）'+keyTip+'</span>'+
         '<span class="sb-btns"><button type="button" class="btn btn-primary" onclick="jumpUngraded(\''+sid+'\')">去自评 →</button>'+
         '<button type="button" class="btn btn-ghost" onclick="autoSelfByAI(\''+sid+'\')">🤖 全部 AI 判分</button></span></div>';
     }
@@ -2466,6 +2488,8 @@ function submitPaper(sid){
   renderPaper(sid); renderAllPanels(); window.scrollTo({top:0,behavior:'smooth'});
   try{ checkAchievements(); }catch(e){}
   try{ pushSync(true); }catch(e){}   // 交卷立刻上传，电脑/手机另一台马上能看到
+  // 配了 AI Key 的用户：交卷后自动逐题判分（高置信度直接计分，低的留人工）。不阻塞交卷主流程。
+  if(aiReady()&&ungradedCount(st)>0) setTimeout(()=>{ autoGradeOnSubmit(sid); },0);
 }
 function changePaper(sid){ if(!confirm('换一批新题？当前作答清空。')) return; newPaper(sid,{mode:'level'}); renderPaper(sid); window.scrollTo({top:0,behavior:'smooth'}); }
 function gateGuard(sid){
@@ -2602,36 +2626,78 @@ function handlePhotoPick(sid,key,input){
   }).catch(e=>alert('图片处理失败：'+e.message));
 }
 // 调用后端判分
+/* 纯判分请求：不带任何 UI 副作用，返回 {score,full,confidence,comment,recognized} 或抛错。
+   手动判分与交卷自动判分共用。opts.auto=true 标记为自动触发（置信度低时交由人工）。 */
+async function callGrade(sid,key,opts){
+  const st=state[sid]; if(!st) return null;
+  const m=key.match(/^(\d+)_(\d+)$/); if(!m) return null;
+  const sec=st.sections[+m[1]], q=sec.questions[+m[2]];
+  const photo=(st.photos||{})[key]||'';
+  const text=String((st.ans||{})[key]||'').trim();
+  const cfg=getAI();
+  const payload={
+    endpoint:cfg.endpoint, apikey:cfg.apikey, model:cfg.model,
+    stem:qtext(q), ref:(q.ans||q.explain||''), kp:q.kp||'', per:sec.per,
+    image:photo, text
+  };
+  const r=await fetch('/api/grade',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  const data=await r.json();
+  if(!r.ok||data.error) throw new Error(data.error||('接口错误 '+r.status));
+  let conf=Number(data.confidence); if(!isFinite(conf)) conf=1; conf=Math.max(0,Math.min(1,conf));
+  return {score:data.score,full:data.full,confidence:conf,comment:data.comment||'',recognized:data.recognized||'',auto:!!(opts&&opts.auto)};
+}
+const AUTO_GRADE_CONF=0.75;   // 交卷自动判分：置信度≥此值自动采用，低于则留给人工
 async function aiGrade(sid,key){
   const st=state[sid]; if(!st) return;
   if(!aiReady()){ alert('请先在右上角菜单 →「AI 阅卷设置」填写接口地址、API Key 和模型名（支持通义/豆包/OpenAI 等兼容接口）。'); openAISettings(); return; }
   const photo=(st.photos||{})[key];
   const text=String((st.ans||{})[key]||'').trim();
   if(!photo&&!text){ alert('请先在作答框写下答案，或拍照上传后再让 AI 判分'); return; }
-  const m=key.match(/^(\d+)_(\d+)$/); if(!m) return;
-  const sec=st.sections[+m[1]], q=sec.questions[+m[2]];
   if(!st.aiGrade) st.aiGrade={};
   st.aiGrade[key]={error:''}; jset(LS.cur(sid),st);
   const btn=document.querySelector('#q-'+sid+'-'+key+' .btn-ai');
   if(btn){ btn.disabled=true; btn.textContent='⏳ 判分中…'; }
-  const cfg=getAI();
-  const payload={
-    endpoint:cfg.endpoint, apikey:cfg.apikey, model:cfg.model,
-    stem:qtext(q), ref:(q.ans||q.explain||''), kp:q.kp||'', per:sec.per,
-    image:photo||'', text:text
-  };
   try{
-    const r=await fetch('/api/grade',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-    const data=await r.json();
-    if(!r.ok||data.error) throw new Error(data.error||('接口错误 '+r.status));
-    st.aiGrade[key]={score:data.score,full:data.full,comment:data.comment,recognized:data.recognized};
-    // 若已交卷，直接同步到 selfScore 并刷新统计
-    if(st.submitted){ st.selfScore[key]=data.score; logRecord(sid,st,true); syncWrong(sid,st); updateMasteryFromState(sid,st); renderAllPanels(); try{ pushSync(true); }catch(e){} }
+    const g=await callGrade(sid,key);
+    st.aiGrade[key]={score:g.score,full:g.full,confidence:g.confidence,comment:g.comment,recognized:g.recognized};
+    // 手动点判分：无论置信度如何都采用（用户主动要求判这一题）
+    if(st.submitted){ st.selfScore[key]=g.score; logRecord(sid,st,true); syncWrong(sid,st); updateMasteryFromState(sid,st); renderAllPanels(); try{ pushSync(true); }catch(e){} }
     jset(LS.cur(sid),st);
     renderPaper(sid);
   }catch(e){
     st.aiGrade[key]={error:e.message}; jset(LS.cur(sid),st); renderPaper(sid);
   }
+}
+/* 交卷自动判分：对已作答、未评分的开放题逐题调用 AI。
+   置信度≥阈值自动填入 selfScore；低于阈值只存建议分，留空给人工判。全部完成后统一提交统计。 */
+async function autoGradeOnSubmit(sid){
+  const st=state[sid]; if(!st||!st.submitted||!aiReady()) return;
+  const todo=[];
+  st.sections.forEach((sec,si)=>sec.questions.forEach((q,qi)=>{
+    const key=si+'_'+qi;
+    if(!q.subjective) return;
+    const v=st.selfScore[key];
+    if(v!==undefined&&v!==null&&v!=='') return;   // 已有分数（人工或之前 AI），不覆盖
+    if(String((st.ans||{})[key]||'').trim()||(st.photos||{})[key]) todo.push(key);
+  }));
+  if(!todo.length) return;
+  if(!st.aiGrade) st.aiGrade={};
+  const keep=uiKeepState();
+  let applied=0, defer=0, failed=0;
+  for(const key of todo){
+    try{
+      const g=await callGrade(sid,key,{auto:true});
+      st.aiGrade[key]={score:g.score,full:g.full,confidence:g.confidence,comment:g.comment,recognized:g.recognized,auto:true};
+      if(g.confidence>=AUTO_GRADE_CONF){ st.selfScore[key]=g.score; applied++; }
+      else defer++;   // 低置信度：不填分，卷面提示人工复核
+    }catch(e){ st.aiGrade[key]={error:e.message,auto:true}; failed++; }
+    jset(LS.cur(sid),st);
+  }
+  commitSelfScore(sid,keep);
+  st.autoGradeSummary={applied,defer,failed};
+  jset(LS.cur(sid),st);
+  renderPaper(sid);
+  try{ pushSync(true); }catch(e){}
 }
 
 /* ---------------- 文档上传 -> 文本 ---------------- */
@@ -6555,7 +6621,8 @@ Object.assign(window, {state, getProfile, saveProfile, calcLevel, histPct, isVal
   pruneWrongOnce, wrongCount, wrongItemsOf, wrongLogStats, rebuildWrongBook, rebuildHistoryFromLog,
   effLogOf, effLogAll, compactLog, recalcTodaySets, syncDerivedOnce, delTombKey, addTombstones, stripTombstoned,
   deductStudyTime, settleDayTime, backfillStudyMin, pruneOrphanTime, pomoLog, savePomoLog,
-  wrongDrill, drillKps, drillOne, aiVariantDrill, drillFallback, aiGenSections});
+  wrongDrill, drillKps, drillOne, aiVariantDrill, drillFallback, aiGenSections,
+  aiGrade, callGrade, autoGradeOnSubmit, AUTO_GRADE_CONF, submitPaper});
 
 </script>
 <script>
