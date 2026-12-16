@@ -3219,7 +3219,7 @@ function reviewItemHTML(q){
     (isChoice&&q.shuffled?'<div class="ra-note">🔀 本题选项已随机重排，解析中出现的字母为题库原始顺序，请以「正确答案」栏的字母+内容为准。</div>':'')+
     '<div class="ra-meta">📚 '+esc(q.src||'复习资料')+'</div>'+
     sc+
-    (q.explain?'<details class="ra-ex" data-keep="ex-'+(q._rec?esc(String(q._rec.recKey))+'-':'')+(q._di||'')+'"><summary>看解析</summary><div>'+safeRich(q.explain)+'</div></details>':'')+'</div>';
+    (q.explain?'<details class="ra-ex" data-keep="ex-'+(q._rec?esc(String(q._rec.recKey))+'-':'')+(q._di||'')+'"><summary>看解析</summary><div class="orig-explain">'+safeRich(q.explain)+'</div></details>':'')+'</div>';
 }
 function reviewFilter(prefix,filter){
   const wrap=document.getElementById('rev-'+prefix); if(!wrap) return;
@@ -3353,7 +3353,8 @@ function wrongMemo(it){
   return '';
 }
 function safeRich(s){
-  return String(s==null?'':s).replace(/<(?!\/?(?:b|strong|i|em|br|p|ul|ol|li|code|span)\b)[^>]*>/gi,'');
+  // 保留 pre：题库解析里的代码块是 <pre><code>，过滤掉 pre 会让代码挤成内联紫字
+  return String(s==null?'':s).replace(/<(?!\/?(?:b|strong|i|em|br|p|ul|ol|li|code|span|pre)\b)[^>]*>/gi,'');
 }
 const WRONG_UI={sid:null,scope:'todo',hidden:{},groups:[]};
 function wrongSetSid(sid){ WRONG_UI.sid=sid; WRONG_UI.hidden={}; renderWrongPanel(); }
