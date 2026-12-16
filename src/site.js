@@ -987,7 +987,7 @@ function renderPaper(sid){
     '<div class="paper-tip">'+tip+'</div></div>'+
     '<div class="paper-btns"><button class="btn btn-primary" onclick="submitPaper(\''+sid+'\')" '+(st.submitted?'disabled':'')+'>✅ 交卷出分</button>'+
     '<button class="btn btn-change" onclick="changePaper(\''+sid+'\')">🔄 换一批</button>'+
-    '<button class="btn btn-drill" onclick="wrongDrill(\''+sid+'\')">🎯 错题变式练</button>'+
+    (scope==='open'?'<button class="btn btn-drill" onclick="wrongDrill(\''+sid+'\')">🎯 错题变式练</button>':'')+
     '<button class="btn btn-ghost" onclick="redoPaper(\''+sid+'\')">↺ 重做</button></div></div>';
   if(st.submitted){
     const ung=ungradedCount(st);
