@@ -772,7 +772,7 @@ function metaTags(q){
   if(q.shuffled&&(q.type==='single'||q.type==='multiple')) h+='<span class="chip shuf">🔀 选项已重排</span>';
   return h?'<div class="chips">'+h+'</div>':'';
 }
-function ansBox(sec,q,key,st){
+function ansBox(sec,q,key,st,sid){
   if(!st.submitted) return '<div class="locked">🔒 交卷后可查看答案与解析</div>';
   const ev=evalQ(sec,q,key,st);
   let mark='';
@@ -781,7 +781,7 @@ function ansBox(sec,q,key,st){
   else mark=ev.wrong?'<span class="wrong">✗ 错误</span>':'<span class="right">✓ 正确</span>';
   const ansText=q.subjective?'':'<b style="color:var(--c1)">正确答案：'+ansDisplay(q)+'</b><br>';
   const body='<div class="ansmeta">考点：<b>'+esc(q.kp||'综合')+'</b>'+(q.src?' · 出处：'+esc(q.src):'')+'</div>'+ansText+(q.explain||'（见答案要点）');
-  return '<details class="ans"><summary>查看答案与解析'+mark+'</summary><div class="body">'+body+'</div></details>';
+  return '<details class="ans" data-keep="ans-'+(sid||'x')+'-'+key+'"><summary>查看答案与解析'+mark+'</summary><div class="body">'+body+'</div></details>';
 }
 function selfScoreBox(sid,key,per,st,isBlank,correct){
   if(!st.submitted) return '';
@@ -802,16 +802,18 @@ function selfScoreBox(sid,key,per,st,isBlank,correct){
 // 自评上下 0.5 分
 function stepSelfScore(sid,key,per,delta){
   const st=state[sid]; if(!st) return;
+  const keep=uiKeepState();
   const cur=st.selfScore[key];
   let v=(cur===undefined||cur===null||cur==='')?0:Number(cur);
   v=Math.max(0,Math.min(per,Math.round((v+delta)*2)/2));
   st.selfScore[key]=(v===''?undefined:v);
-  jset(LS.cur(sid),st); renderPaper(sid); commitSelfScore(sid);
+  jset(LS.cur(sid),st); renderPaper(sid); commitSelfScore(sid,keep);
 }
 function clearSelfScore(sid,key){
   const st=state[sid]; if(!st) return;
+  const keep=uiKeepState();
   delete st.selfScore[key];
-  jset(LS.cur(sid),st); renderPaper(sid); commitSelfScore(sid);
+  jset(LS.cur(sid),st); renderPaper(sid); commitSelfScore(sid,keep);
 }
 // 自评/改判后按「当前判定」重算本卷的错题与熟练度（幂等，不会因为多按几次 +/- 而重复累计）
 function resyncWrongForPaper(sid,st){
@@ -832,12 +834,29 @@ function resyncWrongForPaper(sid,st){
   w[sid]={kps:Array.from(new Set(Object.values(map).map(x=>x.kp).filter(Boolean))),items:Object.values(map)};
   jset(LS.wrong,w);
 }
-function commitSelfScore(sid){
+/* 自评/改判会触发整页重绘。重绘前记下「滚动位置 + 展开项 + 回看筛选」，
+   重绘后原样恢复，避免刚打的分还没确认就被顶回页面顶部、详情也被收起。 */
+function uiKeepState(){
+  let y=0; try{ y=window.pageYOffset||document.documentElement.scrollTop||document.body.scrollTop||0; }catch(e){}
+  const open=[]; document.querySelectorAll('details[data-keep][open]').forEach(d=>open.push(d.getAttribute('data-keep')));
+  const filt=[]; document.querySelectorAll('.rev-wrap').forEach(w=>{ const b=w.querySelector('.rev-fb.on'); if(b) filt.push([w.id,b.dataset.f]); });
+  return {y:y,open:open,filt:filt};
+}
+function uiRestoreState(st){
+  if(!st) return;
+  // 先恢复筛选（会重建题目列表），再恢复展开项，最后恢复滚动
+  (st.filt||[]).forEach(p=>{ if(p[1]&&p[1]!=='all'&&p[0]){ try{ reviewFilter(p[0].replace(/^rev-/,''),p[1]); }catch(e){} } });
+  const want=st.open||[];
+  document.querySelectorAll('details[data-keep]').forEach(d=>{ if(want.indexOf(d.getAttribute('data-keep'))>=0) d.open=true; });
+  try{ window.scrollTo({top:st.y,behavior:'instant'}); }catch(e){ try{ window.scrollTo(0,st.y); }catch(e2){} }
+}
+function commitSelfScore(sid,keep){
   const st=state[sid]; if(!st||!st.submitted) return;
+  if(keep===undefined) keep=uiKeepState();
   logRecord(sid,st,true);
   resyncWrongForPaper(sid,st);
   if(typeof recomputeMastery==='function') recomputeMastery(sid); else updateMasteryFromState(sid,st);
-  renderAllPanels(); try{ pushSync(true); }catch(e){}
+  renderAllPanels(); uiRestoreState(keep); try{ pushSync(true); }catch(e){}
 }
 function renderQ(sid,sec,q,si,qi,st){
   const key=si+'_'+qi;
@@ -846,7 +865,7 @@ function renderQ(sid,sec,q,si,qi,st){
   // 主观题自评 + 填空题改判：交卷后放在作答区上方，手机端一眼就能看到
   if(st.submitted&&(q.subjective||sec.type==='blank')) h+=selfScoreBox(sid,key,sec.per,st,sec.type==='blank',st.correct[key]===true);
   h+=answerControl(sid,key,sec.type,q,st);
-  h+=ansBox(sec,q,key,st);
+  h+=ansBox(sec,q,key,st,sid);
   return h+'</div>';
 }
 function doneCount(st){ let d=0,t=0; st.sections.forEach((sec,si)=>sec.questions.forEach((q,qi)=>{ t++; const v=st.ans[si+'_'+qi]; if(v!==undefined&&v!==''&&!(Array.isArray(v)&&v.length===0)) d++; })); return {d,t}; }
@@ -1360,7 +1379,7 @@ function drillKps(sid,kpsStr){ if(gateGuard(sid)) return; const kps=kpsStr.split
 function redoPaper(sid){ if(!confirm('重做本卷？题干不变，单选/多选的选项顺序和答案字母会重新打乱，作答清空。')) return; const st=state[sid];
   st.sections.forEach(sec=>{ if(sec.type==='single'||sec.type==='multiple') sec.questions=sec.questions.map(q=>shuffleChoices(q,sec.type)); });
   st.ans={};st.selfScore={};st.correct={};st.submitted=false;st.objScore=null;st.photos={};st.aiGrade={}; jset(LS.cur(sid),st); renderPaper(sid); window.scrollTo({top:0,behavior:'smooth'}); }
-function quickScore(sid,key,per,full){ const st=state[sid]; if(!st) return; st.selfScore[key]=full?per:0; const inp=document.querySelector('input[data-self="'+key+'"][data-sid="'+sid+'"]'); if(inp) inp.value=st.selfScore[key]; jset(LS.cur(sid),st); updateScoreboard(sid); renderPaper(sid); commitSelfScore(sid); }
+function quickScore(sid,key,per,full){ const st=state[sid]; if(!st) return; const keep=uiKeepState(); st.selfScore[key]=full?per:0; const inp=document.querySelector('input[data-self="'+key+'"][data-sid="'+sid+'"]'); if(inp) inp.value=st.selfScore[key]; jset(LS.cur(sid),st); updateScoreboard(sid); renderPaper(sid); commitSelfScore(sid,keep); }
 
 /* ---------------- 拍照判分（AI 视觉） ---------------- */
 // 压缩图片，最长边限制 1280，JPEG 0.82，避免 data URI 过大
@@ -2002,7 +2021,9 @@ function recSetScore(sid,recKey,di,value){
   });
   o.rec.total=Math.max(0,Math.round(((Number(o.rec.obj)||0)+add)*2)/2);
   jset(LS.log,o.log);
+  const keep=uiKeepState();
   recRecalc(sid);
+  uiRestoreState(keep);
 }
 function isOpenDetail(q){ return q&&OPEN_TYPES.indexOf(q.type)>=0&&q.type!=='blank'; }
 // 做题记录改分后统一重算：档案等级/最高分、错题本、熟练度，再同步
@@ -2077,7 +2098,7 @@ function reviewItemHTML(q){
     (isChoice&&q.shuffled?'<div class="ra-note">🔀 本题选项已随机重排，解析中出现的字母为题库原始顺序，请以「正确答案」栏的字母+内容为准。</div>':'')+
     '<div class="ra-meta">📚 '+esc(q.src||'复习资料')+'</div>'+
     sc+
-    (q.explain?'<details class="ra-ex"><summary>看解析</summary><div>'+safeRich(q.explain)+'</div></details>':'')+'</div>';
+    (q.explain?'<details class="ra-ex" data-keep="ex-'+(q._rec?esc(String(q._rec.recKey))+'-':'')+(q._di||'')+'"><summary>看解析</summary><div>'+safeRich(q.explain)+'</div></details>':'')+'</div>';
 }
 function reviewFilter(prefix,filter){
   const wrap=document.getElementById('rev-'+prefix); if(!wrap) return;
@@ -2108,10 +2129,11 @@ function historyListHTML(list,prefixBase){
     const full=Number(r.full)||100;
     const scopeTag=r.scope&&r.scope!=='all'?' <span class="rec-scope">'+(r.scope==='subj'?'主观题':'开放题')+'</span>':'';
     const scoreTxt=full===100?('<b class="sc">'+r.total+'</b> 分'):('<b class="sc">'+r.total+'</b>/'+full+' 分');
-    h+='<details class="rec"><summary><span class="badge '+r.sid+'">'+shortName(r.sid)+'</span> 第'+r.round+'套 · '+scoreTxt+scopeTag+' <span class="time">'+esc(r.time)+'</span><span class="rec-w">错 '+wrongs.length+' 题</span>'+
+    const recKey=delTombKey(r.sid,r);
+    h+='<details class="rec" data-keep="rec-'+esc(recKey)+'"><summary><span class="badge '+r.sid+'">'+shortName(r.sid)+'</span> 第'+r.round+'套 · '+scoreTxt+scopeTag+' <span class="time">'+esc(r.time)+'</span><span class="rec-w">错 '+wrongs.length+' 题</span>'+
       '<button type="button" class="rec-del" title="删除这条记录" onclick="delRecEv(event,\''+r.sid+'\','+r._i+')">🗑</button></summary>'+
       '<div class="rec-body"><div class="rec-meta">主观/自动判分 '+r.obj+' 分 · '+det.length+' 题 · 错 '+wrongs.length+' 题'+(det.some(q=>!q.graded)?' · 有未自评题':'')+'</div>'+
-      reviewBlockHTML(prefixBase+'-'+i,det,{sid:r.sid,recKey:delTombKey(r.sid,r)})+'</div></details>';
+      reviewBlockHTML(prefixBase+'-'+i,det,{sid:r.sid,recKey:recKey})+'</div></details>';
   });
   return h+'</div>';
 }
