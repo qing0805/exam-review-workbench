@@ -293,13 +293,18 @@ def build_variant_messages(payload):
         "这些题用于考前练习，答案与评分要点必须准确、自洽。\n"
         "要求：\n"
         "1) 每道题都要给出【题干】【参考答案/评分要点】【简要解析】【知识点】；\n"
-        "2) 编程/程序分析题的参考答案要给出可运行或逻辑正确的代码与预期输出；\n"
-        "3) 题目难度贴近原题样例；不要出现超出该知识点的偏题怪题；\n"
-        "4) 参考答案和解析保持简洁准确，不要冗长展开，确保所有题都能完整输出；\n"
-        "5) 务必返回严格的 JSON，不要有任何多余文字、不要用 markdown 代码块包裹。\n"
+        "2) 编程/程序分析题、程序改错题的参考答案要给出可运行或逻辑正确的代码与预期输出；"
+        "程序改错题要写明错在哪几处、为什么错以及改正后的完整代码；\n"
+        "3) 严格按请求里列出的题型和题量出题，只出该具体题型，不要擅自改成别的题型，"
+        "也不要把多个题型混成一道题；不要输出请求之外的题型；\n"
+        "4) 题干、参考答案中出现的程序代码必须用 markdown 围栏（```python ... ```）包裹，"
+        "代码保留原始换行与缩进，方便前端按代码块展示；\n"
+        "5) 题目难度贴近原题样例；不要出现超出该知识点的偏题怪题；\n"
+        "6) 参考答案和解析保持简洁准确，不要冗长展开，确保所有题都能完整输出；\n"
+        "7) 务必返回严格的 JSON，不要有任何多余文字、JSON 外层不要用 markdown 代码块包裹。\n"
         "JSON 格式：\n"
         '{"sections":[{"type":"<题型英文代码>","questions":['
-        '{"stem":"<题干，可用\\n换行>","ans":"<参考答案/评分要点>","explain":"<简要解析>","kp":"<知识点>"}'
+        '{"stem":"<题干，可用\\n换行，代码用 ```python 围栏>","ans":"<参考答案/评分要点>","explain":"<简要解析>","kp":"<知识点>"}'
         ']}]}\n'
         "其中 type 必须与请求里的题型英文代码一致（如 short/think/comprehensive/coding/blank）。"
     )
@@ -355,12 +360,14 @@ def normalize_variant_sections(obj, requests):
                 continue
             ans = str(q.get('ans') or q.get('answer') or '').strip()
             clean.append({
-                'stem': stem[:1500],
-                'ans': ans[:4000],
-                'explain': str(q.get('explain') or '').strip()[:4000],
+                'stem': stem[:4000],
+                'ans': ans[:8000],
+                'explain': str(q.get('explain') or '').strip()[:8000],
                 'kp': str(q.get('kp') or '').strip()[:80],
                 'origin': 'adapted',
                 'tier': 'variant',
+                'aiVariant': True,
+                'aiGen': True,
                 'subjective': True,
                 'score': 1,
             })

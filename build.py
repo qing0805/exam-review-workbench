@@ -446,6 +446,26 @@ details.orig-sec[open]>summary::before{transform:rotate(90deg)}
 .orig-explain pre{background:#0f172a;color:#e2e8f0;padding:10px;border-radius:8px;overflow:auto;font-size:11.5px}
 .orig-explain code{background:#f1f5f9;padding:1px 5px;border-radius:4px;font-size:11.5px}
 .orig-explain pre code{background:none;padding:0;color:inherit}
+/* AI 变式题：题干/答案/解析的代码块与原题查看一致（深色底、保留换行缩进），并醒目标注区分原题 */
+.q.is-var{border-color:#ddd6fe;background:linear-gradient(180deg,#fbfaff,#fff)}
+.stem pre,.ra-stem pre,.ai-ans-box pre{background:#0f172a;color:#e2e8f0;padding:10px;border-radius:8px;overflow:auto;
+  font-size:11.5px;line-height:1.65;margin:7px 0;white-space:pre;tab-size:2;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.stem pre code,.ra-stem pre code,.ai-ans-box pre code{background:none;padding:0;color:inherit;font-size:inherit}
+.stem code,.ra-stem code,.ai-ans-box code{background:#eef2ff;color:#4338ca;padding:1px 5px;border-radius:4px;font-size:11.5px;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.vtag{display:inline-block;font-size:10px;font-weight:800;line-height:1.5;padding:1px 7px;border-radius:999px;margin-right:5px;vertical-align:1px;white-space:nowrap}
+.vtag.ai{background:#ede9fe;color:#6d28d9;border:1px solid #c4b5fd}
+.vtag.vr{background:#fff7ed;color:#c2410c;border:1px solid #fed7aa}
+.chip.ai-var{background:#ede9fe;color:#6d28d9;font-weight:700}
+.sec-banner.ai-var-sec{background:linear-gradient(90deg,#ede9fe,#f5f3ff 60%,transparent);color:#5b21b6}
+.sec-banner .vtag{margin-left:4px;vertical-align:1px}
+.ai-ans-tag{color:#6d28d9;font-weight:700}
+.ai-ans-box{margin:7px 0;background:#fff;border:1px solid #e9e5ff;border-radius:9px;padding:8px 10px}
+.ai-ans-lb{font-size:10.5px;font-weight:800;color:#6d28d9;margin-bottom:4px}
+.ai-ans-box .orig-explain{font-size:12px;color:#334155;line-height:1.7}
+.ra.ra-ai{border-left-color:#8b5cf6}
+.ra-stem{overflow-wrap:anywhere}
 
 /* 成绩单 + 诊断 */
 .scoreboard{background:linear-gradient(135deg,#eef2ff,#f5f0ff);border:1px solid #c7d2fe;border-radius:16px;padding:16px;margin-top:16px;box-shadow:var(--shadow)}

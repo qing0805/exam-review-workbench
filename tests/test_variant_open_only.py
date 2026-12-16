@@ -62,7 +62,8 @@ with sync_playwright() as p:
     s1 = paper(pg)
     ck("生成了卷子", s1 is not None, s1)
     ck("范围为开放题", s1 and s1["scope"] == "open", s1)
-    ck("整体练全部开放板块", s1 and s1["openPart"] == "all", s1)
+    ck("只针对具体开放题型（不再整体混排）", s1 and s1["openPart"] in ("short", "coding", "comprehensive"), s1)
+    ck("卷面只有一个具体题型", s1 and len(set(s1["types"])) == 1, s1["types"] if s1 else None)
     ck("没有混入客观题", s1 and not OBJ.intersection(s1["types"]), s1["types"] if s1 else None)
     ck("有题目产出", s1 and s1["total"] > 0, s1)
 

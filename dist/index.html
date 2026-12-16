@@ -374,6 +374,26 @@ details.orig-sec[open]>summary::before{transform:rotate(90deg)}
 .orig-explain pre{background:#0f172a;color:#e2e8f0;padding:10px;border-radius:8px;overflow:auto;font-size:11.5px}
 .orig-explain code{background:#f1f5f9;padding:1px 5px;border-radius:4px;font-size:11.5px}
 .orig-explain pre code{background:none;padding:0;color:inherit}
+/* AI 变式题：题干/答案/解析的代码块与原题查看一致（深色底、保留换行缩进），并醒目标注区分原题 */
+.q.is-var{border-color:#ddd6fe;background:linear-gradient(180deg,#fbfaff,#fff)}
+.stem pre,.ra-stem pre,.ai-ans-box pre{background:#0f172a;color:#e2e8f0;padding:10px;border-radius:8px;overflow:auto;
+  font-size:11.5px;line-height:1.65;margin:7px 0;white-space:pre;tab-size:2;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.stem pre code,.ra-stem pre code,.ai-ans-box pre code{background:none;padding:0;color:inherit;font-size:inherit}
+.stem code,.ra-stem code,.ai-ans-box code{background:#eef2ff;color:#4338ca;padding:1px 5px;border-radius:4px;font-size:11.5px;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.vtag{display:inline-block;font-size:10px;font-weight:800;line-height:1.5;padding:1px 7px;border-radius:999px;margin-right:5px;vertical-align:1px;white-space:nowrap}
+.vtag.ai{background:#ede9fe;color:#6d28d9;border:1px solid #c4b5fd}
+.vtag.vr{background:#fff7ed;color:#c2410c;border:1px solid #fed7aa}
+.chip.ai-var{background:#ede9fe;color:#6d28d9;font-weight:700}
+.sec-banner.ai-var-sec{background:linear-gradient(90deg,#ede9fe,#f5f3ff 60%,transparent);color:#5b21b6}
+.sec-banner .vtag{margin-left:4px;vertical-align:1px}
+.ai-ans-tag{color:#6d28d9;font-weight:700}
+.ai-ans-box{margin:7px 0;background:#fff;border:1px solid #e9e5ff;border-radius:9px;padding:8px 10px}
+.ai-ans-lb{font-size:10.5px;font-weight:800;color:#6d28d9;margin-bottom:4px}
+.ai-ans-box .orig-explain{font-size:12px;color:#334155;line-height:1.7}
+.ra.ra-ai{border-left-color:#8b5cf6}
+.ra-stem{overflow-wrap:anywhere}
 
 /* 成绩单 + 诊断 */
 .scoreboard{background:linear-gradient(135deg,#eef2ff,#f5f0ff);border:1px solid #c7d2fe;border-radius:16px;padding:16px;margin-top:16px;box-shadow:var(--shadow)}
@@ -1323,7 +1343,60 @@ function cleanStem(s){
   s=s.replace(/(?:<br\s*\/?>|\n|\s)*A[.、]\s*对(?:\s|\/|／|\n|<br\s*\/?>)*B[.、]\s*错\s*$/i,'');
   return s;
 }
-function qtext(q){ return cleanStem(String(q.stem||'').replace(/<br\s*\/?>/gi,' ').replace(/<[^>]+>/g,'')); }
+function isAIVarQ(q){ return !!(q&&(q.aiVariant===true||q.aiGen===true||(q.origin==='adapted'&&q.tier==='variant'))); }
+function isVariantQ(q){ return !!(q&&(isAIVarQ(q)||q.tier==='variant'||q.origin==='adapted'||q.origin==='variant')); }
+/* AI 现场编题返回纯文本（含 markdown 围栏代码块和换行）；
+   转成与原题解析一致的富文本：代码进 <pre><code> 深色块，普通文字保留换行、支持行内 `code`。 */
+function plainRich(s){
+  let t=String(s==null?'':s).replace(/\r\n?/g,'\n');
+  const out=[]; const inl=seg=>{
+    let e=esc(seg);
+    e=e.replace(/`([^`\n]+)`/g,'<code>$1</code>');
+    return e.replace(/\n/g,'<br>');
+  };
+  const re=/```([A-Za-z0-9_+\-]*)[ \t]*\n?([\s\S]*?)```/g;
+  let last=0,m;
+  while((m=re.exec(t))){
+    if(m.index>last) out.push(inl(t.slice(last,m.index)));
+    const code=String(m[2]||'').replace(/\n$/,'');
+    out.push('<pre><code>'+esc(code)+'</code></pre>');
+    last=re.lastIndex;
+  }
+  let rest=t.slice(last);
+  const op=rest.indexOf('```');
+  if(op>=0){
+    if(op>0) out.push(inl(rest.slice(0,op)));
+    let code=rest.slice(op+3).replace(/^[A-Za-z0-9_+\-]*[ \t]*\n?/,'').replace(/\n$/,'');
+    out.push('<pre><code>'+esc(code)+'</code></pre>');
+  }else if(rest){ out.push(inl(rest)); }
+  return out.join('');
+}
+function stemHTML(q){
+  const raw=cleanStem(String((q&&q.stem)||''));
+  if(isAIVarQ(q)||(q&&q.origin==='adapted')) return plainRich(raw);
+  return raw;   // 题库原题本身是 HTML（含 <br/> / <pre><code>），沿用原样渲染
+}
+function explainHTML(q){ return (isAIVarQ(q)||(q&&q.origin==='adapted'))?plainRich(q&&q.explain||''):safeRich(q&&q.explain||''); }
+function qtext(q){
+  if(isAIVarQ(q)||(q&&q.origin==='adapted')){
+    return cleanStem(String(q.stem||'').replace(/```[A-Za-z0-9_+\-]*\n?/g,'').replace(/```/g,'')).replace(/\s+/g,' ').trim();
+  }
+  return cleanStem(String(q.stem||'').replace(/<br\s*\/?>/gi,' ').replace(/<[^>]+>/g,''));
+}
+/* AI 生成过的变式题按科目+题型保存在本机：切换题型 / 换范围 / 刷新后仍然在，不会消失 */
+function aiVarsKey(sid){ return 'fx_aivars_'+sid; }
+function aiVarsOf(sid){ const o=jget(aiVarsKey(sid),{}); return (o&&typeof o==='object')?o:{}; }
+function savedAIVariants(sid,type){
+  const arr=(aiVarsOf(sid)||{})[type];
+  if(!arr||!Array.isArray(arr.questions)) return [];
+  return arr.questions.filter(q=>q&&q.stem).map(q=>Object.assign({},q,{type:type,origin:'adapted',tier:'variant',aiVariant:true,aiGen:true,subjective:true}));
+}
+function saveAIVariants(sid,type,questions){
+  if(!type||!questions||!questions.length) return;
+  const o=aiVarsOf(sid);
+  o[type]={at:Date.now(),questions:questions.map(q=>Object.assign({},q,{type:type,origin:'adapted',tier:'variant',aiVariant:true,aiGen:true,subjective:true}))};
+  jset(aiVarsKey(sid),o);
+}
 
 /* ---------------- 档案：等级 / 熟练度 ---------------- */
 function getProfile(){
@@ -1756,11 +1829,13 @@ function aiGenSections(sid, gen, used){
   return (gen||[]).map(sec=>{
     const cs=cfg.find(x=>x.type===sec.type)||{};
     const qs=(sec.questions||[]).map(q=>{
-      const out=Object.assign({},q,{type:sec.type});
+      const out=Object.assign({},q,{type:sec.type,origin:'adapted',tier:'variant',aiVariant:true,aiGen:true,subjective:true});
       if(used&&q.stem) used.add(uid(q));
       return out;
     });
-    return {type:sec.type, name:cs.name||sec.name||sec.type, per:Number(cs.per)||10, questions:qs};
+    const baseName=cs.name||(sec.name||sec.type).replace(/·?\s*AI变式$/,'');
+    return {type:sec.type, name:baseName,
+      per:Number(cs.per)||10, questions:qs, aiGen:true};
   }).filter(s=>s.questions.length);
 }
 function newPaper(sid, opt){
@@ -1824,6 +1899,21 @@ function newPaper(sid, opt){
     const s=(bank.sections||[]).find(x=>x.type===sec.type);
     let pool=s?s.questions.slice():[];
     const isObj=OBJ_TYPES.indexOf(sec.type)>=0;
+    // 之前 AI 现场编过的本科目题型变式也放进池子：切题型、换范围、刷新后都不会消失
+    let aiPool=[];
+    if(!isObj){
+      aiPool=savedAIVariants(sid,sec.type);
+      if(aiPool.length){
+        const seen=new Set(pool.map(q=>uid(q)));
+        aiPool=aiPool.filter(q=>!seen.has(uid(q)));
+        if(aiPool.length) pool=pool.concat(aiPool);
+      }
+    }
+    const pickVarList=(variants,nVar)=>{
+      const ai=variants.filter(isAIVarQ), other=variants.filter(q=>!isAIVarQ(q));
+      return shuffle(ai.filter(q=>!used.has(uid(q)))).concat(shuffle(ai.filter(q=>used.has(uid(q)))),
+        shuffle(other.filter(q=>!used.has(uid(q)))),shuffle(other.filter(q=>used.has(uid(q))))).slice(0,Math.max(0,nVar));
+    };
     if(isObj){
       // 【客观题】永远只在原题上反复复考：单选/多选/判断/填空一律不出变式题。
       // 复考池只取逐字原题 + 按提纲编写的题（都是非变式），排除 adapted / tier=variant。
@@ -1844,18 +1934,19 @@ function newPaper(sid, opt){
       // 【主观题·已解锁·针对薄弱点】只在该知识点内抽，变式为主、原题兜底
       const same=pool.filter(q=>focus.has(q.kp));
       const variants=same.filter(isVar);
+      const aiOther=pool.filter(q=>isAIVarQ(q)&&!focus.has(q.kp));
       const others=same.filter(q=>!isVar(q));
-      const filler=shuffle(pool.filter(q=>!focus.has(q.kp)));
-      pool=shuffle(variants).concat(shuffle(others),filler);
+      const filler=shuffle(pool.filter(q=>!focus.has(q.kp)&&!isAIVarQ(q)));
+      pool=shuffle(variants).concat(shuffle(aiOther),shuffle(others),filler);
     }
     else if(gateOn){
-      // 【开放题】变式始终开放，按客观题正确率混入换汤不换药变式题
+      // 【开放题】变式始终开放，按客观题正确率混入换汤不换药变式题；已生成的 AI 变式优先保留
       const base=pool.filter(isBase);
       const variants=pool.filter(isVar);
-      const nVar=Math.round(sec.count*ratio);
+      const nVar=Math.min(sec.count,Math.max(Math.round(sec.count*ratio),Math.min(sec.count,aiPool.length)));
       const nBase=sec.count-nVar;
       const pickB=shuffle(base.filter(q=>!used.has(uid(q)))).concat(shuffle(base.filter(q=>used.has(uid(q))))).slice(0,nBase);
-      const pickV=shuffle(variants.filter(q=>!used.has(uid(q)))).concat(shuffle(variants.filter(q=>used.has(uid(q))))).slice(0,nVar);
+      const pickV=pickVarList(variants,nVar);
       pool=shuffle(pickB.concat(pickV));
       if(pool.length<sec.count){ const rest=shuffle(base.concat(variants).filter(q=>!pool.includes(q))); pool=pool.concat(rest); }
       if(pool.length<sec.count){ const extra=shuffle(base.concat(variants)); while(pool.length<sec.count) pool=pool.concat(extra); }
@@ -1864,16 +1955,17 @@ function newPaper(sid, opt){
       // 非闯关科目（如大数据）：薄弱点抽题（大数据资料本身无原题，按提纲编写）
       const same=pool.filter(q=>focus.has(q.kp));
       const variants=same.filter(isVar);
+      const aiOther=pool.filter(q=>isAIVarQ(q)&&!focus.has(q.kp));
       const others=same.filter(q=>!isVar(q));
-      const filler=shuffle(pool.filter(q=>!focus.has(q.kp)));
-      pool=shuffle(variants).concat(shuffle(others),filler);
+      const filler=shuffle(pool.filter(q=>!focus.has(q.kp)&&!isAIVarQ(q)));
+      pool=shuffle(variants).concat(shuffle(aiOther),shuffle(others),filler);
     } else {
-      // 非闯关科目：按等级决定原题 vs 变体比例
+      // 非闯关科目：按等级决定原题 vs 变体比例；已生成的 AI 变式优先保留
       const base=pool.filter(isBase);
       const variants=pool.filter(isVar);
-      const nVar=Math.round(sec.count*ratio);
+      const nVar=Math.min(sec.count,Math.max(Math.round(sec.count*ratio),Math.min(sec.count,aiPool.length)));
       const pickB=shuffle(base.filter(q=>!used.has(uid(q)))).concat(shuffle(base.filter(q=>used.has(uid(q))))).slice(0,sec.count-nVar);
-      const pickV=shuffle(variants.filter(q=>!used.has(uid(q)))).concat(shuffle(variants.filter(q=>used.has(uid(q))))).slice(0,nVar);
+      const pickV=pickVarList(variants,nVar);
       pool=shuffle(pickB.concat(pickV));
       if(pool.length<sec.count){ const rest=shuffle(base.concat(variants).filter(q=>!pool.includes(q))); pool=pool.concat(rest); }
     }
@@ -1887,7 +1979,8 @@ function newPaper(sid, opt){
   });
   state[sid]={round:nextRoundOf(sid), mode, scope, openPart:(scope==='open'?openPart:'all'), level, startedAt:nowStr(), startedMs:Date.now(), activeMs:0,
     sections,ans:{},selfScore:{},correct:{},submitted:false,objScore:null,
-    photos:{},aiGrade:{},used:Array.from(used),aiGen:!!opt.gen};
+    photos:{},aiGrade:{},used:Array.from(used),aiGen:!!opt.gen,
+    aiType:(opt.aiType||((opt.gen&&sections.length===1&&sections[0].aiGen)?sections[0].type:''))};
   jset(LS.cur(sid),state[sid]);
   return state[sid];
 }
@@ -1946,9 +2039,10 @@ function photoBlock(sid,key,q,st,per){
 }
 function metaTags(q){
   let h='';
+  if(isAIVarQ(q)) h+='<span class="chip ai-var">🤖 AI 变式 · 非题库原题</span>';
+  else if(q.tier==='variant'||q.origin==='variant') h+='<span class="chip vr">🔁 变式题</span>';
   if(q.src) h+='<span class="chip src">📚 '+esc(q.src)+'</span>';
   if(q.checklist&&q.checklist.length) h+='<span class="chip cl">✅ 自查清单第'+q.checklist.join('、')+'条</span>';
-  if(q.tier==='variant') h+='<span class="chip vr">🔁 变式题</span>';
   if(q.shuffled&&(q.type==='single'||q.type==='multiple')) h+='<span class="chip shuf">🔀 选项已重排</span>';
   return h?'<div class="chips">'+h+'</div>':'';
 }
@@ -1959,6 +2053,12 @@ function ansBox(sec,q,key,st,sid){
   if(!ev.graded) mark='<span class="ungraded">⏳ 待自评</span>';
   else if(q.subjective) mark='';
   else mark=ev.wrong?'<span class="wrong">✗ 错误</span>':'<span class="right">✓ 正确</span>';
+  if(isAIVarQ(q)){
+    const body='<div class="ansmeta">考点：<b>'+esc(q.kp||'综合')+'</b> · <span class="ai-ans-tag">🤖 AI 现场编题（变式，非题库原题）</span></div>'+
+      (q.ans?'<div class="ai-ans-box"><div class="ai-ans-lb">📌 参考答案 / 评分要点</div><div class="orig-explain">'+plainRich(q.ans)+'</div></div>':'')+
+      '<div class="ai-ans-box"><div class="ai-ans-lb">💡 解析</div><div class="orig-explain">'+plainRich(q.explain||'（见答案要点）')+'</div></div>';
+    return '<details class="ans" data-keep="ans-'+(sid||'x')+'-'+key+'"><summary>查看参考答案与解析'+mark+'</summary><div class="body">'+body+'</div></details>';
+  }
   const ansText=q.subjective?'':'<b style="color:var(--c1)">正确答案：'+ansDisplay(q)+'</b><br>';
   const body='<div class="ansmeta">考点：<b>'+esc(q.kp||'综合')+'</b>'+(q.src?' · 出处：'+esc(q.src):'')+'</div>'+ansText+(q.explain||'（见答案要点）');
   return '<details class="ans" data-keep="ans-'+(sid||'x')+'-'+key+'"><summary>查看答案与解析'+mark+'</summary><div class="body">'+body+'</div></details>';
@@ -2051,7 +2151,9 @@ function commitSelfScore(sid,keep){
 }
 function renderQ(sid,sec,q,si,qi,st){
   const key=si+'_'+qi;
-  let h='<div class="q" id="q-'+sid+'-'+key+'"><div class="stem">'+(qi+1)+'. '+cleanStem(q.stem)+' <span class="score-tag">'+sec.per+'分</span></div>';
+  const vtag=isAIVarQ(q)?'<span class="vtag ai">🤖 AI 变式</span>'
+    :((q.tier==='variant'||q.origin==='variant')?'<span class="vtag vr">🔁 变式题</span>':'');
+  let h='<div class="q'+(vtag?' is-var':'')+'" id="q-'+sid+'-'+key+'"><div class="stem">'+vtag+(qi+1)+'. '+stemHTML(q)+' <span class="score-tag">'+sec.per+'分</span></div>';
   h+=metaTags(q);
   // 主观题自评 + 填空题改判：交卷后放在作答区上方，手机端一眼就能看到
   if(st.submitted&&(q.subjective||sec.type==='blank')) h+=selfScoreBox(sid,key,sec.per,st,sec.type==='blank',st.correct[key]===true);
@@ -2144,7 +2246,7 @@ function renderPaper(sid){
   const scope=st.scope||'all';
   const gOn=gateEnabled(sid);
   const badge=scope==='open'
-    ? '<span class="lv-badge" style="background:#0f766e">📖 开放题</span>'
+    ? (st.aiGen?'<span class="lv-badge" style="background:#7c3aed">🤖 AI 变式 · 开放题</span>':'<span class="lv-badge" style="background:#0f766e">📖 开放题</span>')
     : (scope==='subj'
         ? '<span class="lv-badge" style="background:#2563eb">✍️ 主观题</span>'
         : '<span class="lv-badge" style="background:'+TIERS[lv].color+'">L'+lv+' '+TIERS[lv].name+'</span>');
@@ -2155,7 +2257,8 @@ function renderPaper(sid){
     const cp=st.openPart||'all';
     const sec=(cfgOf(sid).find(x=>x.type===cp)||{});
     if(st.aiGen){
-      tip='🤖 AI 现场编题 · 围绕你的'+(st.mode==='wrong'?'错题':'薄弱')+'知识点全新出题（非题库原题）· 答案供参考，自评或 AI 判分';
+      const tn=(sec.name||cp);
+      tip='🤖 AI 现场编题 · 只针对「'+tn+'」这一个题型，围绕你的'+(st.mode==='wrong'?'错题':'薄弱')+'知识点全新出题（已标注 AI 变式，不是题库原题）· 换题型/刷新后仍保留 · 答案供参考，可自评或 AI 判分';
     }else if(st.mode==='wrong'||st.mode==='drill'){
       tip='🎯 '+(st.mode==='wrong'?'错题强化':'薄弱点变式')+' · 题库预置变式题 · 只出开放题(简答/编程/综合等)，客观题无变式，不混入';
     }else{
@@ -2199,7 +2302,13 @@ function renderPaper(sid){
   }
   h+=routeCardHTML(sid);
   h+=gateCardHTML(sid);
-  st.sections.forEach((sec,si)=>{ h+='<div class="sec-banner">'+CN[si]+'、'+sec.name+'（'+sec.questions.length+' × '+sec.per+' = '+(sec.questions.length*sec.per)+' 分）</div>'; sec.questions.forEach((q,qi)=>{ h+=renderQ(sid,sec,q,si,qi,st); }); });
+  st.sections.forEach((sec,si)=>{
+    const aiSec=(sec.questions||[]).some(q=>isAIVarQ(q));
+    h+='<div class="sec-banner'+(aiSec?' ai-var-sec':'')+'">'+CN[si]+'、'+esc(sec.name)+
+      (aiSec?' <span class="vtag ai">🤖 AI 变式题型</span>':'')+
+      '（'+sec.questions.length+' × '+sec.per+' = '+(sec.questions.length*sec.per)+' 分）</div>';
+    sec.questions.forEach((q,qi)=>{ h+=renderQ(sid,sec,q,si,qi,st); });
+  });
   h+='<div id="scoreboard-'+sid+'">'+scoreAndDiagnose(sid,st)+'</div>';
   box.innerHTML=h;
   syncFloatSubmit();
@@ -2228,7 +2337,9 @@ function openPartSwitchHTML(sid,cur){
   return h;
 }
 function switchOpenPart(sid,part){
-  if(scopeOpenGuard(sid)) return;
+  const st0=state[sid];
+  // 已经在开放题视图里（包括变式练直接打开的）：切板块不再重复卡开放题解锁门槛
+  if(!(st0&&st0.scope==='open')&&scopeOpenGuard(sid)) return;
   const st=state[sid];
   const hasProgress=st&&!st.submitted&&doneCount(st).d>0;
   if(hasProgress&&!confirm('切换板块会重新组卷，当前作答清空，继续吗？')) return;
@@ -2581,27 +2692,58 @@ function jumpScope(sid,scope){
   goExam(sid);
   window.scrollTo({top:0,behavior:'smooth'});
 }
-/* AI 实时变式练：围绕知识点现场编新题；未配置 AI 或生成失败时，降级回题库预置变式 */
-function drillFallback(sid,mode,kps){
-  newPaper(sid,{mode,scope:'open',forceScope:true,openPart:'all',...(kps&&kps.length?{kps}: {})});
+/* AI 实时变式练：围绕知识点现场编新题；只针对当前这一个开放题具体题型出题，
+   不再把整个开放题板块混在一起；未配置 AI 或生成失败时，降级回该题型题库预置变式 */
+function openSecsOf(sid){ return cfgOf(sid).filter(sec=>OPEN_PART_TYPES.indexOf(sec.type)>=0); }
+function typeNameOf(sid,type){ const sec=cfgOf(sid).find(x=>x.type===type); return (sec&&sec.name)||type||'开放题'; }
+function pickTargetOpenType(sid,wantType,kps){
+  const types=openSecsOf(sid).map(x=>x.type);
+  if(!types.length) return '';
+  if(wantType&&types.indexOf(wantType)>=0) return wantType;
+  const st=state[sid];
+  // 当前就在某个具体开放题型板块里：变式就针对这个题型
+  if(st&&st.scope==='open'&&st.openPart&&st.openPart!=='all'&&types.indexOf(st.openPart)>=0) return st.openPart;
+  // 否则看错题本里该科错得最多的开放题型（可结合薄弱知识点过滤）
+  const w=(jget(LS.wrong,{})[sid]||{}).items||[];
+  const cnt={};
+  w.forEach(it=>{
+    const ty=it&&it.type;
+    if(!ty||types.indexOf(ty)<0) return;
+    if(kps&&kps.length&&!kps.some(k=>String(it.kp||'').indexOf(k)>=0)) return;
+    cnt[ty]=(cnt[ty]||0)+1;
+  });
+  const best=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0];
+  if(best) return best;
+  if(st&&st.sections){
+    const inCur=st.sections.map(x=>x.type).filter(t=>types.indexOf(t)>=0);
+    if(inCur.length===1) return inCur[0];
+  }
+  return types[0];
+}
+function drillFallback(sid,mode,kps,type){
+  const target=type||pickTargetOpenType(sid,'',kps);
+  if(target) setOpenPart(sid,target);
+  setScope(sid,'open');
+  newPaper(sid,{mode,scope:'open',forceScope:true,openPart:target||'all',...(kps&&kps.length?{kps}: {})});
   goExam(sid); window.scrollTo({top:0,behavior:'smooth'});
 }
-async function aiVariantDrill(sid,mode,kps){
+async function aiVariantDrill(sid,mode,kps,type){
   if(gateGuard(sid)) return;
+  const targetType=pickTargetOpenType(sid,type,kps);
+  const sec=openSecsOf(sid).find(x=>x.type===targetType);
+  if(!sec){ alert('该科目没有可生成变式题的开放题板块'); return; }
+  const targetName=sec.name||targetType;
   if(!aiReady()){
-    if(!confirm('实时 AI 出题需要先在「右上角菜单 → AI 阅卷设置」填写接口地址、API Key 和模型名。\n\n未配置也能练：将改用题库里预置的变式题（题目固定、可能重复）。是否继续用题库题？')) return;
-    drillFallback(sid,mode,kps); return;
+    if(!confirm('实时 AI 出题需要先在「右上角菜单 → AI 阅卷设置」填写接口地址、API Key 和模型名。\n\n未开启也能练：将只针对「'+targetName+'」这个题型改用题库里预置的变式题（题目固定、可能重复）。是否继续？')) return;
+    drillFallback(sid,mode,kps,targetType); return;
   }
-  const cfg=cfgOf(sid).filter(sec=>OPEN_PART_TYPES.indexOf(sec.type)>=0);
-  if(!cfg.length){ alert('该科目没有可生成变式题的开放题板块'); return; }
   const bank=bankOf(sid);
-  const requests=cfg.map(sec=>{
-    const bs=(bank.sections||[]).find(x=>x.type===sec.type);
-    const sample_stems=(bs?bs.questions:[]).filter(q=>!kps||!kps.length||kps.some(k=>(q.kp||'').indexOf(k)>=0)).slice(0,2).map(q=>qtext(q));
-    return {type:sec.type,count:2,per:sec.per||10,sample_stems};
-  }).slice(0,4);
+  const bs=(bank.sections||[]).find(x=>x.type===targetType);
+  const sample_stems=(bs?bs.questions:[]).filter(q=>!kps||!kps.length||kps.some(k=>(q.kp||'').indexOf(k)>=0)).slice(0,2).map(q=>qtext(q));
+  // 只请求当前这一个具体题型：每套 2 道，避免把开放题整体混着变式
+  const requests=[{type:targetType,count:2,per:sec.per||10,sample_stems}];
   // 生成中提示
-  const oldBtn=document.activeElement; const oldText=oldBtn&&oldBtn.textContent;
+  const oldBtn=(function(){ const ae=document.activeElement; return (ae&&ae.tagName==='BUTTON')?ae:null; })(); const oldText=oldBtn?oldBtn.textContent:'';
   if(oldBtn){ oldBtn.disabled=true; oldBtn.textContent='⏳ AI 正在现场编题…'; }
   const c=getAI();
   const payload={endpoint:c.endpoint,apikey:c.apikey,model:c.model,
@@ -2610,23 +2752,34 @@ async function aiVariantDrill(sid,mode,kps){
     const r=await fetch('/api/gen_variant',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
     const data=await r.json();
     if(!r.ok||data.error) throw new Error(data.error||('接口错误 '+r.status));
+    const secs=(data.sections||[]);
+    let gsec=secs.find(x=>x.type===targetType)||secs[0];
+    const gqs=gsec&&Array.isArray(gsec.questions)?gsec.questions.filter(q=>q&&q.stem):[];
+    if(!gqs.length) throw new Error('模型没有返回可用的题目');
     if(oldBtn){ oldBtn.disabled=false; oldBtn.textContent=oldText; }
-    newPaper(sid,{mode,scope:'open',forceScope:true,openPart:'all',gen:data.sections,aiGen:true,...(kps&&kps.length?{kps}: {})});
+    // 保存到本科目+题型：切到其他题型 / 刷新后这些 AI 变式题仍然在
+    saveAIVariants(sid,targetType,gqs);
+    setOpenPart(sid,targetType); setScope(sid,'open');
+    newPaper(sid,{mode,scope:'open',forceScope:true,openPart:targetType,
+      gen:[{type:targetType,questions:gqs}],aiGen:true,aiType:targetType,
+      ...(kps&&kps.length?{kps}: {})});
     goExam(sid); window.scrollTo({top:0,behavior:'smooth'});
   }catch(e){
     if(oldBtn){ oldBtn.disabled=false; oldBtn.textContent=oldText; }
     const msg=String((e&&e.message)||e||'未知错误').replace(/^AI 出题失败：/,'');
-    if(confirm('AI 出题失败：'+msg+'\n\n是否改用题库预置的变式题继续？')) drillFallback(sid,mode,kps);
+    if(confirm('AI 出题失败：'+msg+'\n\n是否改用「'+targetName+'」题库预置的变式题继续？')) drillFallback(sid,mode,kps,targetType);
   }
 }
-function wrongDrill(sid){
+function wrongDrill(sid,type){
   if(gateGuard(sid)) return;
   if(!wrongItemsOf(sid,wrongLogStats()).length){ alert('错题本为空——先做一套并交卷。'); return; }
   const kps=(jget(LS.wrong,{})[sid]||{}).kps||[];
-  if(!confirm('围绕你的错题知识点，让 AI 现场编一套全新的开放题变式卷？（需联网，未配置 AI 则用题库预置变式题）')) return;
-  aiVariantDrill(sid,'wrong',kps);
+  const target=pickTargetOpenType(sid,type,kps);
+  const nm=typeNameOf(sid,target);
+  if(!confirm('围绕你的错题知识点，只针对「'+nm+'」这一个题型让 AI 现场编全新的开放题变式题？（需联网，未配置 AI 则用题库预置变式题）')) return;
+  aiVariantDrill(sid,'wrong',kps,target);
 }
-function drillKps(sid,kpsStr){ if(gateGuard(sid)) return; const kps=kpsStr.split('|'); if(!confirm('针对这 '+kps.length+' 个薄弱点，让 AI 现场编开放题变式题再考？（需联网）')) return; aiVariantDrill(sid,'drill',kps); }
+function drillKps(sid,kpsStr,type){ if(gateGuard(sid)) return; const kps=String(kpsStr||'').split('|').filter(Boolean); const target=pickTargetOpenType(sid,type,kps); if(!confirm('针对这 '+kps.length+' 个薄弱点，只针对「'+typeNameOf(sid,target)+'」题型让 AI 现场编开放题变式题再考？（需联网）')) return; aiVariantDrill(sid,'drill',kps,target); }
 function redoPaper(sid){ if(!confirm('重做本卷？题干不变，单选/多选的选项顺序和答案字母会重新打乱，作答清空。')) return; const st=state[sid];
   st.sections.forEach(sec=>{ if(sec.type==='single'||sec.type==='multiple') sec.questions=sec.questions.map(q=>shuffleChoices(q,sec.type)); });
   st.ans={};st.selfScore={};st.correct={};st.submitted=false;st.objScore=null;st.photos={};st.aiGrade={}; jset(LS.cur(sid),st); renderPaper(sid); window.scrollTo({top:0,behavior:'smooth'}); }
@@ -2767,7 +2920,8 @@ function detailOf(st){
   st.sections.forEach((sec,si)=>sec.questions.forEach((q,qi)=>{
     const key=si+'_'+qi; const ev=evalQ(sec,q,key,st);
     arr.push({key,stem:q.stem,options:q.options||[],type:sec.type,per:sec.per,ans:q.ans,explain:q.explain,
-      kp:q.kp||'综合',src:q.src||'',checklist:q.checklist||[],tier:q.tier||'base',shuffled:!!q.shuffled,
+      kp:q.kp||'综合',src:q.src||'',checklist:q.checklist||[],tier:q.tier||'base',origin:q.origin||'',
+      aiVariant:!!(isAIVarQ(q)||q.aiVariant),shuffled:!!q.shuffled,
       userAns:st.ans[key],selfScore:st.selfScore[key],graded:ev.graded,wrong:ev.wrong});
   }));
   return arr;
@@ -3381,20 +3535,26 @@ function recSelfBox(sid,recKey,di,q){
     (graded?'':'<span class="needtip">⚠ 未评分，不计入总分</span>')+'</div>';
 }
 function reviewItemHTML(q){
+  const ai=(isAIVarQ(q)||q.origin==='adapted');
   const ua=Array.isArray(q.userAns)?q.userAns.join(''):(q.userAns||'（空）');
   const label=!q.graded?'⏳ 未自评':(q.wrong?'❌ 错':'✅ 对');
   const cls=!q.graded?'un':(q.wrong?'bad':'ok');
   const isChoice=(q.type==='single'||q.type==='multiple');
+  const ctx=(q._rec&&recNeedScore(q))?recSelfBox(q._rec.sid,q._rec.recKey,q._di,q):'';
   const opts=(q.options||[]).length?'<div class="ra-opt">选项：'+(q.options||[]).map(o=>esc(o.k)+'. '+esc(o.t)).join('　')+'</div>':'';
-  // q._rec = {sid,recKey} 由做题记录视图注入；成绩单回看没有，就不显示自评框
-  const sc=(q._rec&&recNeedScore(q))?recSelfBox(q._rec.sid,q._rec.recKey,q._di,q):'';
-  return '<div class="ra '+cls+'" id="ra-'+(q._rec?q._rec.recKey+'-':'')+(q._di||'')+'"><div class="ra-top"><span class="ra-i">'+(q._no||'')+'</span><span class="ra-st">'+label+'</span><span class="ra-kp">'+esc(q.kp||'综合')+'</span></div>'+
-    '<div class="ra-stem">'+esc(qtext(q).slice(0,200))+'</div>'+opts+
-    '<div class="ra-ans">我的作答：<b>'+esc(ua)+'</b>　正确答案：<b>'+ansDisplay(q)+'</b></div>'+
+  const vtag=ai?'<span class="vtag ai">🤖 AI 变式</span>':((q.tier==='variant'||q.origin==='variant')?'<span class="vtag vr">🔁 变式题</span>':'');
+  const stemHtml=ai?plainRich(cleanStem(q.stem)):esc(qtext(q).slice(0,200));
+  const ansBlock=ai
+    ? '<div class="ra-ans">我的作答：<b>'+esc(ua)+'</b></div>'+
+      (q.ans?'<div class="ai-ans-box"><div class="ai-ans-lb">🤖 AI 变式 · 参考答案</div><div class="orig-explain">'+plainRich(q.ans)+'</div></div>':'')
+    : '<div class="ra-ans">我的作答：<b>'+esc(ua)+'</b>　正确答案：<b>'+ansDisplay(q)+'</b></div>';
+  const exHtml=ai?plainRich(q.explain):safeRich(q.explain);
+  return '<div class="ra '+cls+(ai?' ra-ai':'')+'" id="ra-'+(q._rec?q._rec.recKey+'-':'')+(q._di||'')+'"><div class="ra-top"><span class="ra-i">'+(q._no||'')+'</span>'+vtag+'<span class="ra-st">'+label+'</span><span class="ra-kp">'+esc(q.kp||'综合')+'</span></div>'+
+    '<div class="ra-stem">'+stemHtml+'</div>'+opts+ansBlock+
     (isChoice&&q.shuffled?'<div class="ra-note">🔀 本题选项已随机重排，解析中出现的字母为题库原始顺序，请以「正确答案」栏的字母+内容为准。</div>':'')+
-    '<div class="ra-meta">📚 '+esc(q.src||'复习资料')+'</div>'+
-    sc+
-    (q.explain?'<details class="ra-ex" data-keep="ex-'+(q._rec?esc(String(q._rec.recKey))+'-':'')+(q._di||'')+'"><summary>看解析</summary><div class="orig-explain">'+safeRich(q.explain)+'</div></details>':'')+'</div>';
+    '<div class="ra-meta">📚 '+esc(q.src||(ai?'AI 现场编题':''))+'</div>'+
+    ctx+
+    (q.explain?'<details class="ra-ex" data-keep="ex-'+(q._rec?esc(String(q._rec.recKey))+'-':'')+(q._di||'')+'"><summary>看解析</summary><div class="orig-explain">'+exHtml+'</div></details>':'')+'</div>';
 }
 function reviewListOf(st,filter){
   const d=(st&&st.d)||[];
@@ -3560,7 +3720,7 @@ const WRONG_UI={sid:null,scope:'todo',hidden:{},groups:[]};
 function wrongSetSid(sid){ WRONG_UI.sid=sid; WRONG_UI.hidden={}; renderWrongPanel(); }
 function wrongSetScope(s){ WRONG_UI.scope=s; WRONG_UI.hidden={}; renderWrongPanel(); }
 function wrongHideMemo(i){ WRONG_UI.hidden[i]=!WRONG_UI.hidden[i]; renderWrongPanel(); }
-function wrongDrillGroup(i){ const g=WRONG_UI.groups[i]; if(g) drillOne(g.sid,g.kp); }
+function wrongDrillGroup(i){ const g=WRONG_UI.groups[i]; if(g) drillOne(g.sid,g.kp,g.type); }
 
 function renderWrongPanel(){
   const box=document.getElementById('wrong-box'); if(!box) return;
@@ -3599,7 +3759,11 @@ function renderWrongPanel(){
   list.forEach(it=>{ const k=it.kp||'综合'; if(!groups[k]) groups[k]={kp:k,items:[],times:0,src:''};
     groups[k].items.push(it); groups[k].times+=it.times; if(!groups[k].src&&it.src) groups[k].src=it.src; });
   const gs=Object.values(groups).sort((a,b)=>b.times-a.times||b.items.length-a.items.length);
-  WRONG_UI.groups=gs.map(g=>({sid,kp:g.kp}));
+  WRONG_UI.groups=gs.map(g=>{
+    const tc={}; g.items.forEach(it=>{ if(it&&it.type) tc[it.type]=(tc[it.type]||0)+1; });
+    const ty=Object.keys(tc).sort((a,b)=>tc[b]-tc[a])[0]||'';
+    return {sid,kp:g.kp,type:ty};
+  });
   h+='<div class="w-list">';
   gs.forEach((g,gi)=>{
     const hot=g.items.some(it=>it.times>=2&&!it.cleared), stubborn=g.items.some(it=>it.times>=3&&!it.cleared);
@@ -3636,7 +3800,7 @@ function renderWrongPanel(){
   });
   box.innerHTML=h+'</div>';
 }
-function drillOne(sid,kp){ if(!confirm('针对「'+kp+'」，让 AI 现场编一组开放题变式题再练？（需联网，未配置 AI 则用题库预置变式题）')) return; aiVariantDrill(sid,'drill',[kp]); }
+function drillOne(sid,kp,type){ const target=pickTargetOpenType(sid,type,[kp]); if(!confirm('针对「'+kp+'」，只围绕「'+typeNameOf(sid,target)+'」这一个题型让 AI 现场编开放题变式题再练？（需联网，未配置 AI 则用题库预置变式题）')) return; aiVariantDrill(sid,'drill',[kp],target); }
 
 /* ---------------- 考试安排弹窗（每科独立） ---------------- */
 function openExamCfg(){
@@ -4336,7 +4500,8 @@ function initState(){
     // 旧卷题目没有来源标记（可能含变式题），换成符合「按题型复考」的纯原题卷
     if(gateEnabled(sid)&&st&&st.sections&&st.sections.some(sec=>(sec.questions||[]).some(q=>!q.origin))) st=null;
     // 题库已被新版资料替换（如大数据科换成新的60题文档）：旧卷题目不在新题库里，自动重出卷
-    if(st&&st.sections&&st.sections.some(sec=>(sec.questions||[]).some(q=>!bankHasStem(sid,q.stem)))) st=null;
+    // AI 现场编的变式题本来就不在题库里：带 AI 标记的要保留，刷新后不能丢
+    if(st&&st.sections&&st.sections.some(sec=>(sec.questions||[]).some(q=>!isAIVarQ(q)&&!bankHasStem(sid,q.stem)))) st=null;
     // 旧卷客观题缺选项（早期转换漏存 options）：按题干从最新题库就地补齐，保留作答进度
     // 同时同步答案勘误：题干匹配且答案有更新（如文档勘误 37 题改为 BC），未交卷的卷子按最新答案判分
     if(st&&st.sections){
