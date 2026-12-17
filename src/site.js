@@ -1547,16 +1547,51 @@ function submitPaper(sid){
     const ok=judgeObj(sec,q,st.ans[key]); st.correct[key]=ok; if(ok) score+=sec.per;
   }));
   st.objScore=score; st.submitted=true; st.submittedAt=nowStr();
-  gateRecordPaper(sid,st);   // 按题型复考：记录每道原题的遍数与对错
+  if(st.mode!=='mock') gateRecordPaper(sid,st);   // 按题型复考：记录每道原题的遍数与对错（模拟考不占闯关遍数）
   recordPaperStudyTime(sid,st);  // 做题计时计入番茄钟（按科目）
   jset(LS.cur(sid),st);
-  logRecord(sid,st); syncWrong(sid,st); updateMasteryFromState(sid,st);
-  markDaily(p.d, sid); markPaperSet(sid);  // 交卷自动计入今日任务（题数 + 套数）
+  const isMock=st.mode==='mock';
+  logRecord(sid,st);
+  if(!isMock){                       // 模拟考不污染练题派生数据：错题本 / 熟练度 / 每日任务
+    syncWrong(sid,st); updateMasteryFromState(sid,st);
+    markDaily(p.d, sid); markPaperSet(sid);  // 交卷自动计入今日任务（题数 + 套数）
+  }
   renderPaper(sid); renderAllPanels(); window.scrollTo({top:0,behavior:'smooth'});
-  try{ checkAchievements(); }catch(e){}
   try{ pushSync(true); }catch(e){}   // 交卷立刻上传，电脑/手机另一台马上能看到
   // 配了 AI Key 的用户：交卷后自动逐题判分（高置信度直接计分，低的留人工）。不阻塞交卷主流程。
   if(aiReady()&&ungradedCount(st)>0) setTimeout(()=>{ autoGradeOnSubmit(sid); },0);
+}
+/* 历史迁移：旧版模拟考成绩被写进了 fx_log（mode==='mock'），会把首页等级/练题准确率拉偏。
+   一次性把这些记录从 fx_log 剔掉（加墓碑以便云同步一致），并补进 fx_mock_result，保证模拟考只在模拟考场里统计。 */
+function migrateMockLog(){
+  if(jget('fx_mock_mig',0)) return false;
+  const log=jget(LS.log,{}); const rs=mockResults(); let changed=false; const tombKeys=[];
+  subjIds().forEach(sid=>{
+    const arr=log[sid]||[]; const keep=[];
+    arr.forEach(r=>{
+      if(r&&r.mode==='mock'){
+        changed=true; tombKeys.push(delTombKey(sid,r));
+        // 补进模拟考成绩（按 time+total+sid 去重）
+        if(!rs.some(x=>x.sid===sid&&String(x.time)===String(r.time)&&Number(x.total)===Number(r.total))){
+          const full=Number(r.full)||100, total=Number(r.total)||0;
+          const byType={}; let di=0;
+          (r.detail||[]).forEach(q=>{ const k=q&&q.type||'obj'; if(!byType[k]) byType[k]={right:0,total:0,got:0,full:0};
+            const b=byType[k]; b.total++; b.full+=Number(q&&q.per||0);
+            if(q&&q.graded){ b.got+=Number(q.selfScore||0); if(!q.wrong) b.right++; } });
+          const wrongList=(r.detail||[]).filter(q=>q&&q.graded&&q.wrong).map(q=>({stem:q.stem,kp:q.kp,type:q.type,ans:q.ans,userAns:q.userAns,explain:q.explain}));
+          rs.push({sid,time:r.time||nowStr(),duration:Number(r.studyMin)||60,usedMin:Number(r.studyMin)||0,
+            total,full,pct:Math.round(total/full*100),byType,wrongList,auto:false,migrated:true});
+        }
+      } else keep.push(r);
+    });
+    log[sid]=keep;
+  });
+  if(changed){ jset(LS.log,log); addTombstones(tombKeys); jset(LS_MOCK_RESULT,rs);
+    // 从 fx_log 剔除 mock 后，按剩余练习记录重建档案历史/最高分/等级
+    try{ subjIds().forEach(sid=>{ rebuildHistoryFromLog(sid); recomputeMastery(sid); }); }catch(e){}
+  }
+  jset('fx_mock_mig',1);
+  return changed;
 }
 function changePaper(sid){ if(!confirm('换一批新题？当前作答清空。')) return; newPaper(sid,{mode:'level'}); renderPaper(sid); window.scrollTo({top:0,behavior:'smooth'}); }
 function gateGuard(sid){
@@ -1771,7 +1806,7 @@ async function aiGrade(sid,key){
     const g=await callGrade(sid,key);
     st.aiGrade[key]={score:g.score,full:g.full,confidence:g.confidence,comment:g.comment,recognized:g.recognized};
     // 手动点判分：无论置信度如何都采用（用户主动要求判这一题）
-    if(st.submitted){ st.selfScore[key]=g.score; logRecord(sid,st,true); syncWrong(sid,st); updateMasteryFromState(sid,st); renderAllPanels(); try{ pushSync(true); }catch(e){} }
+    if(st.submitted){ st.selfScore[key]=g.score; const im=st.mode==='mock'; logRecord(sid,st,true); if(!im){ syncWrong(sid,st); updateMasteryFromState(sid,st); } renderAllPanels(); try{ pushSync(true); }catch(e){} }
     jset(LS.cur(sid),st);
     renderPaper(sid);
   }catch(e){
@@ -1845,6 +1880,9 @@ function totalOf(st){ return (st.objScore||0)+selfAdjust(st); }
 // 本卷满分（按实际卷面题型累加；整体刷=100，单刷主观题/开放题会少于 100）
 function fullOf(st){ let f=0; (st.sections||[]).forEach(sec=>{ f+=(sec.per||0)*(sec.questions?sec.questions.length:0); }); return f; }
 function logRecord(sid,st,replace){
+  // 模拟考场记录只留在 fx_mock_result，不进 fx_log / 档案历史，
+  // 因此不影响首页等级、练题准确率、错题本和熟练度（用户明确要求）。
+  if(st&&st.mode==='mock') return;
   const log=jget(LS.log,{}); if(!log[sid]) log[sid]=[];
   const full=fullOf(st)||100;
   const rec={round:st.round,mode:st.mode,scope:st.scope||'all',time:st.submittedAt||nowStr(),obj:st.objScore||0,total:totalOf(st),full:full,
@@ -2237,7 +2275,7 @@ function resetDailyGoal(sid){ const d=getDaily(),t=todayStr(); if(!d[t]) d[t]={}
   subjIds().forEach(s=>{ if(!d[t][s]) d[t][s]={done:0,goal:recommendedGoal(s),sessions:[]}; d[t][s].goal=recommendedGoal(s); }); saveDaily(d); }
 
 /* ---------------- 渲染各面板 ---------------- */
-function renderAllPanels(){ renderDashboard(); renderProgress(); renderMastery(); renderHistory(); renderWrongPanel(); renderToday(); renderSprint(); renderMock(); renderReport(); renderAchieve(); renderTabsBadge(); renderChrome(); try{ renderStats(); }catch(e){} subjIds().forEach(renderSubjectHistoryBox); }
+function renderAllPanels(){ renderDashboard(); renderProgress(); renderMastery(); renderHistory(); renderWrongPanel(); renderToday(); renderSprintBoth(); renderMock(); renderReport(); renderTabsBadge(); renderChrome(); try{ renderStats(); }catch(e){} subjIds().forEach(renderSubjectHistoryBox); }
 // 顶栏考试倒计时：做题页显示当前选中科目，其余页显示最近一次考试
 function examBadgeText(){
   if(currentBoard()==='kaoyan') return '🎓 考研长期备考';
@@ -2387,6 +2425,26 @@ function renderToday(){
   });
   if(!anyP) h+='<div class="tp-none">今天还没有做题记录，去练习后这里会自动统计。</div>';
   h+='</div></div>';
+  // 冲刺清单已融入每日任务：考试倒计时 + 按做题数据自动完成的冲刺清单
+  const cds=examCountdowns(), its=sprintItems(), cks=sprintChecks();
+  const spDoneN=its.filter(x=>x.done||cks[x.key]).length, spPct=its.length?Math.round(spDoneN/its.length*100):0;
+  const ed=sprintEdit(), hiddenN=Object.keys(ed.hidden||{}).length;
+  h+='<div class="sec-title">🚀 今日冲刺清单 <button class="btn btn-mini" style="float:right" onclick="spAddTask()">＋ 添加任务</button></div>';
+  if(cds.length) h+='<div class="cd-list">'+cds.map(x=>{
+    const tone=x.days===null?'ok':(x.days<0?'done':(x.days<=3?'hot':(x.days<=7?'warn':'ok')));
+    const num=x.days===null?'—':(x.days<0?'已考':x.days===0?'今天':x.days);
+    return '<div class="cd-card '+tone+'" data-gosub="'+x.sid+'" style="cursor:pointer"><div class="cd-ic">⏳</div><div class="cd-body"><b>'+esc(x.name)+'</b><span>'+esc(x.date||'')+'</span></div><div class="cd-days">'+num+(x.days===null||x.days<0?'':'<small>天</small>')+'</div></div>';
+  }).join('')+'</div>';
+  h+='<div class="sprint-prog"><div class="sp-top"><b>今日完成 '+spDoneN+' / '+its.length+' 项</b><span>'+spPct+'%</span></div><div class="tg-bar"><i style="width:'+spPct+'%"></i></div></div>';
+  if(!its.length) h+='<div class="sweep-done">当前没有待攻克任务，保持节奏！</div>';
+  else h+='<div class="sprint-list">'+its.map(x=>{
+    const on=x.done||!!cks[x.key];
+    const title=x.custom?x.text:((SUBJ[x.sid]||{}).short||x.sid)+' · '+x.text;
+    return '<div class="sp-item '+(on?'done':'')+(x.custom?' custom':'')+'" onclick="toggleSprintCheck(\''+x.key+'\')"><div class="sp-check '+(on?'on':'')+'">'+(on?'✓':'')+'</div><div class="sp-main"><b>'+esc(title)+'</b><span>'+esc(x.detail)+'</span></div><div class="sp-goal sp-'+x.color+'">'+((x.goal||0)>0?(x.goal+' '+x.unit):(on?'✓':'—'))+'</div><button class="sp-edit" onclick="event.stopPropagation();spEditItem(\''+x.key+'\')" title="编辑这条任务">改</button></div>';
+  }).join('')+'</div>';
+  if(hiddenN||(ed.custom||[]).length) h+='<div class="sp-foot">'+
+    (hiddenN?'<button class="btn btn-mini btn-ghost" onclick="spRestoreHidden()">↺ 恢复今天不做的 '+hiddenN+' 项</button>':'')+
+    '<button class="btn btn-mini btn-ghost" onclick="spResetToday()">重置今天</button></div>';
   h+='<div class="today-actions" style="margin-top:14px"><button class="btn btn-ghost" onclick="openExamCfg()">⚙ 设置考试时间</button><button class="btn btn-ghost" onclick="showView(\'mgr\')">＋ 科目管理</button></div>';
   box.innerHTML=h;
   const ni=document.getElementById('todo-input'); if(ni&&draft) ni.value=draft;
@@ -2617,17 +2675,70 @@ function renderSubjectHistoryBox(sid){
   const avg=Math.round(list.reduce((s,r)=>s+Math.round((Number(r.total)||0)/(Number(r.full)||100)*100),0)/list.length);
   box.innerHTML='<div class="summary">共完成 <b>'+list.length+'</b> 套 · 平均得分率 <b>'+avg+'</b>%</div>'+historyListHTML(list,'shist-'+sid);
 }
+/* 做题记录：按科目分组，科目内分「刷题」「模拟卷」两类，准确率分开统计。
+   刷题来自 fx_log（已排除模拟考），模拟卷来自 fx_mock_result。 */
+const HIST_UI={sid:null,kind:'practice'};
+function mockAccOf(rs){
+  let right=0,total=0;
+  rs.forEach(r=>{ const bt=r.byType||{}; Object.keys(bt).forEach(k=>{ total+=Number(bt[k].total)||0; right+=Number(bt[k].right)||0; }); });
+  return {right,total,acc:total?Math.round(right/total*100):0};
+}
+function practiceAccOf(list){
+  let right=0,total=0;
+  list.forEach(r=>((r&&r.detail)||[]).forEach(q=>{ if(q&&q.graded){ total++; if(!q.wrong) right++; } }));
+  return {right,total,acc:total?Math.round(right/total*100):0};
+}
+function histSubjects(){
+  const log=jget(LS.log,{}), rs=mockResults(), set={};
+  subjIds().forEach(sid=>{
+    if((stripTombstoned(sid,log[sid]||[])||[]).some(r=>r&&r.mode!=='mock')) set[sid]=1;
+    if(rs.some(r=>r.sid===sid)) set[sid]=1;
+  });
+  return subjIds().filter(sid=>set[sid]);
+}
 function renderHistory(){
   const box=document.getElementById('history-box'); if(!box) return;
-  const log=jget(LS.log,{}); const all=[];
-  subjIds().forEach(sid=>stripTombstoned(sid,log[sid]||[]).forEach((r,i)=>all.push(Object.assign({_i:i},r,{sid}))));
-  all.sort((a,b)=>String(b.time).localeCompare(String(a.time)));
-  if(!all.length){ box.innerHTML='<div class="empty">还没有做题记录。做完一套并交卷后，这里会自动保存成绩与作答详情。</div>'; return; }
-  const avg=Math.round(all.reduce((s,r)=>s+Math.round((Number(r.total)||0)/(Number(r.full)||100)*100),0)/all.length);
-  let h='<div class="summary">共完成 <b>'+all.length+'</b> 套 · 平均得分率 <b>'+avg+'</b>%</div>'+
-    '<div class="hist-note">📄 每套卷点开即可回看当时全部作答，支持「全部 / 仅看对 / 仅看错」筛选。</div>';
-  h+=historyListHTML(all,'hist');
+  const log=jget(LS.log,{}), rs=mockResults();
+  const sids=histSubjects();
+  if(!sids.length){ box.innerHTML='<div class="empty">还没有做题记录。做完一套并交卷后，这里会自动保存成绩与作答详情；模拟考场的成绩会单独记在「模拟卷」里。</div>'; return; }
+  if(!HIST_UI.sid||sids.indexOf(HIST_UI.sid)<0) HIST_UI.sid=sids[0];
+  const sid=HIST_UI.sid;
+  const practice=stripTombstoned(sid,log[sid]||[]).map((r,i)=>Object.assign({_i:i},r,{sid})).filter(r=>r.mode!=='mock')
+    .sort((a,b)=>String(b.time).localeCompare(String(a.time)));
+  const mocks=rs.map((r,idx)=>Object.assign({_idx:idx},r)).filter(r=>r.sid===sid).sort((a,b)=>String(b.time).localeCompare(String(a.time)));
+  const pa=practiceAccOf(practice), ma=mockAccOf(mocks);
+  let h='<div class="hist-tabs">'+sids.map(x=>'<button class="hist-tab'+(x===sid?' on':'')+'" onclick="histSetSid(\''+x+'\')">'+esc((SUBJ[x]||{}).short||x)+'</button>').join('')+'</div>';
+  h+='<div class="hist-kind-tabs">'+
+    '<button class="hk-tab'+(HIST_UI.kind==='practice'?' on':'')+'" onclick="histSetKind(\'practice\')">📝 刷题 <b>'+practice.length+'</b> 套 · 正确率 '+(pa.total?pa.acc+'%':'—')+'</button>'+
+    '<button class="hk-tab'+(HIST_UI.kind==='mock'?' on':'')+'" onclick="histSetKind(\'mock\')">⏱️ 模拟卷 <b>'+mocks.length+'</b> 场 · 正确率 '+(ma.total?ma.acc+'%':'—')+'</button></div>';
+  if(HIST_UI.kind==='practice'){
+    if(!practice.length) h+='<div class="empty">这一科还没有刷题记录。做完一套普通卷交卷后会出现在这里。</div>';
+    else{
+      h+='<div class="hist-summary">刷题 <b>'+practice.length+'</b> 套 · 已判分 '+pa.total+' 题 · 答对 '+pa.right+' 题 · 正确率 <b>'+pa.acc+'%</b></div>';
+      h+=historyListHTML(practice,'hist');
+    }
+  }else{
+    if(!mocks.length) h+='<div class="empty">这一科还没有模拟卷成绩。去「模拟考场」完成一场计时考试后会出现在这里。</div>';
+    else{
+      h+='<div class="hist-summary">模拟卷 <b>'+mocks.length+'</b> 场 · 已判分 '+ma.total+' 题 · 答对 '+ma.right+' 题 · 正确率 <b>'+ma.acc+'%</b>（不计入等级与刷题正确率）</div>';
+      h+='<div class="hist-list">'+mocks.map(r=>{
+        const wrongs=(r.wrongList||[]).length;
+        return '<details class="rec"><summary><span class="badge '+r.sid+'">'+shortName(r.sid)+'</span> 模拟卷 · <b class="sc">'+r.pct+'%</b>（'+r.total+'/'+r.full+' 分）· '+esc(r.time)+' <span class="rec-w">错 '+wrongs+' 题</span></summary>'+
+          '<div class="rec-body"><div class="rec-meta">用时 '+Number(r.usedMin||0)+' 分钟 · '+(r.auto?'到点自动交卷':'手动交卷')+' · 得分率 '+r.pct+'%'+
+          ' <button class="btn btn-mini" style="margin-left:8px" onclick="mockShowResult('+r._idx+')">📋 成绩单</button>'+
+          ' <button class="btn btn-mini btn-ghost" onclick="histDelMock('+r._idx+')">🗑 删除</button></div></div></details>';
+      }).join('')+'</div>';
+    }
+  }
   box.innerHTML=h;
+}
+function histSetSid(sid){ HIST_UI.sid=sid; renderHistory(); }
+function histSetKind(k){ HIST_UI.kind=k; renderHistory(); }
+function histDelMock(idx){
+  if(!confirm('删除这条模拟考成绩记录？')) return;
+  const rs=mockResults(); if(idx<0||idx>=rs.length) return;
+  rs.splice(idx,1); jset(LS_MOCK_RESULT,rs); renderHistory(); renderMock();
+  try{ pushSync(true); }catch(e){}
 }
 function histToggleAll(btn){
   const box=btn.nextElementSibling; if(!box) return;
@@ -3308,7 +3419,6 @@ function showView(view){
   if(view==='sprint') renderSprint();
   if(view==='mock') renderMock();
   if(view==='report') renderReport();
-  if(view==='achieve') renderAchieve();
   renderChrome();
   closeMenu();
   window.scrollTo({top:0,behavior:'instant'});
@@ -4160,14 +4270,15 @@ function sprintEdit(){
   try{ jset(LS_SPRINT_EDIT,fresh); }catch(err){}
   return fresh;
 }
-function saveSprintEdit(e){ e.date=todayStr(); jset(LS_SPRINT_EDIT,e); renderSprint(); }
+function renderSprintBoth(){ try{ renderSprint(); }catch(e){} try{ renderToday(); }catch(e){} }
+function saveSprintEdit(e){ e.date=todayStr(); jset(LS_SPRINT_EDIT,e); renderSprintBoth(); }
 function spClose(){ document.querySelectorAll('.modal-mask').forEach(m=>m.remove()); }
 function toggleSprintCheck(key){
   if(key.indexOf('custom|')===0){
     const ed=sprintEdit(); const c=(ed.custom||[]).find(x=>x.id===key.slice(7));
     if(c){ c.done=!c.done; saveSprintEdit(ed); } return;
   }
-  const c=sprintChecks(); c[key]=!c[key]; setSprintChecks(c); renderSprint();
+  const c=sprintChecks(); c[key]=!c[key]; setSprintChecks(c); renderSprintBoth();
 }
 function examCountdowns(){
   const out=[];
@@ -4328,15 +4439,15 @@ function mockDropLogOf(r){
   }
 }
 function mockDelResult(idx){ const rs=mockResults(); if(idx<0||idx>=rs.length) return;
-  if(!confirm('删除这条模拟考成绩记录？\n（对应的做题记录与正确率统计也会一起回退）')) return;
+  if(!confirm('删除这条模拟考成绩记录？\n（模拟考成绩单独统计，不影响刷题正确率与等级）')) return;
   const r=rs[idx]; rs.splice(idx,1); jset(LS_MOCK_RESULT,rs);
   try{ mockDropLogOf(r); }catch(e){}
   try{ pushSync(true); }catch(e){}
-  checkAchievements(true); renderMock(); renderAllPanels(); }
+  renderMock(); renderAllPanels(); }
 function mockClearResults(){ const rs=mockResults(); if(!rs.length) return;
-  if(!confirm('确定清空全部模拟考成绩记录？\n（这些场次计入的做题记录和正确率也会一起清掉）')) return;
+  if(!confirm('确定清空全部模拟考成绩记录？\n（模拟考成绩单独统计，不影响刷题正确率与等级）')) return;
   rs.forEach(r=>{ try{ mockDropLogOf(r); }catch(e){} });
-  jset(LS_MOCK_RESULT,[]); checkAchievements(true); renderMock(); renderAllPanels();
+  jset(LS_MOCK_RESULT,[]); renderMock(); renderAllPanels();
   try{ pushSync(true); }catch(e){} }
 function mockTypeName(t){ return ({single:'单选题',multiple:'多选题',judge:'判断题',blank:'填空题',short:'简答题',think:'思考题',comprehensive:'综合题',coding:'编程题'})[t]||t; }
 function mockSetupHTML(){
@@ -4464,7 +4575,7 @@ function mockFinish(auto){
   const rs=mockResults(); rs.push(result); jset(LS_MOCK_RESULT,rs);
   mockClearRun();
   MOCK.remainMs=0;
-  mockShowResult(rs.length-1); checkAchievements(true);
+  mockShowResult(rs.length-1);
   try{ renderAllPanels(); }catch(e){}
 }
 function mockShowResult(idx){
@@ -4553,11 +4664,26 @@ function reportAdvice(d){
   if(d.papers<3) a.push('套卷练习不足，建议每天完成 1 套');
   return a.join('；')+'。';
 }
+// 学习报告里的学习进度卡片（与 renderProgress 同口径，抽出来复用）
+function reportProgressCards(){
+  const log=effLogAll(); let h='';
+  subjIds().forEach(sid=>{
+    const recs=log[sid]||[]; const lv=calcLevel(sid);
+    const scores=recs.map(r=>{ const f=Number(r.full)||100; return Math.round((Number(r.total)||0)/f*100); });
+    const avg=scores.length?Math.round(scores.reduce((a,b)=>a+b,0)/scores.length):0;
+    h+='<div class="prog-card"><div class="pc-head"><b>'+esc(SUBJ[sid].name)+'</b><span class="lv-badge" style="background:'+TIERS[lv].color+'">L'+lv+'</span></div>'+
+      '<div class="pc-stats"><div>做题 <b>'+recs.length+'</b> 套</div><div>均分 <b>'+avg+'</b>%</div><div>等级 <b>'+TIERS[lv].name+'</b></div></div>'+
+      '<div class="pc-spark">'+(scores.length?scores.slice(-8).map(s=>'<span class="sp" style="height:'+Math.max(8,s)+'%" title="'+s+'%"></span>').join(''):'<span class="pc-empty">暂无成绩</span>')+'</div></div>';
+  });
+  return h;
+}
 function renderReport(){
   const box=document.getElementById('report-box'); if(!box) return;
   const d=reportData();
   let h='<div class="pg-head"><h2>学习报告</h2><span class="pg-sub">'+d.start+' ~ '+d.end+' · 可截图分享</span></div>';
   h+='<div class="range-switch">'+[0,1,2].map(o=>'<button class="btn btn-mini '+(REPORT_RANGE.offset===o?'on':'')+'" onclick="reportWeek('+o+')">'+(o===0?'本周':o===1?'上周':'前周')+'</button>').join('')+'</div>';
+  // 学习进度并入学习报告：每科等级 / 做题套数 / 均分 / 近8次趋势
+  h+='<div class="sec-title">📈 学习进度</div><div class="prog-grid report-prog">'+reportProgressCards()+'</div>';
   h+='<div class="report-sheet"><div class="rs-head"><b>📚 考试复习 · '+reportLabel()+'学习报告</b><span>'+d.start+' 至 '+d.end+'</span></div>';
   h+='<div class="report-grid">'+[
     ['📝','做题套数',d.papers+' 套'],['🎯','正确率',d.acc+'%'],['📈','平均得分率',d.avg+'%'],['🍅','专注时长',d.pomoMin+' 分'],
@@ -4636,9 +4762,9 @@ function renderAchieve(){
 }
 
 /* ---------- 视图注册 ---------- */
-VIEWS.push('words','pomo','stats','kyhome','sprint','mock','report','achieve');
+VIEWS.push('words','pomo','stats','kyhome','sprint','mock','report');
 VIEW_TITLE.words='背单词'; VIEW_TITLE.pomo='番茄钟'; VIEW_TITLE.stats='统计'; VIEW_TITLE.kyhome='考研板块';
-VIEW_TITLE.sprint='每日冲刺'; VIEW_TITLE.mock='模拟考场'; VIEW_TITLE.report='学习报告'; VIEW_TITLE.achieve='成就徽章';
+VIEW_TITLE.sprint='每日冲刺'; VIEW_TITLE.mock='模拟考场'; VIEW_TITLE.report='学习报告';
 
 /* ============================================================
    顶层板块：期末复习 / 考研
@@ -4651,12 +4777,12 @@ const BOARDS={
     sub:'📚 期末冲刺 · 26-27学年第一学期',
     hint:'全部功能 · 快捷导航以外的页面',
     foot:'首页 / 做题 / 专注 / 统计 → 用快捷导航直达',
-    tabs:[['dash','🏠','首页'],['subjects','✏️','做题'],['pomo','🍅','专注'],['stats','📊','统计']],
-    menu:[['sprint','🚀','每日冲刺'],['mock','⏱️','模拟考场'],['report','📋','学习报告'],['achieve','🏆','成就徽章'],
-          ['today','📅','每日任务'],['progress','📈','做题进度'],['mastery','🎯','熟练度'],
+    tabs:[['dash','🏠','首页'],['subjects','✏️','做题'],['pomo','🍅','专注'],['stats','📊','统计'],
+          ['today','📅','每日任务',1],['history','🗂','做题记录',1],['mock','⏱️','模拟考场',1],['report','📋','学习报告',1]],
+    menu:[['today','📅','每日任务'],['progress','📈','做题进度'],['mastery','🎯','熟练度'],
           ['history','🗂','做题记录'],['wrong','📕','错题本'],['mgr','⚙️','科目管理'],
           ['ai','🤖','AI阅卷'],['help','❓','使用说明']],
-    views:['dash','today','subjects','progress','mastery','history','wrong','mgr','ai','help','pomo','stats','sprint','mock','report','achieve']
+    views:['dash','today','subjects','progress','mastery','history','wrong','mgr','ai','help','pomo','stats','sprint','mock','report']
   },
   kaoyan:{
     id:'kaoyan', name:'考研', home:'kyhome',
@@ -4722,7 +4848,7 @@ function removeKaoyanBoard(){
   switchBoard('final');
   adToast&&adToast('已移除考研板块，只保留期末复习');
 }
-function tabItemHTML(x){ return '<button class="tabbar-item" data-view="'+x[0]+'"><span class="ti-ico">'+x[1]+'</span><span>'+x[2]+'</span></button>'; }
+function tabItemHTML(x){ return '<button class="tabbar-item'+(x[3]?' wide-only':'')+'" data-view="'+x[0]+'"><span class="ti-ico">'+x[1]+'</span><span>'+x[2]+'</span></button>'; }
 function menuItemHTML(x){
   return '<button class="menu-item" data-view="'+x[0]+'"><span class="mi-ico">'+x[1]+'</span>'+
     '<span class="mi-txt">'+x[2]+'</span>'+
@@ -4732,7 +4858,7 @@ function applyBoard(b){
   if(!BOARDS[b]) return;
   saveBoard(b);
   const c=BOARDS[b];
-  const tab=document.getElementById('tabbar'); if(tab) tab.innerHTML='<div class="side-head"><b>📚 复习工作台</b><span>快捷导航</span></div>'+c.tabs.map(tabItemHTML).join('')+'<div class="side-foot">每日任务、错题本、做题记录等更多功能，点右上角 ☰ 打开。</div>';
+  const tab=document.getElementById('tabbar'); if(tab) tab.innerHTML='<div class="side-head"><b>📚 复习工作台</b><span>快捷导航</span></div>'+c.tabs.map(tabItemHTML).join('')+'<div class="side-foot">错题本、科目管理、AI阅卷等更多功能，点右上角 ☰ 打开。</div>';
   const mg=document.getElementById('menu-grid');
   if(mg){ mg.innerHTML=c.menu.map(menuItemHTML).join('');
     mg.style.gridTemplateColumns='repeat('+Math.min(4,Math.max(1,c.menu.length))+',1fr)'; }
@@ -4799,7 +4925,6 @@ showView=function(v){
   if(v==='sprint') renderSprint();
   if(v==='mock') renderMock();
   if(v==='report') renderReport();
-  if(v==='achieve') renderAchieve();
   // 兜底自愈：任何情况下都不允许出现「没有任何视图显示」的空白页
   if(!document.querySelector('.view.on')){
     const home=BOARDS[currentBoard()].home;
@@ -5857,6 +5982,7 @@ function bootApp(quietFirstSync){
   initSync(!!quietFirstSync);
   safeInit('refreshSUBJ',refreshSUBJ);
   safeInit('compactLog',compactLog);                // 已删除的记录（墓碑）从本地记录数组里清掉
+  safeInit('migrateMockLog',migrateMockLog);        // 旧版模拟考记录从练习记录迁到模拟考场，不影响等级/准确率
   safeInit('backfillStudyMin',backfillStudyMin);    // 老记录补单套时长
   safeInit('pruneOrphanTime',pruneOrphanTime);      // 记录删光后残留的学习时长清掉
   safeInit('recalcTodaySets',recalcTodaySets);      // 今日套数按今天的有效记录重算

@@ -29,15 +29,17 @@ with sync_playwright() as p:
     }"""); pg.wait_for_timeout(800)
     n0=pg.evaluate("(()=>{const l=JSON.parse(localStorage.getItem('fx_log')||'{}');let n=0;Object.keys(l).forEach(k=>n+=(l[k]||[]).length);return n;})()")
     ck("初始有记录可删",n0>=2,f"n0={n0}")
+    # v94: 做题记录按科目分组，默认显示当前科目的刷题记录
+    cnt0=pg.locator('#history-box details.rec').count()
     # 用第一条真实记录测删除（点垃圾桶按钮）
     pg.locator('#history-box .rec-del').first.click(); pg.wait_for_timeout(600)
     n1=pg.evaluate("(()=>{const l=JSON.parse(localStorage.getItem('fx_log')||'{}');let n=0;Object.keys(l).forEach(k=>n+=(l[k]||[]).length);return n;})()")
     ck("删除后记录数-1",n1==n0-1,f"{n0}->{n1}")
     tom=pg.evaluate("JSON.parse(localStorage.getItem('fx_del_log')||'{}')")
     ck("墓碑已写入",len(tom)>=1,str(tom)[:120])
-    # 记录列表不再显示已删记录
+    # 当前科目列表不再显示已删记录（v94 分科展示，按当前视图计数）
     cnt=pg.locator('#history-box details.rec').count()
-    ck("列表少了一条",cnt==n0-1,f"显示{cnt}条 vs {n1}")
+    ck("列表少了一条",cnt==cnt0-1,f"显示{cnt}条 vs 删除前{cnt0}条")
 
     print("== 云端墓碑同步 ==")
     # 等 pushSync 上传

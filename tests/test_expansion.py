@@ -40,11 +40,11 @@ with sync_playwright() as p:
 
     print("\n==== 0. 视图与菜单接入 ====")
     views = pg.evaluate("VIEWS.filter(v=>['sprint','mock','report','achieve'].indexOf(v)>=0)")
-    check("四个新视图已注册", set(views) == {"sprint", "mock", "report", "achieve"}, views)
+    check("新视图已注册(成就已删)", set(views) == {"sprint", "mock", "report"}, views)
+    check("成就视图已移除", "achieve" not in views)
     menu = pg.evaluate("BOARDS.final.menu.map(x=>x[0])")
-    check("菜单含冲刺/模考/报告/成就入口",
-          all(k in menu for k in ["sprint", "mock", "report", "achieve"]), menu)
-    for v in ["sprint", "mock", "report", "achieve"]:
+    check("菜单无成就入口", "achieve" not in menu, menu)
+    for v in ["sprint", "mock", "report"]:
         pg.evaluate(f"showView('{v}')")
         pg.wait_for_timeout(120)
         check(f"视图 {v} 可渲染非空内容", len(pg.locator(f"#view-{v}").inner_text()) > 20)
@@ -122,12 +122,12 @@ with sync_playwright() as p:
     pg.evaluate("showView('mock')"); pg.wait_for_timeout(150)
     check("模考历史列表显示记录", pg.locator("#mock-box .mock-rec").count() == 1)
     check("成绩单每条有删除按钮", pg.locator("#mock-box .mock-del").count() == 1)
-    # 删除单条记录：连带把做题记录与正确率一起回退
+    # 删除单条模拟考成绩：只删模拟考场记录，不影响做题记录(模拟考本就不写 fx_log)
     log_before = pg.evaluate("(jget(LS.log,{}).s1||[]).length")
     pg.evaluate("mockDelResult(0)"); pg.wait_for_timeout(200)
     check("删除后记录清零", pg.evaluate("mockResults().length") == 0)
-    check("删除成绩单同时删掉对应做题记录",
-          pg.evaluate("(jget(LS.log,{}).s1||[]).length") == log_before - 1,
+    check("删除模拟考成绩不影响做题记录",
+          pg.evaluate("(jget(LS.log,{}).s1||[]).length") == log_before,
           f"{log_before} -> {pg.evaluate('(jget(LS.log,{}).s1||[]).length')}")
     acc_after = pg.evaluate("(subjectAccuracy().find(x=>x.sid==='s1')||{total:0,acc:0})")
     tot_after = pg.evaluate("(jget(LS.log,{}).s1||[]).reduce((a,r)=>a+((r.detail||[]).filter(q=>q.graded).length),0)")
@@ -176,16 +176,10 @@ with sync_playwright() as p:
     pg.evaluate("reportWeek(1)"); pg.wait_for_timeout(120)
     check("切换上周生效", pg.evaluate("REPORT_RANGE.offset") == 1)
 
-    print("\n==== 4. 成就系统 + 连续打卡 ====")
-    ach = pg.evaluate("achievements()")
-    check("成就列表 12 枚", len(ach) == 12, len(ach))
-    check("已解锁「初出茅庐」", any(a["key"] == "first" and a["got"] for a in ach))
-    check("已解锁结构含日期", all("date" in a for a in ach))
-    pg.evaluate("showView('achieve')"); pg.wait_for_timeout(150)
-    check("成就徽章网格渲染", pg.locator("#achieve-box .achv-item").count() == 12)
-    check("已解锁徽章高亮", pg.locator("#achieve-box .achv-item.got").count() >= 1)
-    fresh = pg.evaluate("checkAchievements(true)")
-    check("检测新解锁返回列表或已记录", isinstance(fresh, list))
+    print("\n==== 4. 成就徽章已删除 ====")
+    check("achieve 视图不存在", "achieve" not in pg.evaluate("VIEWS"))
+    check("achieve 容器不存在", pg.locator("#view-achieve").count() == 0)
+    check("菜单无成就入口", "achieve" not in pg.evaluate("BOARDS.final.menu.map(x=>x[0])"))
 
     print("\n==== 5. 复习提醒已移除 ====")
     pg.evaluate("showView('sprint')"); pg.wait_for_timeout(150)
@@ -214,11 +208,11 @@ with sync_playwright() as p:
 
     print("\n==== 7. 云同步纳入新键 ====")
     collect = pg.evaluate("syncCollect(false,true)")
-    for k in ["fx_sprint_check", "fx_mock_result", "fx_achv"]:
+    for k in ["fx_sprint_check", "fx_mock_result"]:
         check(f"降级同步包含 {k}", k in collect, list(collect.keys()))
     # core 正则需覆盖新键
     check("SYNC_CORE 覆盖新键",
-          all(pg.evaluate(f"SYNC_CORE.test('{k}')") for k in ["fx_sprint_check", "fx_mock_result", "fx_achv"]))
+          all(pg.evaluate(f"SYNC_CORE.test('{k}')") for k in ["fx_sprint_check", "fx_mock_result"]))
 
     print("\n==== 8. 无 JS 异常 ====")
     check("无页面级 JS 异常", len(js_errs) == 0, js_errs[:5])

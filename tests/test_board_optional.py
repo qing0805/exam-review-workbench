@@ -41,7 +41,7 @@ with sync_playwright() as pw:
     ck('顶栏没有考研按钮', p.locator('#board-switch [data-board="kaoyan"]').count() == 0)
     ck('顶栏有「添加考研板块」', p.locator('#board-switch [data-ky-add]').count() == 1)
     ck('菜单里同样只有添加入口', p.locator('#menu-board-switch [data-board="kaoyan"]').count() == 0)
-    ck('底部导航是期末的 4 项', p.locator('#tabbar .tabbar-item').count() == 4,
+    ck('底部导航是期末的 8 项(v94新增4项仅平板/电脑显示)', p.locator('#tabbar .tabbar-item').count() == 8,
        p.locator('#tabbar .tabbar-item').count())
     ck('默认没有 JS 报错', not errs, str(errs[:2]))
 
@@ -59,7 +59,7 @@ with sync_playwright() as pw:
     p.locator('#board-switch [data-board="final"]').first.click()
     p.wait_for_timeout(600)
     ck('可切回期末', p.evaluate("currentBoard()") == 'final')
-    ck('期末导航恢复 4 项', p.locator('#tabbar .tabbar-item').count() == 4)
+    ck('期末导航恢复 8 项', p.locator('#tabbar .tabbar-item').count() == 8)
 
     print('== 4. 设置持久化 ==')
     p.reload(wait_until='networkidle')

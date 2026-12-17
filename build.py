@@ -1048,10 +1048,15 @@ menu_html = "".join(
     + '</button>' for v,ic,tx in MENU_ITEMS)
 
 # 底部导航＝每天要用的 5 个主页面（与顶部菜单零重复）
-TAB_ITEMS = [("dash","🏠","首页"),("subjects","✏️","做题"),("pomo","🍅","专注"),("stats","📊","统计")]
+TAB_ITEMS = [("dash","🏠","首页"),("subjects","✏️","做题"),("pomo","🍅","专注"),("stats","📊","统计"),
+    ("today","📅","每日任务",1),("history","🗂","做题记录",1),("mock","⏱️","模拟考场",1),("report","📋","学习报告",1)]
+def _tab_html_item(it):
+    v,ic,tx = it[0],it[1],it[2]
+    wide = ' wide-only' if len(it)>3 and it[3] else ''
+    return f'<button class="tabbar-item{wide}" data-view="{v}"><span class="ti-ico">{ic}</span><span>{tx}</span></button>'
 tab_html = ('<nav class="tabbar" id="tabbar"><div class="side-head"><b>📚 复习工作台</b><span>快捷导航</span></div>'
-    + "".join(f'<button class="tabbar-item" data-view="{v}"><span class="ti-ico">{ic}</span><span>{tx}</span></button>' for v,ic,tx in TAB_ITEMS)
-    + '<div class="side-foot">每日任务、错题本、做题记录等更多功能，点右上角 ☰ 打开。</div></nav>')
+    + "".join(_tab_html_item(it) for it in TAB_ITEMS)
+    + '<div class="side-foot">错题本、科目管理、AI阅卷等更多功能，点右上角 ☰ 打开。</div></nav>')
 
 def subj_block(sid, tcls, pcls, name):
     return f"""
@@ -1148,7 +1153,6 @@ body += '<div class="view" id="view-kyhome"><div id="kyhome-box"></div></div>'
 body += '<div class="view" id="view-sprint"><div id="sprint-box"></div></div>'
 body += '<div class="view" id="view-mock"><div id="mock-box"></div></div>'
 body += '<div class="view" id="view-report"><div id="report-box"></div></div>'
-body += '<div class="view" id="view-achieve"><div id="achieve-box"></div></div>'
 body += '</div><!-- /main-view -->'
 body += tab_html
 body += '</div><!-- /workspace -->'
@@ -1358,7 +1362,30 @@ CSS += """
   .toTop,.floatSubmit{right:calc((100vw - min(1260px, 100vw - 48px))/2 + 30px)}
   .toTop{bottom:56px}.floatSubmit{bottom:104px}
 }
+/* ===== v94: 快捷导航(平板/电脑)、做题记录分科分类型、学习报告进度 ===== */
+/* 手机端默认隐藏新增快捷导航项，平板/电脑端显示 */
+.tabbar-item.wide-only{display:none}
+@media(min-width:620px){
+  .tabbar-item.wide-only{display:flex}
+}
+/* 做题记录：科目标签 + 刷题/模拟卷切换 */
+.hist-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.hist-tab{border:1px solid var(--line);background:#fff;color:var(--sub);border-radius:18px;padding:5px 13px;font-size:12px;font-weight:700;cursor:pointer;transition:.15s}
+.hist-tab.on{background:var(--app);color:#fff;border-color:var(--app)}
+.hist-kind-tabs{display:flex;gap:8px;margin-bottom:10px}
+.hk-tab{flex:1;border:1px solid var(--line);background:#fff;color:var(--sub);border-radius:11px;padding:9px 6px;font-size:12px;font-weight:700;cursor:pointer;transition:.15s}
+.hk-tab b{color:var(--app)}
+.hk-tab.on{background:linear-gradient(120deg,#eef2ff,#f5f3ff);color:var(--app);border-color:#c7d2fe}
+.hk-tab.on b{color:var(--app)}
+.hist-summary{background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:12px;color:var(--sub);line-height:1.7;margin-bottom:10px}
+.hist-summary b{color:var(--app);font-size:13px}
+/* 学习报告里的学习进度卡片 */
+.report-prog{margin-bottom:14px}
+.report-prog .pc-head{margin-bottom:6px}
+
 """
+
+
 
 head = """<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
