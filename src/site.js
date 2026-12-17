@@ -1020,22 +1020,8 @@ function clearSelfScore(sid,key){
 }
 // 自评/改判后按「当前判定」重算本卷的错题与熟练度（幂等，不会因为多按几次 +/- 而重复累计）
 function resyncWrongForPaper(sid,st){
-  const w=jget(LS.wrong,{}); if(!w[sid]) w[sid]={kps:[],items:[]};
-  const map={}; (w[sid].items||[]).forEach(it=>{ const id=it.id||uid({stem:it.stem}); if(id) map[id]=it; });
-  const t=st.submittedAt||nowStr();
-  detailOf(st).forEach(q=>{
-    const id=uid({stem:q.stem}); if(!id) return;
-    const old=map[id];
-    if(q.graded&&q.wrong){
-      map[id]=Object.assign({},old||{},{id,stem:q.stem,ans:q.ans,explain:q.explain,kp:q.kp,src:q.src,
-        checklist:q.checklist,type:q.type,userAns:q.userAns,time:t,round:st.round,
-        times:Number(old&&old.times)||1,streak:0,cleared:false,lastWrong:t});
-    }else if(q.graded&&!q.wrong&&old&&String(old.time||'')===String(t)){
-      delete map[id];         // 本卷刚判错、改判后算对 → 从错题本移除
-    }
-  });
-  w[sid]={kps:Array.from(new Set(Object.values(map).map(x=>x.kp).filter(Boolean))),items:Object.values(map)};
-  jset(LS.wrong,w);
+  // 判分/改判后统一按最新规则重算错题本：做对即抵消删除，做错重新收录
+  try{ rebuildWrongBook(sid); }catch(e){}
 }
 /* 自评/改判会触发整页重绘。重绘前记下「滚动位置 + 展开项 + 回看筛选」，
    重绘后原样恢复，避免刚打的分还没确认就被顶回页面顶部、详情也被收起。 */
@@ -1368,6 +1354,19 @@ function switchSweepMode(sid,mode){
   enterSweep(sid,mode);
   renderPaper(sid); renderAllPanels(); window.scrollTo({top:0,behavior:'smooth'});
 }
+/* 通刷客观题 / 错题巩固逐题判分 → 同步错题本：做对即抵消删除，做错重新收录（并记次数） */
+function markPracticeResult(sid,q,ok,userAns){
+  const id=uid(q); if(!id) return;
+  const key='fx_qres_'+sid;
+  let o=jget(key,{}); if(!o||typeof o!=='object'||Array.isArray(o)) o={};
+  const prev=o[id]||{};
+  const times=ok?0:(prev.ok===false?((Number(prev.times)||1)+1):1);
+  o[id]={ok:!!ok,t:nowStr(),ans:userAns,times:times,stem:q.stem||'',type:q.type||'',
+    kp:q.kp||'',src:q.src||''};
+  jset(key,o);
+  try{ rebuildWrongBook(sid); }catch(e){}
+  try{ renderChrome(); }catch(e){}
+}
 function sweepSubmit(sid){
   const ss=sweepSession[sid]; if(!ss||ss.checked) return;
   const q=ss.list[ss.idx]; if(!q) return;
@@ -1386,6 +1385,7 @@ function sweepSubmit(sid){
     const rec=sweepRec(sid); rec[k]={ok:ok,t:nowStr(),ans:ans}; jset(LS_SWEEP(sid),rec);
   }
   ss.checked=true; ss.lastOk=ok;
+  try{ markPracticeResult(sid,q,ok,ans); }catch(e){}
   // 判分后当场锁住选项（不重绘整卡，页面保持不动）
   const card=document.querySelector('#paper-'+sid+' .sweep-card');
   if(card) card.querySelectorAll('.opts input').forEach(el=>{ el.disabled=true; });
@@ -2028,30 +2028,58 @@ function rebuildHistoryFromLog(sid){
   p[sid].history=hist; p[sid].best=best;
   saveProfile(p); refreshLevels();
 }
-// ② 错题本：按剩余记录重放「答错收录 / 答对累计连对」，
-//    记录里已经找不到的错题整条移除（连对次数、反复错、已巩固状态一起重算）
-function rebuildWrongBook(sid){
+// ② 错题本：按剩余记录重放「做错收录 / 做对即抵消删除」，之后再错会重新收录。
+//    通刷客观题 / 错题巩固的逐题结果存在 fx_qres_<sid>，时间更新时覆盖套卷记录。
+function computeWrongMap(sid){
   const recs=stripTombstoned(sid,(jget(LS.log,{})[sid]||[])).slice()
     .sort((a,b)=>String((a&&a.time)||'').localeCompare(String((b&&b.time)||'')));
-  const map={}, kpSet=new Set();
+  const map={}, lastLog={};
   recs.forEach(r=>{
+    const t=r.time||'';
     (((r&&r.detail)||[])).forEach(q=>{
       if(!q||!q.graded) return;
       const id=uid({stem:q.stem}); if(!id) return;
-      const old=map[id], t=r.time||'';
+      lastLog[id]=t;
       if(q.wrong){
+        const old=map[id];
+        const rd=String(r.round==null?'':r.round);
+        const rounds=old&&Array.isArray(old.rounds)?old.rounds.slice():[];
+        if(rd&&rounds.indexOf(rd)<0) rounds.push(rd);
         map[id]=Object.assign({},old||{},{id,stem:q.stem,ans:q.ans,explain:q.explain,kp:q.kp,src:q.src,
-          checklist:q.checklist,type:q.type,userAns:q.userAns,time:t,round:r.round,
-          times:(Number(old&&old.times)||0)+1,streak:0,cleared:false,lastWrong:t});
-        if(q.kp) kpSet.add(q.kp);
-      }else if(old){                                // 做对不删，累计连对，连对 2 次算已巩固
-        old.streak=(Number(old.streak)||0)+1; old.lastRight=t; old.cleared=old.streak>=2;
+          options:q.options||[],checklist:q.checklist,type:q.type,userAns:q.userAns,time:t,round:r.round,
+          origin:q.origin||'',aiVariant:!!q.aiVariant,
+          rounds:rounds,times:old?(Number(old.times)||1)+1:1,lastWrong:t,lastRight:''});
+      }else{
+        delete map[id];                    // 做对一次就抵消（删除），不再累计连对
       }
     });
   });
+  let ov={};
+  try{ ov=jget('fx_qres_'+sid,{}); }catch(e){ ov={}; }
+  if(ov&&typeof ov==='object'&&!Array.isArray(ov)){
+    Object.keys(ov).forEach(id=>{
+      const o=ov[id]; if(!o) return;
+      const lt=lastLog[id]||'';
+      if(lt&&String(o.t||'')<String(lt)) return;    // 比套卷记录旧的练习结果不覆盖
+      const old=map[id];
+      if(o.ok){ delete map[id]; return; }           // 刷题做对：抵消删除
+      map[id]=Object.assign({},old||{},{id,stem:o.stem||(old&&old.stem)||'',ans:(old&&old.ans)||'',
+        explain:(old&&old.explain)||'',kp:o.kp||(old&&old.kp)||'',src:o.src||(old&&old.src)||'',
+        options:(old&&old.options)||[],type:o.type||(old&&old.type)||'',userAns:o.ans||'',
+        origin:(old&&old.origin)||'',aiVariant:!!(old&&old.aiVariant),
+        time:o.t||(old&&old.time)||'',round:(old&&old.round),rounds:(old&&old.rounds)||[],
+        times:old?((Number(old.times)||1)+(Number(o.times)||1)):(Number(o.times)||1),
+        lastWrong:o.t||'',lastRight:''});
+    });
+  }
+  return map;
+}
+function rebuildWrongBook(sid){
+  const map=computeWrongMap(sid);
   const w=jget(LS.wrong,{});
-  if(!Object.keys(map).length) delete w[sid];
-  else w[sid]={kps:Array.from(kpSet),items:Object.values(map)};
+  const items=Object.values(map);
+  if(!items.length) delete w[sid];
+  else w[sid]={kps:Array.from(new Set(items.map(x=>x.kp).filter(Boolean))),items:items};
   jset(LS.wrong,w);
 }
 function delRecord(sid,idx){
@@ -2127,31 +2155,11 @@ function pruneWrongOnce(force){
   subjIds().forEach(sid=>{ try{ rebuildWrongBook(sid); }catch(e){} });
   jset('fx_wrong_v1',1);
 }
-/* 同一道题反复错是常态：做对一次不再直接删掉，而是累计「连续做对」，
-   连对 2 次才归到「已巩固」。历史错次以 fx_log 做题记录为准（见 wrongLogStats）。 */
+/* 错题本规则：做对一次就抵消（删除）；之后再做错会重新收录。
+   套卷记录写 fx_log（按时间重放），通刷/错题巩固逐题结果写 fx_qres_<sid> 覆盖最新状态。 */
 function syncWrong(sid,st){
-  const w=jget(LS.wrong,{}); if(!w[sid]) w[sid]={kps:[],items:[]};
-  const map={}; (w[sid].items||[]).forEach(it=>{ const id=it.id||uid({stem:it.stem}); if(id) map[id]=Object.assign({},it,{id}); });
-  const kpSet=new Set((w[sid].kps||[]));
-  const t=st.submittedAt||nowStr();
-  detailOf(st).forEach(q=>{
-    const id=uid({stem:q.stem}); if(!id) return;
-    const old=map[id];
-    if(q.graded&&q.wrong){
-      map[id]=Object.assign({},old||{},{
-        id,stem:q.stem,ans:q.ans,explain:q.explain,kp:q.kp,src:q.src,checklist:q.checklist,
-        type:q.type,userAns:q.userAns,time:t,round:st.round,
-        times:(Number(old&&old.times)||0)+1,streak:0,cleared:false,lastWrong:t});
-      kpSet.add(q.kp);
-    }else if(q.graded&&!q.wrong&&old){
-      // 不删：反复错的题要一直留着提醒，连对 2 次后才算「已巩固」
-      old.streak=(Number(old.streak)||0)+1; old.lastRight=t; old.cleared=(old.streak>=2);
-    }
-  });
-  w[sid]={kps:Array.from(kpSet),items:Object.values(map)};
-  jset(LS.wrong,w);
+  rebuildWrongBook(sid);
 }
-
 /* ---------------- 每日任务（每科独立） ----------------
    结构: fx_daily = { '2026-12-02': { s1:{done,goal,sessions}, s2:{...} } } */
 function getDaily(){ return jget(LS.daily,{}); }
@@ -2617,21 +2625,14 @@ function histToggleAll(btn){
    两台设备各做的卷子都留着，所以从它回算「同一题一共错过几次 / 第几套错过 /
    连续做对几次」最准，也天然兼容旧版错题本（同一题只留最后一次）和多设备同步。 */
 function wrongLogStats(){
-  const log=effLogAll(), m={};
-  Object.keys(log).forEach(sid=>{
-    (log[sid]||[]).slice().sort((a,b)=>String((a&&a.time)||'').localeCompare(String((b&&b.time)||''))).forEach(r=>{
-      (((r&&r.detail)||[])).forEach(q=>{
-        if(!q||!q.graded) return;                 // 未自评的主观题不参与统计
-        const id=uid({stem:q.stem}); if(!id) return;
-        const k=sid+'|'+id, t=r.time||'';
-        if(!m[k]) m[k]={times:0,streak:0,lastWrong:'',lastRight:'',rounds:[]};
-        const o=m[k];
-        if(q.wrong){
-          o.times++; o.streak=0; o.lastWrong=t;
-          const rd=String(r.round==null?'':r.round);
-          if(rd&&o.rounds.indexOf(rd)<0) o.rounds.push(rd);
-        }else{ o.streak++; o.lastRight=t; }
-      });
+  // 兼容导出：按最新规则（做对即抵消）统计还在错题本里的题
+  const m={};
+  subjIds().forEach(sid=>{
+    const mp=computeWrongMap(sid);
+    Object.keys(mp).forEach(id=>{
+      const o=mp[id];
+      m[sid+'|'+id]={times:o.times||1,streak:0,lastWrong:o.lastWrong||o.time||'',
+        lastRight:'',rounds:o.round?[String(o.round)]:[]};
     });
   });
   return m;
@@ -2641,28 +2642,18 @@ function bankIndexOf(sid){
   (b.sections||[]).forEach(s=>(s.questions||[]).forEach(q=>{ const id=uid(q); if(id) idx[id]=q; }));
   return idx;
 }
-/* 错题条目 = 错题本 items（有完整作答信息）+ 做题记录里被旧逻辑「做对即删除」、
-   或多设备同步覆盖掉的题；再用题库补齐解析/出处。 */
+/* 错题条目：当前还错的题（做对即从错题本抵消删除，再错重新收录），
+   并用题库补齐选项 / 正确答案 / 解析 / 出处，选择题也能直接看到题目和正确选项原文。 */
 function wrongItemsOf(sid,stats){
-  const w=jget(LS.wrong,{}), log=effLogAll(), map={};
-  (((w[sid]||{}).items)||[]).forEach(it=>{ const id=it.id||uid({stem:it.stem}); if(id) map[id]=Object.assign({},it,{id}); });
-  (log[sid]||[]).forEach(r=>(((r&&r.detail)||[])).forEach(q=>{
-    if(!q||!q.graded||!q.wrong) return;
-    const id=uid({stem:q.stem}); if(!id||map[id]) return;
-    map[id]={id,stem:q.stem,ans:q.ans,explain:q.explain,kp:q.kp||'综合',src:q.src||'',
-      checklist:q.checklist||[],type:q.type,userAns:q.userAns,time:r.time||'',round:r.round};
-  }));
-  const idx=bankIndexOf(sid);
-  return Object.values(map).filter(it=>stats[sid+'|'+it.id]).map(it=>{   // 记录里已没有的错题不再显示
-    const st=stats[sid+'|'+it.id]||{times:0,streak:0,rounds:[]}, bq=idx[it.id]||{};
-    const streak=Number(st.streak)||0;
+  const map=computeWrongMap(sid), idx=bankIndexOf(sid);
+  return Object.values(map).map(it=>{
+    const bq=idx[it.id]||{};
     return Object.assign({},it,{
-      times:Math.max(1,Number(it.times)||0,Number(st.times)||0),
-      streak,rounds:st.rounds||[],
-      lastWrong:st.lastWrong||it.time||'',lastRight:st.lastRight||'',
-      cleared:(it.cleared===true)||streak>=2,
       kp:it.kp||bq.kp||'综合',src:it.src||bq.src||'复习资料',
-      ans:(it.ans||bq.ans||''),explain:(it.explain||bq.explain||'')
+      ans:(it.ans||bq.ans||''),explain:(it.explain||bq.explain||''),
+      options:(it.options&&it.options.length?it.options:(bq.options||[])),
+      type:it.type||bq.type||'',
+      cleared:false,streak:0
     });
   });
 }
@@ -2672,11 +2663,21 @@ function wrongCount(){
   subjIds().forEach(sid=>{ n+=wrongItemsOf(sid,stats).length; });
   return n;
 }
+function choiceOptText(options,keys){
+  const mp={}; (options||[]).forEach(o=>{ mp[String(o.k).toUpperCase()]=o.t; });
+  const ks=String(keys==null?'':keys).toUpperCase().replace(/[^A-Z]/g,'').split('');
+  return ks.map(k=>k+(mp[k]!==undefined?'．'+mp[k]:'')).join('　');
+}
 function wrongMemo(it){
   const clean=s=>String(s==null?'':s).replace(/<[^>]+>/g,'').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').trim();
-  const e=clean(it.explain).replace(/^正确答案\s*[:：]\s*/,'').replace(/^答案\s*[:：]\s*/,'');
-  if(e) return e;
+  const opts=it.options||[];
+  const isChoice=(it.type==='single'||it.type==='multiple')&&opts.length;
   const a=clean(it.ans);
+  const ansTxt=isChoice?(choiceOptText(opts,it.ans)||a):a;
+  const e=clean(it.explain).replace(/^正确答案\s*[:：]\s*/,'').replace(/^答案\s*[:：]\s*/,'');
+  const eUseful=e&&e.length>2&&!/^[A-D][。.、]?$/i.test(e);
+  if(ansTxt) return '✅ 正确答案：'+ansTxt+(eUseful?'　'+e:'');
+  if(eUseful) return e;
   if(a&&a.length>1&&!/^[A-D]{1,4}$/i.test(a)) return '正确答案：'+a;
   return '';
 }
@@ -2695,32 +2696,30 @@ function renderWrongPanel(){
   const stats=wrongLogStats(), all={};
   subjIds().forEach(sid=>{ const its=wrongItemsOf(sid,stats); if(its.length) all[sid]=its; });
   const sids=Object.keys(all);
-  if(!sids.length){ box.innerHTML='<div class="empty">错题本为空。交卷后答错的题会自动收录，按科目分开、按知识点归类，并标注来自复习资料的哪个知识点（未自评的主观题不会误收）。</div>'; return; }
+  if(!sids.length){ box.innerHTML='<div class="empty">错题本为空。交卷后答错的题会自动收录；之后在套卷、通刷客观题、错题巩固里做对一次，就会自动从错题本抵消删除，再做错又会重新收录。</div>'; return; }
   if(!WRONG_UI.sid||!all[WRONG_UI.sid]) WRONG_UI.sid=sids[0];
+  if(WRONG_UI.scope==='done') WRONG_UI.scope='todo';
   const sid=WRONG_UI.sid;
   const whole=sids.reduce((a,s)=>a.concat(all[s]),[]);
-  const hotAll=whole.filter(it=>it.times>=2&&!it.cleared).length;
+  const hotAll=whole.filter(it=>it.times>=2).length;
   const kpAll=new Set(whole.map(it=>it.sid+'|'+it.kp)).size;
 
   // 顶部：总览 + 说明 + 筛选
-  let h='<div class="w-stat">错题 <b>'+whole.length+'</b> 条 · <span class="red">🔴 反复错 <b>'+hotAll+'</b> 条</span> · 知识点 <b>'+kpAll+'</b> 个</div>'+
-    '<div class="w-note">📌 不再把错题堆成一长条：先<b>按科目分开</b>，再把同一个<b>知识点</b>的错题收进一张卡。卡片里直接给记忆要点，点「🙈 遮住自测」先自己回忆、再对答案，最后「🎯 针对这个知识点再考」。<br>✋ 上方科目标签切换查看其它科目，<b>每条错题都还在、没有删</b>；想回看<b>答过的所有题（含答对的）</b>，去「做题记录」点开对应套卷。</div>';
-  const cur=all[sid], cntTodo=cur.filter(it=>!it.cleared).length,
-    cntHot=cur.filter(it=>it.times>=2&&!it.cleared).length, cntDone=cur.filter(it=>it.cleared).length;
-  const scopes=[['todo','待攻克 '+cntTodo,''],['hot','🔴 反复错 '+cntHot,'hot'],['all','全部 '+cur.length,''],['done','✅ 已巩固 '+cntDone,'']];
+  let h='<div class="w-stat">当前错题 <b>'+whole.length+'</b> 条 · <span class="red">🔴 反复错 <b>'+hotAll+'</b> 条</span> · 知识点 <b>'+kpAll+'</b> 个</div>'+
+    '<div class="w-note">📌 错题本只留<b>现在还没掌握</b>的题：在套卷、通刷客观题或错题巩固里<b>做对一次就自动抵消（删除）</b>；之后<b>再做错会重新收录</b>。选择题展开即可看到完整题目、全部选项和正确选项原文，不用再猜字母。<br>✋ 上方科目标签切换查看其它科目；想回看<b>答过的所有题（含答对的）</b>，去「做题记录」点开对应套卷。</div>';
+  const cur=all[sid], cntTodo=cur.length, cntHot=cur.filter(it=>it.times>=2).length;
+  const scopes=[['todo','待攻克 '+cntTodo,''],['hot','🔴 反复错 '+cntHot,'hot'],['all','全部 '+cur.length,'']];
   h+='<div class="w-scope">'+scopes.map(s=>'<button class="'+(WRONG_UI.scope===s[0]?'on ':'')+s[2]+'" onclick="wrongSetScope(\''+s[0]+'\')">'+s[1]+'</button>').join('')+'</div>';
   // 科目 tab（只列有错题的科目）
   h+='<div class="w-tabs">'+sids.map(s=>{
-    const n=all[s].filter(it=>!it.cleared).length, hn=all[s].filter(it=>it.times>=2&&!it.cleared).length;
+    const n=all[s].length, hn=all[s].filter(it=>it.times>=2).length;
     const short=((SUBJ[s]||{}).short)||s;
     return '<button class="w-tab'+(s===sid?' on':'')+'" onclick="wrongSetSid(\''+s+'\')">'+esc(short)+' <em>'+n+(hn?' · 🔴'+hn:'')+'</em></button>';
   }).join('')+'</div>';
 
   let list=cur;
-  if(WRONG_UI.scope==='todo') list=cur.filter(it=>!it.cleared);
-  else if(WRONG_UI.scope==='hot') list=cur.filter(it=>it.times>=2&&!it.cleared);
-  else if(WRONG_UI.scope==='done') list=cur.filter(it=>it.cleared);
-  if(!list.length){ box.innerHTML=h+'<div class="empty">这一栏暂时没有题目 🙌<br><span style="font-size:11px">反复错的题会标红留在「待攻克」里，连续做对 2 次才移到「已巩固」。</span></div>'; return; }
+  if(WRONG_UI.scope==='hot') list=cur.filter(it=>it.times>=2);
+  if(!list.length){ box.innerHTML=h+'<div class="empty">这一栏暂时没有题目 🙌<br><span style="font-size:11px">做错的题会留在这里；做对一次自动抵消删除，再错会重新收录。</span></div>'; return; }
 
   // 按知识点聚合成记忆卡：累计错次多的排最前
   const groups={};
@@ -2734,14 +2733,14 @@ function renderWrongPanel(){
   });
   h+='<div class="w-list">';
   gs.forEach((g,gi)=>{
-    const hot=g.items.some(it=>it.times>=2&&!it.cleared), stubborn=g.items.some(it=>it.times>=3&&!it.cleared);
+    const hot=g.items.some(it=>it.times>=2), stubborn=g.items.some(it=>it.times>=3);
     const cls=stubborn?' stubborn':(hot?' hot':'');
     const sum=g.items.reduce((a,it)=>a+it.times,0);
     const cntCls=stubborn?'deep':(hot?'red':'');
-    // 记忆要点：错得最多的题优先，最多取 2 条，直接可见（不用展开题目）
+    // 记忆要点：直接给正确选项原文/答案（选择题不再只有字母），最多 2 条
     let memos=Array.from(new Set(g.items.slice().sort((a,b)=>b.times-a.times).map(wrongMemo).filter(Boolean))).slice(0,2);
-    const memoHtml=memos.length?memos.map((x,i)=>'<div class="mm"><b>'+(i+1)+'.</b> '+esc(x.length>180?x.slice(0,180)+'…':x)+'</div>').join(''):
-      '<div class="mm">这道题暂无文字解析，展开下方题目看正确答案。</div>';
+    const memoHtml=memos.length?memos.map((x,i)=>'<div class="mm"><b>'+(i+1)+'.</b> '+esc(x.length>200?x.slice(0,200)+'…':x)+'</div>').join(''):
+      '<div class="mm">展开下方题目查看完整题干、选项与正确答案。</div>';
     const hid=!!WRONG_UI.hidden[gi];
     h+='<div class="w-card'+cls+'">'+
       '<div class="w-kp-head"><div class="w-kp-name">🎯 '+esc(g.kp)+'</div><span class="w-cnt '+cntCls+'">累计错 '+sum+' 次</span></div>'+
@@ -2752,16 +2751,34 @@ function renderWrongPanel(){
       '<div class="w-qs">';
     g.items.slice().sort((a,b)=>b.times-a.times||String(b.lastWrong).localeCompare(String(a.lastWrong))).forEach(it=>{
       const t=it.times, qcls=t>=3?' stubborn':(t>=2?' hot':'');
-      const tag=it.cleared?('✅ 连对 '+it.streak+' 次'):(t>=3?('🔥 顽固 · 错 '+t+' 次'):(t>=2?('🔴 反复错 '+t+' 次'):'错 1 次'));
-      const ua=Array.isArray(it.userAns)?it.userAns.join(''):(it.userAns||'（空）');
+      const tag=(t>=3?('🔥 顽固 · 错 '+t+' 次'):(t>=2?('🔴 反复错 '+t+' 次'):'错 1 次'));
+      const uaRaw=Array.isArray(it.userAns)?it.userAns.join(''):(it.userAns||'');
+      const opts=it.options||[];
+      const isChoice=(it.type==='single'||it.type==='multiple')&&opts.length;
+      const ua=isChoice&&/[A-Za-z]/.test(uaRaw)?choiceOptText(opts,uaRaw):(uaRaw||'（空）');
+      const ansShow=isChoice?(choiceOptText(opts,it.ans)||it.ans||'见解析'):(it.ans||'见解析');
+      let optHtml='';
+      if(isChoice){
+        const ansSet=String(it.ans||'').toUpperCase().replace(/[^A-Z]/g,'').split('');
+        const mySet=String(uaRaw).toUpperCase().replace(/[^A-Z]/g,'').split('');
+        optHtml='<div class="w-opts">'+opts.map(o=>{
+          const k=String(o.k).toUpperCase();
+          const isAns=ansSet.indexOf(k)>=0, isMine=mySet.indexOf(k)>=0;
+          return '<div class="w-opt'+(isAns?' correct':'')+(isMine&&!isAns?' mine':'')+'"><b>'+esc(o.k)+'.</b> <span>'+esc(o.t||'')+'</span>'+
+            (isAns?'<span class="w-opt-tag ok">✅ 正确答案</span>':'')+(isMine?'<span class="w-opt-tag my">你的作答</span>':'')+'</div>';
+        }).join('')+'</div>';
+      }
       const cl=it.checklist||[];
-      h+='<details class="w-q'+(it.cleared?'':qcls)+'"><summary><span class="w-tag">'+tag+'</span><span>'+esc(qtext(it).slice(0,100))+'</span></summary>'+
+      const eTxt=String(it.explain||'').replace(/<[^>]+>/g,'').trim();
+      const eUseful=eTxt&&eTxt.length>2&&!/^[A-D][。.、]?$/i.test(eTxt);
+      h+='<details class="w-q'+qcls+'"><summary><span class="w-tag">'+tag+'</span><span>'+esc(qtext(it).slice(0,110))+'</span></summary>'+
         '<div class="w-q-body">'+
         (it.rounds&&it.rounds.length>1?'<div class="wr">📅 第 <b>'+esc(it.rounds.join('、'))+'</b> 套卷都错过这道题</div>':'')+
-        '<div class="wr">你的作答：<b>'+esc(ua)+'</b>　正确答案：<span class="ok">'+esc(it.ans||'见解析')+'</span></div>'+
+        '<div class="wr w-q-full"><div class="w-q-stem">'+stemHTML(it)+'</div></div>'+
+        optHtml+
+        '<div class="wr">你的作答：<b>'+esc(ua)+'</b>　正确答案：<span class="ok">'+esc(ansShow)+'</span></div>'+
         '<div class="wr">考点：'+esc(it.kp)+' · 📚 '+esc(it.src||'复习资料')+(cl.length?' · 自查清单第 '+cl.join('、')+' 条':'')+'</div>'+
-        (it.explain?'<div class="wr">解析：'+safeRich(it.explain)+'</div>':'')+
-        (it.lastRight?'<div class="wr">最近做对：'+esc(it.lastRight)+'（连续做对 '+it.streak+' 次）</div>':'')+
+        (eUseful?'<div class="wr">解析：'+richTextHTML(safeRich(it.explain))+'</div>':'')+
         '</div></details>';
     });
     h+='</div><button class="w-drill" onclick="wrongDrillGroup('+gi+')">🎯 针对「'+esc(g.kp)+'」抽变式题再考</button></div>';

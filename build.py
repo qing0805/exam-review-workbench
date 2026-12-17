@@ -340,6 +340,20 @@ pre code{background:none;color:inherit;padding:0}
 .w-q-body .wr{padding:4px 0;border-bottom:1px dashed var(--line)}
 .w-q-body .wr:last-child{border-bottom:none}
 .w-q-body .wr b{color:#dc2626}.w-q-body .wr .ok{color:var(--ok);font-weight:800}
+/* 错题本：展开显示完整题干 + 选项（标出正确答案 / 你的作答） */
+.w-q-body .w-q-full{max-height:none}
+.w-q-stem{font-size:12.5px;line-height:1.75;color:var(--ink)}
+.w-q-stem .stem-line,.w-q-stem .stem-sub{font-weight:600}
+.w-opts{display:flex;flex-direction:column;gap:5px;margin:6px 0 4px}
+.w-opt{display:flex;align-items:flex-start;gap:5px;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-size:12px;line-height:1.6;background:#fff;color:var(--ink)}
+.w-opt b{color:var(--sub);flex:0 0 auto}
+.w-opt.correct{border-color:#86efac;background:#f0fdf4}
+.w-opt.correct b{color:#15803d}
+.w-opt.mine{border-color:#fca5a5;background:#fef2f2}
+.w-opt.mine b{color:#b91c1c}
+.w-opt-tag{font-size:10px;font-weight:800;border-radius:6px;padding:1px 6px;margin-left:auto;white-space:nowrap}
+.w-opt-tag.ok{background:#dcfce7;color:#15803d}
+.w-opt-tag.my{background:#fee2e2;color:#b91c1c}
 .w-drill{width:100%;margin-top:10px;border:1px solid #fecaca;background:#fef2f2;color:#b91c1c;border-radius:9px;padding:9px;font-size:12px;font-weight:800;cursor:pointer}
 .w-drill:active{background:#fee2e2}
 
