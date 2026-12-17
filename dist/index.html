@@ -2564,7 +2564,9 @@ function switchSweepMode(sid,mode){
   enterSweep(sid,mode);
   renderPaper(sid); renderAllPanels(); window.scrollTo({top:0,behavior:'smooth'});
 }
-/* 通刷客观题 / 错题巩固逐题判分 → 同步错题本：做对即抵消删除，做错重新收录（并记次数） */
+/* 通刷客观题逐题判分 → 同步错题本：做对即抵消删除，做错重新收录（并记次数）。
+   注意：错题巩固（mode==='reinf'）不调用本函数 —— 它有自己的连对/攻克记录（fx_reinf），
+   做错不会进错题本，所以做对也不能去删错题本里的题，保持原来的独立逻辑。 */
 function markPracticeResult(sid,q,ok,userAns){
   const id=uid(q); if(!id) return;
   const key='fx_qres_'+sid;
@@ -2572,7 +2574,7 @@ function markPracticeResult(sid,q,ok,userAns){
   const prev=o[id]||{};
   const times=ok?0:(prev.ok===false?((Number(prev.times)||1)+1):1);
   o[id]={ok:!!ok,t:nowStr(),ans:userAns,times:times,stem:q.stem||'',type:q.type||'',
-    kp:q.kp||'',src:q.src||''};
+    kp:q.kp||'',src:q.src||'',from:'sweep'};
   jset(key,o);
   try{ rebuildWrongBook(sid); }catch(e){}
   try{ renderChrome(); }catch(e){}
@@ -2595,7 +2597,8 @@ function sweepSubmit(sid){
     const rec=sweepRec(sid); rec[k]={ok:ok,t:nowStr(),ans:ans}; jset(LS_SWEEP(sid),rec);
   }
   ss.checked=true; ss.lastOk=ok;
-  try{ markPracticeResult(sid,q,ok,ans); }catch(e){}
+  // 错题巩固不参与错题本的「做对即抵消 / 做错即收录」，只更新自己的连对攻克记录
+  if(ss.mode!=='reinf'){ try{ markPracticeResult(sid,q,ok,ans); }catch(e){} }
   // 判分后当场锁住选项（不重绘整卡，页面保持不动）
   const card=document.querySelector('#paper-'+sid+' .sweep-card');
   if(card) card.querySelectorAll('.opts input').forEach(el=>{ el.disabled=true; });
@@ -3267,6 +3270,18 @@ function computeWrongMap(sid){
   let ov={};
   try{ ov=jget('fx_qres_'+sid,{}); }catch(e){ ov={}; }
   if(ov&&typeof ov==='object'&&!Array.isArray(ov)){
+    // 修正 v92 的历史误写：当时错题巩固也写了 fx_qres，与同一秒写入的 fx_reinf 时间一致。
+    // 这类记录不是通刷结果，删掉它，让错题本回到套卷记录决定的原样。
+    let rr={};
+    try{ rr=jget(LS_REINF(sid),{}); }catch(e){ rr={}; }
+    let dirty=false;
+    Object.keys(ov).forEach(id=>{
+      const o=ov[id]; if(!o) return;
+      if(o.from==='reinf'){ delete ov[id]; dirty=true; return; }
+      const r=rr[id];
+      if(!o.from&&r&&o.t&&r.t&&String(o.t)===String(r.t)&&o.ok){ delete ov[id]; dirty=true; }
+    });
+    if(dirty){ try{ jset('fx_qres_'+sid,ov); }catch(e){} }
     Object.keys(ov).forEach(id=>{
       const o=ov[id]; if(!o) return;
       const lt=lastLog[id]||'';

@@ -136,6 +136,43 @@ with sync_playwright() as p:
     ck('通刷做错会收录进错题本', any(r3['c'] in x for x in r3['afterWrong']), r3)
     ck('通刷再做对即抵消删除', not any(r3['c'] in x for x in r3['afterRight']), r3)
 
+    print('\n== 4b. 错题巩固：沿用原逻辑，不影响错题本（做对不删、做错不收录）==')
+    r5 = pg.evaluate("""() => {
+      // 重置错题本状态：qA/qB 来自套卷记录，qC 已被通刷抵消
+      jset('fx_qres_s3',{}); jset('fx_reinf_s3',{}); jset('fx_sweep_s3',{});
+      rebuildWrongBook('s3'); renderAllPanels();
+      const before = wrongItemsOf('s3', wrongLogStats()).map(x=>x.stem.slice(0,16));
+      // 构造通刷错题池：让 qB 在 sweepRec 里标记为做错，才会进入错题巩固题源
+      const qB = bankOf('s3').sections[0].questions.find(q=>q.stem.indexOf('梯度下降算法的基本思想')>=0);
+      const qA = bankOf('s3').sections[0].questions.find(q=>q.stem.indexOf('神经网络的训练是指？')>=0);
+      const rec = sweepRec('s3');
+      rec[uid(qB)] = {ok:false,t:nowStr(),ans:'A'}; rec[uid(qA)] = {ok:false,t:nowStr(),ans:'A'};
+      jset('fx_sweep_s3', rec);
+      // 进入错题巩固模式，答对 qB（原本在错题本里）
+      enterSweep('s3','reinf');
+      const ss = sweepSession['s3'];
+      ss.list = [Object.assign({type:'single',per:2}, qB, {options:qB.options})];
+      ss.idx = 0; ss.chosen = qB.ans; ss.checked = false;
+      renderPaper('s3');
+      sweepSubmit('s3');
+      const afterRight = wrongItemsOf('s3', wrongLogStats()).map(x=>x.stem.slice(0,16));
+      const qres = jget('fx_qres_s3',{});
+      const rr = jget('fx_reinf_s3',{});
+      // 再做一次错题巩固：这题答错
+      ss.checked=false; ss.chosen = (qB.options||[]).map(o=>o.k).find(k=>k!==qB.ans) || 'A';
+      sweepSubmit('s3');
+      const afterWrong = wrongItemsOf('s3', wrongLogStats()).map(x=>x.stem.slice(0,16));
+      const rr2 = jget('fx_reinf_s3',{});
+      return {before, afterRight, afterWrong, qresCount:Object.keys(qres).length,
+              streakAfterRight:(rr[uid(qB)]||{}).streak, streakAfterWrong:(rr2[uid(qB)]||{}).streak,
+              b:qB.stem.slice(0,16)};
+    }""")
+    pg.wait_for_timeout(300)
+    ck('错题巩固答对后，错题本里的题仍在（不删）', any(r5['b'] in x for x in r5['afterRight']), r5)
+    ck('错题巩固答错后，错题本不变（不收录/不计数）', r5['afterRight'] == r5['afterWrong'], r5)
+    ck('错题巩固不写 fx_qres（不影响错题本同步）', r5['qresCount'] == 0, r5['qresCount'])
+    ck('错题巩固仍走自己的连对/归零逻辑', r5['streakAfterRight'] == 1 and r5['streakAfterWrong'] == 0, r5)
+
     print('\n== 5. 刷新后抵消状态保留 ==')
     pg.reload(wait_until='domcontentloaded')
     pg.wait_for_timeout(1500)
