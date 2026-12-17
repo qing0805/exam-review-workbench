@@ -371,13 +371,13 @@ details.orig-sec[open]>summary::before{transform:rotate(90deg)}
 .orig-opt b{color:var(--app);display:inline-block;min-width:18px}
 .orig-ans{font-size:12.5px;color:#0f766e;background:#ecfdf5;border-radius:7px;padding:6px 9px;margin-bottom:7px}
 .orig-explain{line-height:1.7;word-break:break-word}
-.orig-explain pre{background:#0f172a;color:#e2e8f0;padding:10px;border-radius:8px;overflow:auto;font-size:11.5px}
+.orig-explain pre{background:#0f172a;color:#e2e8f0;padding:10px;border-radius:8px;overflow:auto;font-size:11.5px;white-space:pre-wrap;overflow-wrap:anywhere}
 .orig-explain code{background:#f1f5f9;padding:1px 5px;border-radius:4px;font-size:11.5px}
 .orig-explain pre code{background:none;padding:0;color:inherit}
 /* AI 变式题：题干/答案/解析的代码块与原题查看一致（深色底、保留换行缩进），并醒目标注区分原题 */
 .q.is-var{border-color:#ddd6fe;background:linear-gradient(180deg,#fbfaff,#fff)}
 .stem pre,.ra-stem pre,.ai-ans-box pre{background:#0f172a;color:#e2e8f0;padding:10px;border-radius:8px;overflow:auto;
-  font-size:11.5px;line-height:1.65;margin:7px 0;white-space:pre;tab-size:2;
+  font-size:11.5px;line-height:1.65;margin:7px 0;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2;
   font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .stem pre code,.ra-stem pre code,.ai-ans-box pre code{background:none;padding:0;color:inherit;font-size:inherit}
 .stem code,.ra-stem code,.ai-ans-box code{background:#eef2ff;color:#4338ca;padding:1px 5px;border-radius:4px;font-size:11.5px;
@@ -392,6 +392,14 @@ details.orig-sec[open]>summary::before{transform:rotate(90deg)}
 .ai-ans-box{margin:7px 0;background:#fff;border:1px solid #e9e5ff;border-radius:9px;padding:8px 10px}
 .ai-ans-lb{font-size:10.5px;font-weight:800;color:#6d28d9;margin-bottom:4px}
 .ai-ans-box .orig-explain{font-size:12px;color:#334155;line-height:1.7}
+/* 题干/解析排版：(1)(2) 小问各占一行，代码块保留缩进换行 */
+.stem-line,.stem-sub{display:block;line-height:1.78;margin:2px 0;overflow-wrap:anywhere}
+.stem-sub{padding-left:2em;text-indent:-2em;margin-top:4px}
+.stem-gap{height:6px}
+.orig-q .stem .stem-line,.orig-q .stem .stem-sub{font-weight:600}
+.orig-explain .stem-line,.orig-explain .stem-sub{line-height:1.75}
+.orig-explain .stem-sub{padding-left:2em;text-indent:-2em;margin-top:3px}
+.qa .stem .stem-line,.qa .stem .stem-sub{font-weight:700;font-size:15px}
 .ra.ra-ai{border-left-color:#8b5cf6}
 .ra-stem{overflow-wrap:anywhere}
 
@@ -1395,12 +1403,88 @@ function plainRich(s){
   }else if(rest){ out.push(inl(rest)); }
   return out.join('');
 }
+/* 题库原题 / 资料题的题干与解析排版整理：
+   1) 小问（1）（2）… 各自单独一行（悬挂缩进），不再挤成一大段；
+   2) 原有 <pre> 代码块原样保留；纯文本里的程序行自动收进深色代码块，保留换行缩进；
+   3) 正文换行/<br> 都按行显示。 */
+function richTextHTML(raw){
+  let s=String(raw==null?'':raw).replace(/\r\n?/g,'\n');
+  if(!s) return '';
+  s=s.replace(/<br\s*\/?>/gi,'\n');
+  const holders=[]; const hold=function(html){ const k='\u0001'+(holders.length)+'\u0002'; holders.push(html); return k; };
+  // 已有 <pre> 块整体保护（包括内部换行、标签）
+  s=s.replace(/<pre\b[^>]*>[\s\S]*?<\/pre>/gi,m=>'\n'+hold(m)+'\n');
+  // 单行 <code> 整体保护，避免被拆行/转义
+  s=s.replace(/<code\b[^>]*>([^\n]*?)<\/code>/gi,m=>hold(m));
+  // 其余 HTML 标签用占位符保护
+  const tags=[];
+  s=s.replace(/<[^>]+>/g,m=>{ const k='\u0003'+(tags.length)+'\u0004'; tags.push(m); return k; });
+  const escTxt=function(x){ return x.replace(/&(?!#?\d+;|#x[0-9a-fA-F]+;|[a-zA-Z]+;)/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); };
+  // 1) 行内小问编号前断行
+  let out=''; let pos=0; const markRe=/（\s*\d+\s*）|\(\s*\d+\s*\)/g; let mm;
+  while((mm=markRe.exec(s))){
+    const mk=mm[0], idx=mm.index;
+    if(idx>0){
+      const prev=s.slice(0,idx).replace(/[ \t]+$/,'');
+      const pc=prev.slice(-1);
+      const full=/（/.test(mk);
+      const atStart=!pc||pc==='\n';
+      if(!atStart && (full || /[；;。：:，,、!?！？）)]/.test(pc))){
+        out+=s.slice(pos,idx).replace(/[ \t]+$/,'')+'\n';
+        pos=idx;
+      }
+    }
+  }
+  out+=s.slice(pos); s=out;
+  // 2) 逐行判断：代码行 / 正文行
+  const isCode=function(ln){
+    const t=ln.replace(/\u0003\d+\u0004/g,'').replace(/\u0001\d+\u0002/g,'').trim();
+    if(!t) return false;
+    if(/^(?:\/\/|#include\b|#!|import\s|from\s+\S+\s+import\b|package\s|using\s|public\s|private\s|protected\s|def\s|class\s|function\s|var\s|val\s|let\s|const\s|if\s*\(|for\s*\(|while\s*\(|return\b|print\s*\(|println\s*\(|System\.out|\}\)|assert\b|SELECT\b|CREATE\b)/.test(t)) return true;
+    if(/[{};]\s*$/.test(t)) return true;
+    if(/^[A-Za-z_$][\w$]*(?:\s*\([^)]*\)|\.[A-Za-z_$][\w$]*)+;?$/.test(t)) return true;
+    const indent=(ln.match(/^[ \t]+/)||[''])[0].length;
+    const cjk=(t.match(/[\u4e00-\u9fa5]/g)||[]).length;
+    if(indent>=2 && cjk===0) return true;
+    const sym=(t.match(/[{}();=<>\[\]+\-*\/]/g)||[]).length;
+    if(cjk===0 && sym>=3 && /[A-Za-z]/.test(t)) return true;
+    return false;
+  };
+  const lines=s.split('\n');
+  let h=''; let codeBuf=[]; let hasPrev=false;
+  const flushCode=function(){
+    if(!codeBuf.length) return;
+    const code=codeBuf.map(x=>x.replace(/\u0003\d+\u0004/g,'').replace(/\u0001\d+\u0002/g,'')).join('\n');
+    h+='<pre><code>'+escTxt(code)+'</code></pre>';
+    codeBuf=[]; hasPrev=true;
+  };
+  lines.forEach(function(ln){
+    if(!ln.trim()){
+      flushCode();
+      if(hasPrev) h+='<div class="stem-gap"></div>';
+      return;
+    }
+    if(/\u0001\d+\u0002/.test(ln)){ flushCode(); }
+    else if(isCode(ln)){ codeBuf.push(ln); return; }
+    else { flushCode(); }
+    const plain=ln.replace(/\u0001\d+\u0002/g,'').replace(/\u0003\d+\u0004/g,'').trim();
+    let html=escTxt(ln).replace(/\u0003(\d+)\u0004/g,(_,i)=>tags[+i]||'').replace(/\u0001(\d+)\u0002/g,(_,i)=>holders[+i]||'');
+    const isSub=/^[（(]\s*\d+\s*[）)]/.test(plain);
+    h+='<div class="'+(isSub?'stem-sub':'stem-line')+'">'+html.trim()+'</div>';
+    hasPrev=true;
+  });
+  flushCode();
+  return h;
+}
 function stemHTML(q){
   const raw=cleanStem(String((q&&q.stem)||''));
   if(isAIVarQ(q)||(q&&q.origin==='adapted')) return plainRich(raw);
-  return raw;   // 题库原题本身是 HTML（含 <br/> / <pre><code>），沿用原样渲染
+  return richTextHTML(raw);
 }
-function explainHTML(q){ return (isAIVarQ(q)||(q&&q.origin==='adapted'))?plainRich(q&&q.explain||''):safeRich(q&&q.explain||''); }
+function explainHTML(q){
+  if(isAIVarQ(q)||(q&&q.origin==='adapted')) return plainRich(q&&q.explain||'');
+  return richTextHTML(safeRich(q&&q.explain||''));
+}
 function qtext(q){
   if(isAIVarQ(q)||(q&&q.origin==='adapted')){
     return cleanStem(String(q.stem||'').replace(/```[A-Za-z0-9_+\-]*\n?/g,'').replace(/```/g,'')).replace(/\s+/g,' ').trim();
@@ -2084,7 +2168,7 @@ function ansBox(sec,q,key,st,sid){
     return '<details class="ans" data-keep="ans-'+(sid||'x')+'-'+key+'"><summary>查看参考答案与解析'+mark+'</summary><div class="body">'+body+'</div></details>';
   }
   const ansText=q.subjective?'':'<b style="color:var(--c1)">正确答案：'+ansDisplay(q)+'</b><br>';
-  const body='<div class="ansmeta">考点：<b>'+esc(q.kp||'综合')+'</b>'+(q.src?' · 出处：'+esc(q.src):'')+'</div>'+ansText+(q.explain||'（见答案要点）');
+  const body='<div class="ansmeta">考点：<b>'+esc(q.kp||'综合')+'</b>'+(q.src?' · 出处：'+esc(q.src):'')+'</div>'+ansText+(q.explain?explainHTML(q):'（见答案要点）');
   return '<details class="ans" data-keep="ans-'+(sid||'x')+'-'+key+'"><summary>查看答案与解析'+mark+'</summary><div class="body">'+body+'</div></details>';
 }
 function selfScoreBox(sid,key,per,st,isBlank,correct){
@@ -2458,7 +2542,7 @@ function sweepHTML(sid){
   const lastInRound=ss.idx>=ss.list.length-1&&ss.checked;   // 本轮最后一题「已判分」才算刷完
   h+='<div class="sweep-card"><div class="sweep-no">第 '+(ss.idx+1)+' / '+ss.list.length+' 题 · '+sweepTypeName(q.type)+
     (reinf?' · 🔁 巩固 · 第 '+(ss.round||1)+' 轮':'')+'</div>'+
-    '<div class="stem">'+cleanStem(q.stem)+'</div>'+metaTags(q)+sweepOptsHTML(sid,q,ss)+
+    '<div class="stem">'+stemHTML(q)+'</div>'+metaTags(q)+sweepOptsHTML(sid,q,ss)+
     '<div class="sweep-actions">'+(q.type==='multiple'
       ? '<button type="button" class="btn btn-primary" onclick="sweepSubmit(\''+sid+'\')" '+(ss.checked?'disabled':'')+'>确认作答</button>'
       : '<span class="sa-tip">选好即自动判分</span>')+'</div>'+
@@ -3623,7 +3707,7 @@ function reviewItemHTML(q){
   const ctx=(q._rec&&recNeedScore(q))?recSelfBox(q._rec.sid,q._rec.recKey,q._di,q):'';
   const opts=(q.options||[]).length?'<div class="ra-opt">选项：'+(q.options||[]).map(o=>esc(o.k)+'. '+esc(o.t)).join('　')+'</div>':'';
   const vtag=ai?'<span class="vtag ai">🤖 AI 变式</span>':((q.tier==='variant'||q.origin==='variant')?'<span class="vtag vr">🔁 变式题</span>':'');
-  const stemHtml=ai?plainRich(cleanStem(q.stem)):esc(qtext(q).slice(0,200));
+  const stemHtml=ai?plainRich(cleanStem(q.stem)):richTextHTML(cleanStem(q.stem));
   const ansBlock=ai
     ? '<div class="ra-ans">我的作答：<b>'+esc(ua)+'</b></div>'+
       (q.ans?'<div class="ai-ans-box"><div class="ai-ans-lb">🤖 AI 变式 · 参考答案</div><div class="orig-explain">'+plainRich(q.ans)+'</div></div>':'')
@@ -4428,7 +4512,7 @@ function renderOriginalBank(sid){
     let h='<details class="orig-sec" '+(si===0?'open':'')+'><summary>'+esc(CN[si]||'')+'、'+esc(sec.name||sec.type||'题目')+'（'+qs.length+' 道）<span class="orig-toggle">展开/收起</span></summary>';
     qs.forEach((q,qi)=>{
       h+='<div class="orig-q">';
-      h+='<div class="stem">'+(qi+1)+'. '+cleanStem(q.stem)+'</div>';
+      h+='<div class="stem">'+(qi+1)+'. '+richTextHTML(cleanStem(q.stem))+'</div>';
       if((sec.type==='single'||sec.type==='multiple') && (q.options||[]).length){
         let oh='<div class="orig-opts">';
         (q.options||[]).forEach(o=>{ oh+='<div class="orig-opt"><b>'+esc(o.k)+'.</b> '+esc(o.t||'')+'</div>'; });
@@ -4439,7 +4523,7 @@ function renderOriginalBank(sid){
       if(q.src) chips+='<span class="chip src">📚 '+esc(q.src)+'</span>';
       h+=chips+'</div>';
       const ansText=q.subjective?'':'<div class="orig-ans">正确答案：<b>'+esc(q.ans)+'</b></div>';
-      const body='<div class="ansmeta">考点：<b>'+esc(q.kp||'综合')+'</b>'+(q.src?' · 出处：'+esc(q.src):'')+'</div>'+ansText+'<div class="orig-explain">'+(q.explain||'（见答案要点）')+'</div>';
+      const body='<div class="ansmeta">考点：<b>'+esc(q.kp||'综合')+'</b>'+(q.src?' · 出处：'+esc(q.src):'')+'</div>'+ansText+'<div class="orig-explain">'+(q.explain?richTextHTML(safeRich(q.explain)):'（见答案要点）')+'</div>';
       h+='<details class="ans"><summary>查看答案与解析</summary><div class="body">'+body+'</div></details>';
       h+='</div>';
     });
